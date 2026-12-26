@@ -8,11 +8,11 @@ import {
 } from '@/lib/project-calendar';
 import { projectColor, projectColorName } from '@/lib/project-color';
 import { SCHEDULE_CATEGORY_LABEL, SCHEDULE_STATUS_LABEL, type Reference, type ScheduleStatus } from '@/lib/types';
-import { calendarHref, directoryGroupFor, directoryGroups, directoryLabels, isActiveWorkspaceProject, projectStatusLabel } from '@/lib/workspace-navigation';
+import { type ScheduleLayout as Layout, calendarHref, directoryGroupFor, directoryGroups, directoryLabels, isActiveWorkspaceProject, projectStatusLabel } from '@/lib/workspace-navigation';
 import ProjectCalendar from './ProjectCalendar';
+import ProjectGantt from './ProjectGantt';
 import styles from './ProjectScheduleWorkspace.module.css';
 
-type Layout = 'calendar' | 'list';
 type StatusFilter = 'all' | 'official' | ScheduleStatus;
 type ScopeProps = {
   projects: Reference[];
@@ -147,9 +147,11 @@ export default function ProjectScheduleWorkspace({ projects, scope, layout, view
       <div role="group" aria-label="일정 표시 방식" className={styles.segment}>
         <button type="button" aria-pressed={layout === 'calendar'} onClick={() => onLayoutChange('calendar')}>캘린더</button>
         <button type="button" aria-pressed={layout === 'list'} onClick={() => onLayoutChange('list')}>목록</button>
+        <button type="button" aria-pressed={layout === 'gantt'} onClick={() => onLayoutChange('gantt')}>예정공정표</button>
       </div>
     </div>
     {missing ? <p className={styles.empty}>프로젝트를 찾을 수 없습니다. 프로젝트 범위를 다시 선택해 주세요.</p> :
+      layout === 'gantt' ? <ProjectGantt key={scope} projects={visible} selected={selected} today={today} onSelect={onScopeChange} /> :
       layout === 'calendar' ? <ProjectCalendar projects={visible} portfolio={!selected} view={view} date={date} today={today}
         onNavigate={onNavigate} onOpenTask={onOpenTask} onCreateTask={onCreateTask} /> :
         <ScheduleList key={scope} projects={visible} view={view} date={date} today={today} onNavigate={onNavigate} onOpenTask={onOpenTask} />}
