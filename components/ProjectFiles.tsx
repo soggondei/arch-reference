@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import type { ProjectFile, ProjectFileKind, ProjectFileStage } from '@/lib/project-files';
 import type { Reference } from '@/lib/types';
 import { projectHref } from '@/lib/workspace-navigation';
+import { fileRequest, sendProjectFile } from '@/lib/project-file-client';
+import PhotoSheetEditor from './PhotoSheetEditor';
 import styles from './ProjectFiles.module.css';
 
 const stages: Record<ProjectFileStage, string> = { reference: '참고 자료', process: '과정 자료', final: '최종 결과물' };
@@ -26,16 +28,6 @@ function sizeText(bytes: number) {
   if (bytes < 1024) return bytes + ' B';
   if (bytes < 1024 ** 2) return Math.ceil(bytes / 1024) + ' KB';
   return Number((bytes / 1024 ** 2).toFixed(1)) + ' MB';
-}
-
-async function fileRequest<T>(projectId: string, body?: Record<string, unknown>): Promise<T> {
-  const response = body
-    ? await fetch('/api/project-files', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, projectId }) })
-    : await fetch('/api/project-files?projectId=' + encodeURIComponent(projectId), { cache: 'no-store' });
-  const data = await response.json();
-  if (!body && (response.status === 401 || response.status === 403)) return { connected: false } as T;
-  if (!response.ok) throw new Error(data.error || '프로젝트 파일 요청을 완료하지 못했습니다.');
-  return data;
 }
 
 type QueueEntry = { id: string; file: File; uploaded: boolean };
@@ -96,18 +88,8 @@ export default function ProjectFiles({ project }: { project: Reference }) {
         if (file.size === 0 || file.size > maxBytes) throw new Error(file.name + ' · 1 B부터 ' + sizeText(maxBytes) + '까지 업로드할 수 있습니다.');
         setNotice('업로드 중 · ' + file.name + ' (' + (completed + 1) + '/' + queue.length + ')');
         if (!entry.uploaded) {
-          const prep = await fileRequest<{ uploadUrl?: string; ready?: boolean; uploaded?: boolean }>(project.id, {
-            action: 'prepare', id, name: file.name, size: file.size, stage: uploadStage, taskId: uploadTask || null,
-            kind: kindOverride || suggestKind(file.name),
-          });
-          if (!prep.ready && !prep.uploaded) {
-            if (!prep.uploadUrl) throw new Error('업로드 주소를 받지 못했습니다.');
-            const form = new FormData();
-            form.append('cacheControl','0'); form.append('',file);
-            const sent = await fetch(prep.uploadUrl, { method: 'PUT', credentials: 'omit',
-              headers: { apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY! }, body: form });
-            if (!sent.ok) throw new Error(file.name + ' 전송을 완료하지 못했습니다. 다시 시도해 주세요.');
-          }
+          await sendProjectFile(project.id, { id, file, stage: uploadStage, taskId: uploadTask || null,
+            kind: kindOverride || suggestKind(file.name) });
           setQueue(current => current.map(item => item.id === id ? { ...item, uploaded: true } : item));
         }
         await fileRequest(project.id, { action: 'finish', id });
@@ -145,6 +127,8 @@ export default function ProjectFiles({ project }: { project: Reference }) {
     {connection === 'unpaired' && <p>연결된 기기에서 이 프로젝트의 파일을 열 수 있습니다. <Link href="/attendance">내 근태에서 기기 연결</Link></p>}
     {connection === 'error' && <button type="button" className={styles.secondary} onClick={() => { setError(''); void load(); }}>목록 다시 불러오기</button>}
     {connection === 'ready' && <>
+      <PhotoSheetEditor key={project.id} project={project} files={files} maxBytes={maxBytes}
+        fileBusy={!!busy} syncFiles={setFiles} start={() => begin('sheet')} finish={finish} />
       <form onSubmit={upload} aria-label="프로젝트 파일 업로드" className={styles.upload}>
         <fieldset disabled={!!busy}>
           <label className={styles.picker}>업로드할 파일<input ref={input} type="file" multiple onChange={e => {
