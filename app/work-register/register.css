@@ -16,3 +16,10 @@
 .workreg .flow-links a {text-decoration:underline; text-underline-offset:3px}
 .workreg .previous-records,.workreg .template-preview {margin:10px 0}
 .workreg .regform > * {min-width:0}
+.workreg .published-resource { gap: 10px; font-size: 15px; }
+.workreg .published-resource strong { flex: 1 1 230px; word-break: keep-all; }
+.workreg .published-resource span { display: flex; flex-wrap: wrap; gap: 8px; }
+.workreg .published-resource a { padding: 8px 12px; border: 1px solid #b6cec1; border-radius: 6px; background: #f4f9f5; font-size: 14px; }
+.workreg .published-resource a:hover { background: #e1f0e7; }
+.workreg .route-preview + .published-resource { border-top: 0; }
+.workreg .regcard a.source { color: #1f6147; text-decoration: underline; text-underline-offset: 3px; }

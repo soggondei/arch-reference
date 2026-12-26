@@ -2,7 +2,7 @@ import { NextRequest,NextResponse } from 'next/server';
 import { createHash,randomBytes } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { database,deviceKey,json,readPersonalPost,isUuid } from '../_personal';
-import { applies,applyChange,caseFields,templateFields,isValues,resources, type Catalog,type WorkCase } from '@/lib/work-register';
+import { applies,applyChange,caseFields,templateFields,isValues,resources,resourceEdition, type Catalog,type WorkCase } from '@/lib/work-register';
 export const dynamic='force-dynamic';
 async function run(req:NextRequest,input:Record<string,unknown>){
  const key=deviceKey(req);if(!key)return json({error:'내 근태에서 대표자 기기를 연결한 후 이용하세요.'},403);
@@ -12,7 +12,18 @@ async function run(req:NextRequest,input:Record<string,unknown>){
  const {data,error}=await database().rpc('lv_work_register',{p_key:key,p_action:a,p_case:cid,p_args:params});
  if(error)throw Object.assign(new Error('storage'),{code:error.code});return data;}
  try{
- if(action==='asset'){const f=resources.find(x=>x.key===args.asset);if(!f)return json({error:'자료 없음'},404);const encoded=await rpc('asset',{asset:f.key});return new Response(Buffer.from(encoded,'base64'),{headers:{'Cache-Control':'private, no-store','Content-Type':'application/octet-stream','Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(f.name+'.'+f.ext)}});}
+ if(action==='asset'){
+   const f=resources.find(x=>x.key===args.asset);
+   if(!f)return json({error:'이전 서식입니다. 업무대장의 양성화 법령·서식에서 공포본을 선택하세요.'},404);
+   const encoded=await rpc('asset',{asset:resourceEdition+'-'+f.key});
+   const buffer=Buffer.from(encoded,'base64');
+   if(createHash('sha256').update(buffer).digest('hex')!==f.sha256)
+     return json({error:'서식 판본을 확인할 수 없습니다. 국가법령정보센터 원문을 확인하세요.'},503);
+   return new Response(buffer,{headers:{
+     'Cache-Control':'private, no-store','Content-Type':'application/octet-stream',
+     'Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(f.name+'.'+f.ext)
+   }});
+ }
  if(action==='catalog'||action==='get'||action==='list')return json(await rpc(action,{after:Number(args.after||0)}));
  if(action==='template')return json(await rpc('template',{templateId:args.templateId,version:args.version,template:templateFields(args)}));
  if(action==='create'){const catalog:Catalog=await rpc('catalog');const t=catalog.templates.find(x=>x.id===args.templateId);if(!t)return json({error:'업무 유형을 선택하세요.'},400);return json(await rpc('create',{templateId:t.id,data:caseFields(args,t.body)}));}

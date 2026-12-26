@@ -32,19 +32,59 @@ export interface ProjectOption { id: string; name: string }
 export interface Catalog { templates: WorkTemplate[]; projects: ProjectOption[] }
 export const buildingTypes = ['미확인','다세대주택','단독주택(다가구 제외)','다가구주택','근린생활시설의 주택 사용','그 밖의 용도'];
 export const violations = ['미확인','무허가·무신고 건축 또는 대수선','허가·신고 후 사용승인 미취득','무단 용도변경','복합 위반'];
+// These identifiers map to versioned, private lv_register.asset_parts rows.
+// Keep the original device-bound RPC and never serve an earlier file as a new edition.
+export const resourceEdition = '20261217';
 export const resources = [
-  {key:'guide',name:'전국 공통 실무가이드',source:'실무 자료',ext:'pdf'}, {key:'intake',name:'사건별 상담·서류점검표',source:'실무 자료',ext:'xlsx'},
-  {key:'client',name:'건축주용 첫 상담 준비자료',source:'실무 자료',ext:'pdf'}, {key:'act',name:'특정건축물정리법 제21820호',source:'공포 법률',ext:'pdf'},
-  {key:'draft',name:'시행령 제정안 전문과 별지',source:'입법예고안',ext:'pdf'}, {key:'form-1',name:'특정건축물 신고서 · 별지 제1호',source:'입법예고안',ext:'pdf'},
-  {key:'form-2',name:'현장조사서 · 별지 제2호',source:'입법예고안',ext:'pdf'}, {key:'packet',name:'전국 공통 실무자료 전체',source:'실무 자료',ext:'zip'}
+  {key:'form-1',name:'특정건축물 신고서 · 별지 제1호',source:'공포 서식',ext:'pdf',
+    sha256:'68ae97ce8dea183abf9517a273636f855f0d5a65cd1a30b9fe1e5cd181cdf3ed'},
+  {key:'form-1-hwp',name:'특정건축물 신고서 · 별지 제1호',source:'공포 서식',ext:'hwp',
+    sha256:'cf678c8d6090bfc34ba7008c6719e53a4b297e75ae40e639a2e7373bcbe64ce9'},
+  {key:'form-2',name:'특정건축물 현장조사서 · 별지 제2호',source:'공포 서식',ext:'pdf',
+    sha256:'fcec9b64e7eecefd03698bf3bda7f3f89187da248af4df452aac710c29a628ad'},
+  {key:'form-2-hwp',name:'특정건축물 현장조사서 · 별지 제2호',source:'공포 서식',ext:'hwp',
+    sha256:'2f98a42716b03405e7a4c12c65934e8cf94d03a6afa7ce643f4994e43ce06bdc'},
+  {key:'act',name:'특정건축물정리법 제21820호',source:'공포 법률',ext:'pdf',
+    sha256:'38352ea78d650498bc83e8ac19a726e7429cc418a67ed23386b24e6252f29d38'},
+  {key:'decree',name:'특정건축물정리법 시행령 제36922호',source:'공포 시행령',ext:'pdf',
+    sha256:'48b7dda467a4758b41d3db0e24664fabcc7bf1171a5ec63c25ef924676d4e7e6'},
+  {key:'guide',name:'전국 공통 실무가이드',source:'실무 자료',ext:'pdf',
+    sha256:'f04eff4d12fb2c32d8399f67f2e32f1ffd5e59df457d9e110ac008ed531363d9'},
+  {key:'intake',name:'사건별 상담·서류점검표',source:'실무 자료',ext:'xlsx',
+    sha256:'a8e5c5f94a15fc9f4d344cfc51d418f5d2194c14f357a7be7d38c52e488b854f'},
+  {key:'client',name:'건축주용 첫 상담 준비자료',source:'실무 자료',ext:'pdf',
+    sha256:'074e9fee0143eb98ef686fb5e3ac53bbfdace3da2a7c04525a2c4c84a3359966'},
+  {key:'packet',name:'양성화 실무자료 전체 · 2026.12.26',source:'일괄 저장',ext:'zip',
+    sha256:'488122a4bc8ced301d58e85133d1a8168d3662485ddf1894195c8c514aa9e9b4'},
 ];
 export const lawLinks = [
-  ['국가법령정보센터 · 공포 법률','https://www.law.go.kr/lsInfoP.do?lsiSeq=286993'],
-  ['법제처 · 시행령 입법예고','https://moleg.go.kr/lawinfo/makingInfo.mo?currentPage=1&lawCd=0&lawSeq=88894&lawType=TYPE5&mid=a10104010000&pageCnt=10'],
-  ['국민참여입법센터 · 추진현황','https://opinion.lawmaking.go.kr/lmSts/lrLawRprPln/1000000251798/0'],
+  ['법률 제21820호','https://www.law.go.kr/LSW/lsInfoP.do?lsiSeq=286993'],
+  ['시행령 제36922호 · 본문과 별지','https://www.law.go.kr/LSW/lsInfoP.do?lsiSeq=292483'],
   ['자치법규정보시스템 · 소재지 조례','https://www.elis.go.kr/']
 ];
 
+const publishedNotes: Record<string, [string, string]> = {
+  firerule: ['시행령 제7조', '관할 소방기관과 협의해 인정받는 경우를 검토합니다. 너비 4m 이상 도로의 경계선에서 30m 이내, 다른 시설물 등의 소화전에서 20m 이내에 건축물 경계의 전부 또는 일부가 포함되는 경우, 또는 건축이 허용되지 않는 공지에 접한 대지인지 확인합니다.'],
+  drawings: ['시행령 제6조제1항제1호 및 제2항', '건축사가 건축물 유형에 따른 설계도서 작성 범위를 확인합니다.'],
+  inspection: ['시행령 제6조제1항제2호', '건축사가 현황을 조사하고 별지 제2호에 동별 현황과 사진을 작성합니다.'],
+  form1: ['시행령 제6조제1항 · 별지 제1호', '건축주 또는 소유자가 신고합니다. 동별 개요와 서명, 첨부자료를 확인합니다.'],
+  form2: ['시행령 제6조제1항제2호 · 별지 제2호', '특정건축물 현장조사서 3쪽의 기재사항과 현장사진을 확인합니다.'],
+  plans: ['시행령 제6조제2항', '법 제2조제1항제1호 가목은 건축물 전체, 나목은 허가·신고 당시 설계도서와 다르게 시공한 부분을 작성합니다. 다목은 관할청과 범위를 협의합니다.'],
+  land: ['시행령 제6조제1항제3호', '대상건축물이 위치한 대지의 범위와 소유 또는 사용 권리를 증명하는 서류를 준비합니다.'],
+};
+
+// Historical cases keep their original field IDs, status, responses, events and files.
+// Overlay only the help text that was written before promulgation.
+export function publishedGuidance(b: Blueprint): Blueprint {
+  if (!b.special || ![...b.checks,...b.docs].some(v=>v.source==='입법예고안')) return b;
+  const update = (v:Definition) => {
+    if (!Object.hasOwn(publishedNotes,v.id)) return v;
+    const [ref,hint]=publishedNotes[v.id];
+    return {...v,ref,hint,source:'공포 시행령'};
+  };
+  return {...b, description:'전국 공통 · 대통령령 제36922호 · 2026.12.17 시행',
+    checks:b.checks.map(update),docs:b.docs.map(update)};
+}
 type Values = Record<string, unknown>;
 export const facilityGroups = ['1 자동차 관련 시설군','2 산업 등의 시설군','3 전기통신시설군','4 문화 및 집회시설군','5 영업시설군','6 교육 및 복지시설군','7 근린생활시설군','8 주거업무시설군','9 그 밖의 시설군'];
 export const fieldOptions = (f:WorkField) => f.type==='facility' ? facilityGroups : f.options;
