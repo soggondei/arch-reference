@@ -2,6 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { checkSheet, readSheet, newSheet, isSheet, isSitePhoto, fileBase, localDay, MAX_SHEET_BYTES } from '../lib/photo-sheet.ts';
 import { photoDocument } from '../lib/photo-docx.ts';
+import { registerHooks } from 'node:module';
+import { load } from 'cheerio';
+
+registerHooks({ resolve(spec, context, next) {
+  return next(spec === './photo-docx' && context.parentURL?.endsWith('/lib/photo-hwpx.ts') ? spec + '.ts' : spec, context);
+} });
+const { photoHwpx } = await import('../lib/photo-hwpx.ts');
 
 const project = 'P01';
 const files = ['A','B'].map(id => ({id,projectId:project, name:id+'.jpg',kind:'image',archived:false}));
@@ -102,4 +109,83 @@ test('DOCX has native tables, embedded photos and escaped Korean captions withou
   const pending=await unpack(await photoDocument({sheet,projectTitle:'예시',images}));
   assert.match(pending.get('word/document.xml').toString(),/사진 미등록/);
   assert.equal(pending.has('word/media/photo2.jpg'),false);
+});
+
+const jpeg = (width, height) => ({width, height, blob:new Blob([new Uint8Array([255,216,255,217])],{type:'image/jpeg'})});
+const sample = () => ({
+  sheet:make(), projectTitle:'검증 <건물> & 2동',
+  images:new Map([['A',jpeg(1200,600)],['B',jpeg(400,800)],['EXTRA',jpeg(500,500)]])
+});
+const parse = (parts, path='Contents/section0.xml') => load(parts.get(path).toString(),{xml:true});
+
+test('HWPX stores the required mime first and resolves the document, package and image links',async()=>{
+  const data=sample();
+  const doc=await photoHwpx(data);
+  const parts=await unpack(doc);
+  assert.equal(doc.type,'application/hwp+zip');
+  assert.equal(parts.keys().next().value,'mimetype');
+  assert.equal(parts.get('mimetype').toString(),doc.type);
+  const container=parse(parts,'META-INF/container.xml');
+  for (const f of container('ocf\\:rootfile').toArray()) assert.ok(parts.has(f.attribs['full-path']));
+  const manifest=parse(parts,'Contents/content.hpf');
+  const items=new Map(manifest('opf\\:item').toArray().map(e=>[e.attribs.id,e.attribs.href]));
+  for (const path of items.values()) assert.ok(parts.has(path));
+  assert.deepEqual(manifest('opf\\:itemref').toArray().map(e=>e.attribs.idref),['header','section0']);
+  const section=parse(parts);
+  const refs=section('hc\\:img').toArray().map(e=>e.attribs.binaryItemIDRef);
+  assert.equal(refs.length,2);
+  assert.equal(parts.size,12);
+  assert.deepEqual(refs.map(key=>items.get(key)),['BinData/image1.jpg','BinData/image2.jpg']);
+  assert.deepEqual(section('hp\\:pic hp\\:sz').toArray().map(e=>+e.attribs.width/+e.attribs.height),[2,0.5]);
+  assert.equal(section('hp\\:secPr').length,1);
+  assert.equal(section('hp\\:tbl').length,1);
+  assert.equal(section('hp\\:tr').length,5);
+  assert.equal(section('hp\\:tc').length,7);
+  assert.equal(section('hp\\:cellSpan[colSpan="2"]').length,3);
+});
+
+test('HWPX has editable descriptions and dates, escapes XML, and excludes internal data and unused files',async()=>{
+  const data=sample();
+  data.sheet.title='사진 <표> & 확인\u0000';
+  data.sheet.rows[0].taskId='confidential-task';
+  data.sheet.rows[0].action='방수 보완 \uD800 <완료>';
+  data.sheet.rows[0].before.download='https://private.invalid/signed';
+  data.sheet.author='설계팀';
+  const parts=await unpack(await photoHwpx(data));
+  const section=parse(parts);
+  assert.match(section('hp\\:t').text(),/사진 <표> & 확인/);
+  assert.match(section('hp\\:t').text(),/검증 <건물> & 2동/);
+  assert.match(section('hp\\:tc').text(),/실란트 누락/);
+  assert.match(section('hp\\:tc').text(),/방수 보완\s+<완료>/);
+  assert.match(section('hp\\:tc').text(),/2026-12-21.*2026-12-25/);
+  assert.match(section('hp\\:t').text(),/설계팀/);
+  for(const [path,bytes] of parts) if (!path.endsWith('.jpg'))
+    assert.doesNotMatch(bytes.toString(),/confidential-task|P01|private\.invalid|EXTRA|\u0000|\uFFFD/);
+});
+
+test('HWPX groups two short records, keeps long text, and marks unpaired findings',async()=>{
+  const data=sample();
+  const row=data.sheet.rows[0];
+  row.after={fileId:'',date:''};
+  const second={...row,before:{fileId:'B',date:'2026-12-25'}};
+  data.sheet.rows.push(second);
+  let section=parse(await unpack(await photoHwpx(data)));
+  assert.equal(section('hp\\:tbl').length,2);
+  assert.equal(section('hp\\:p[pageBreak="1"]').length,0);
+  assert.equal(section('hp\\:pic').length,2);
+  assert.equal(section('hp\\:t').text().match(/조치 후 사진 미등록/g).length,2);
+  second.description='한글메모'.repeat(40);
+  section=parse(await unpack(await photoHwpx(data)));
+  assert.equal(section('hp\\:p[pageBreak="1"]').length,1);
+  assert.ok(section('hp\\:t').text().includes(second.description));
+});
+
+test('HWPX export fails instead of silently dropping missing photos',async()=>{
+  const data=sample();
+  data.images.delete('B');
+  await assert.rejects(photoHwpx(data),/누락/);
+  data.sheet.rows[0].before.fileId='';
+  await assert.rejects(photoHwpx(data),/현황 사진/);
+  data.sheet.rows=[];
+  await assert.rejects(photoHwpx(data),/기록/);
 });

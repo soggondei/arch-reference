@@ -169,7 +169,7 @@ export default function PhotoSheetEditor({project, files, maxBytes, fileBusy, sy
       setSelected(id); setDirty(false); setNotice('프로젝트 파일에 새 판으로 저장했습니다. 기존 판은 유지됩니다.');
     });
   }
-  function output(kind: 'print' | 'word') {
+  function output(kind: 'print' | 'word' | 'hwpx') {
     void run('출력할 사진을 확인하는 중…', async signal => {
       const fresh = await refresh(signal);
       const value = checkSheet(sheet, projectId, fresh, tasks, true);
@@ -181,18 +181,24 @@ export default function PhotoSheetEditor({project, files, maxBytes, fileBusy, sy
       }
       signal.throwIfAborted();
       const data = {sheet:value, projectTitle:project.title, images};
-      if (kind === 'print') await printPhotos(data);
-      else {
-        const { photoDocument } = await import('@/lib/photo-docx');
-        const doc = await photoDocument(data);
+      if (kind === 'print') {
+        await printPhotos(data);
+        setNotice('인쇄 화면에서 PDF로 저장할 수 있습니다.');
+      } else {
+        const format = kind === 'hwpx' ? '한글(HWPX)' : 'Word';
+        setProgress(format + ' 문서를 만드는 중…');
+        const generate = kind === 'hwpx'
+          ? (await import('@/lib/photo-hwpx')).photoHwpx
+          : (await import('@/lib/photo-docx')).photoDocument;
+        const doc = await generate(data);
         signal.throwIfAborted();
         const url = URL.createObjectURL(doc);
         const a = document.createElement('a');
-        a.href = url; a.download = fileBase(sheet.title) + '.docx';
+        a.href = url; a.download = fileBase(value.title) + (kind === 'hwpx' ? '.hwpx' : '.docx');
         document.body.appendChild(a); a.click(); a.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+        setNotice(format + ' 문서를 만들었습니다. 제출 전 사진과 쪽 나눔을 확인하세요.');
       }
-      setNotice(kind === 'print' ? '인쇄 화면에서 PDF로 저장할 수 있습니다.' : 'Word 문서를 만들었습니다.');
     });
   }
 
@@ -258,6 +264,7 @@ export default function PhotoSheetEditor({project, files, maxBytes, fileBusy, sy
       <div className={styles.actions}>
         <button type="button" className={styles.primary} onClick={saveDraft}>새 판 저장</button>
         <button type="button" onClick={() => output('print')}>인쇄 · PDF 저장</button>
+        <button type="button" onClick={() => output('hwpx')}>한글(HWPX) 다운로드</button>
         <button type="button" onClick={() => output('word')}>Word 다운로드</button>
       </div>
     </fieldset>}
