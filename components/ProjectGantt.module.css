@@ -1,0 +1,78 @@
+.panel { min-width: 0; padding: 1rem; font-size: .83rem; color: var(--ink, #1c2428); }
+.toolbar, .actions, .legend, .legend span, .publicTitle {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .55rem;
+}
+.toolbar { justify-content: space-between; }
+.toolbar p, .tip, .printBox p, .empty p { color: var(--muted, #53625d); font-size: .78rem; margin-top: .25rem; }
+.actions > div { display: flex; gap: .2rem; }
+.actions button {
+  font-size: .8rem; font-weight: 600; min-height: 34px; padding: .3rem .72rem;
+  color: #37544c; background: white; border: 1px solid #c7d4ce; border-radius: 6px;
+}
+.actions button:hover, .actions button[aria-pressed="true"] { color: #174d48; border-color: #a9bfb2; background: #e4efe9; }
+.actions > button:first-of-type { background: #174d48; border-color: #174d48; color: white; }
+.actions > button:first-of-type:hover { background: #103c36; }
+.legend { gap: .5rem 1.1rem; padding: .85rem 0 .65rem; color: #435950; font-size: .74rem; }
+.legend span { gap: .35rem; }
+.legend i, .bar { background: #a0b2ac; border-radius: 3px; height: .65rem; width: 1.1rem; }
+.panel i[data-state="in-progress"] { background: #3577b2; }
+.panel i[data-state="done"] { background: #25785d; }
+.today, .printBox p[role="alert"] { color: #ad4228; }
+.tip { margin: 0 0 .65rem; }
+.empty { text-align: center; padding: 2rem 1rem; }
+.scroller {
+  --label: 17.5rem; position: relative; isolation: isolate; width: 100%; overflow: auto;
+  max-height: 66vh; border: 1px solid var(--line, #dce2e1); border-radius: 7px;
+}
+.scroller:focus-visible { outline: 2px solid #327d73; outline-offset: 2px; }
+.chart { font-size: .8rem; font-variant-numeric: tabular-nums; }
+.axis, .line { display: grid; grid-template-columns: var(--label) minmax(0, 1fr); border-bottom: 1px solid #e2e9e6; }
+.axis {
+  position: sticky; top: 0; z-index: 4; background: #f4f7f6;
+  color: #445b52; font-size: .75rem; font-weight: 600;
+}
+.name {
+  position: sticky; left: 0; z-index: 2; background: #fff; border-right: 1px solid #d3ded8;
+  padding: .57rem .68rem; overflow-wrap: anywhere; word-break: keep-all;
+}
+.name strong { display: block; font-weight: 650; }
+.name small, .approvals small {
+  display: block; font-size: .7rem; color: #54675e; font-variant-numeric: tabular-nums; margin-top: .15rem;
+}
+.axis .name { background: #f4f7f6; }
+.band { background: #e9f1ed; border-bottom: 1px solid #dce4df; }
+.band button {
+  display: block; position: sticky; left: 0; padding: .52rem .68rem; font-weight: 700;
+  border-left: .3rem solid; text-align: left; color: #234e44; overflow-wrap: anywhere; max-width: min(85vw,50rem);
+}
+.band button:hover:not(:disabled) { text-decoration: underline; text-underline-offset: .15em; }
+.band button:disabled { opacity: 1; }
+.track { display: flex; position: relative; overflow: hidden; }
+.track time, .track span { border-right: 1px solid #e3eae6; display: grid; place-content: center; white-space: nowrap; }
+.line:hover, .line:hover .name { background: #f6faf8; }
+.bar { position: absolute; top: 50%; transform: translateY(-50%); height: .85rem; min-width: 2px; }
+.bar[data-major="true"]::after {
+  content: ""; position: absolute; right: 0; top: 50%; width: .55rem; height: .55rem;
+  background: #1d433e; border: 1px solid #fff; transform: translateY(-50%) rotate(45deg);
+}
+.track b { position: absolute; inset-block: 0; border-left: 1px dashed #be563d; pointer-events: none; }
+.printBox { margin-top: 1rem; padding: .9rem; background: #f6faf8; border: 1px solid #c7d9d1; border-radius: 8px; }
+.printBox h3, .publicTitle { font-weight: 650; }
+.publicTitle { margin: .85rem 0; }
+.publicTitle input { flex: 1 1 14rem; font-weight: 400; }
+.approvals { list-style: none; margin: .8rem 0; padding: 0; max-height: 42vh; overflow: auto; }
+.approvals li { border-top: 1px solid #dce5df; display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; padding: .55rem .1rem; }
+.approvals label { display: flex; align-items: flex-start; flex: 1 1 16rem; gap: .55rem; overflow-wrap: anywhere; }
+.approvals input[type="checkbox"] { margin-top: .14rem; height: 1rem; width: 1rem; accent-color: #174d48; flex-shrink: 0; }
+.approvals input[type="text"] { flex: 1 1 16rem; }
+@media (max-width: 660px) {
+  .panel, .printBox { padding: .7rem; }
+  .scroller { --label: clamp(8rem, 43vw, 12rem); }
+  .name { font-size: .76rem; padding: .48rem; }
+  .name small { font-size: .66rem; }
+  .legend { gap: .5rem .75rem; }
+  .approvals input[type="text"] { margin-left: 1.5rem; }
+}
+@media print {
+  .panel { display: none; }
+}

@@ -1,0 +1,68 @@
+.review {
+  display: grid;
+  gap: 16px;
+  margin: 16px 0;
+  overflow-wrap: anywhere;
+  color: #202d29;
+  word-break: keep-all;
+}
+.controls, .sheet {
+  min-width: 0;
+  border: 1px solid #d5dfd8;
+  border-radius: 8px;
+  padding: 20px;
+  background: white;
+}
+.review .controls h2 { margin-bottom: 5px; }
+.review .controls p { font-size: 14px; }
+.links {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+.links button { text-align: left; font-size: 14px; }
+.links button:hover { background: #f0f5f1; }
+.links b { display: block; margin: 5px 0 0; font-size: 16px; color: #235443; }
+.compare details { border-top: 1px solid #dce6dd; padding: 10px 0; }
+.compare summary { font-weight: 650; }
+.compare summary small { margin-left: 10px; color: #335c40; }
+.compare textarea { display: block; width: 100%; min-height: 84px; margin-top: 4px; }
+.compare form, .tools label, .printOptions { font-size: 14px; }
+.tools, .printOptions { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
+.tools label { display: grid; min-width: 0; gap: 4px; }
+.tools input, .tools select { min-width: 0; }
+.tools .wide { flex: 1 1 260px; }
+.printOptions { align-items: center; border-top: 1px solid #dce6dd; padding-top: 14px; margin-top: 14px; }
+.printOptions label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+.printOptions input { width: 16px; height: 16px; accent-color: #235443; }
+.printOptions button { margin-left: auto; }
+.review [role=alert], .pending { color: #934212; }
+.sheet { border-top: 4px solid #235443; padding: 30px; }
+.review .sheet h3 { margin: 24px 0 9px; color: #235443; }
+.review .sheet p { margin: 6px 0; font-size: 14px; }
+.sheet table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 14px; }
+.sheet th, .sheet td { padding: 10px 12px; text-align: left; border: 1px solid #d7e1d8; vertical-align: top; }
+.sheet thead th { background: #edf3ee; }
+.sheet tbody th { font-weight: 550; }
+.sheet th:nth-last-child(4) + th + th { width: 12%; }
+.sheet small { display: block; color: #52665b; font-size: 12px; }
+.sheet td strong { font-weight: 600; font-size: 13px; }
+.review .sheet td p { margin: 0; }
+.advice { margin: 12px 0; padding: 12px 14px 8px; border-left: 3px solid #72967f; background: #f6f8f5; font-size: 14px; }
+@media (max-width: 760px) {
+  .links { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+  .tools label, .tools button { width: 100%; }
+  .printOptions button { margin-left: 0; width: 100%; }
+  .sheet, .controls { padding: 14px; }
+  .sheet th, .sheet td { padding: 7px 5px; font-size: 12px; }
+  .sheet th:nth-last-child(4) + th + th { width: 16%; }
+  .sheet small, .sheet td strong, .review .sheet td p { font-size: 12px; }
+  .review .sheet p { font-size: 13px; }
+}
+@media print {
+  .controls { display: none; }
+  .sheet { padding: 0; border: none; }
+  .sheet tr { break-inside: avoid; }
+  .sheet h3 { break-after: avoid; }
+}

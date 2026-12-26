@@ -7,7 +7,7 @@ export type DirectoryGroup = typeof directoryGroups[number];
 export const directoryLabels: Record<DirectoryGroup, string> = {
   active: '진행 프로젝트', candidate: '검토 프로젝트', completed: '완료 프로젝트', dropped: '드롭 프로젝트',
 };
-export type ScheduleLayout = 'calendar' | 'list';
+export type ScheduleLayout = 'calendar' | 'list' | 'gantt';
 export type ScheduleScope = 'active' | 'all';
 type CalendarTask = { projectId: string; taskId: string };
 
@@ -83,7 +83,7 @@ export function calendarHref(projectId: string | undefined, view: CalendarView, 
 export function scheduleHref(projectId: string | undefined, view: CalendarView, date: string,
   layout: ScheduleLayout = 'calendar', task?: CalendarTask, scope: ScheduleScope = 'active') {
   const params = new URLSearchParams({ tab: 'schedule', view, date });
-  if (layout === 'list') params.set('layout', layout);
+  if (layout !== 'calendar') params.set('layout', layout);
   if (!projectId && scope === 'all') params.set('scope', scope);
   return calendarSelection(params, projectId, task);
 }

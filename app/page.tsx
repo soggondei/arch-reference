@@ -1428,7 +1428,7 @@ function WorkspacePage() {
             routeProject={searchParams.get('project') ?? undefined} routeTask={searchParams.get('task') ?? undefined}
             calendarView={calendarView === 'day' || calendarView === 'week' || calendarView === 'year' ? calendarView : 'month'}
             calendarDate={searchParams.get('date') ?? undefined} calendarTaskProject={searchParams.get('taskProject') ?? undefined}
-            scheduleLayout={searchParams.get('layout') === 'list' ? 'list' : 'calendar'}
+            scheduleLayout={searchParams.get('layout') === 'gantt' ? 'gantt' : searchParams.get('layout') === 'list' ? 'list' : 'calendar'}
             scheduleScope={searchParams.get('scope') === 'all' ? 'all' : 'active'}
             directoryGroup={parseDirectoryGroup(searchParams.get('group'))}
             section={workspaceSection(tab, searchParams)}

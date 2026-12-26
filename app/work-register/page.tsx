@@ -2,19 +2,42 @@
 import Link from 'next/link';
 import {useState,useEffect,useCallback,type FormEvent,type ReactNode} from 'react';
 import {WorkflowFields,TemplatePreview} from './workflow-fields';
-import {applies,journey,workStates,workLabels,routeName,documentStates,buildingTypes,violations,dayKorea,resources,lawLinks,serialLabel,MAX_FILE_BYTES,type Catalog,type Summary,type WorkCase,type WorkTemplate,type Blueprint,type Definition} from '@/lib/work-register';
+import {applies,publishedGuidance,journey,workStates,workLabels,routeName,documentStates,buildingTypes,violations,dayKorea,resources,lawLinks,serialLabel,MAX_FILE_BYTES,type Catalog,type Summary,type WorkCase,type WorkTemplate,type Blueprint,type Definition} from '@/lib/work-register';
+import UseReview from './UseReview';
+import HubLookup from './HubLookup';
 import './register.css';
 type Fields=Record<string,unknown>;
 async function request(action:string,id?:string,args:Fields={},revision?:number){
  const get=['get','list','catalog'].includes(action);
  const q=new URLSearchParams({action,...(id?{id}:{}),...(args.after?{after:String(args.after)}:{})});
  const r=await fetch('/api/work-register'+(get?'?'+q:''),get?{cache:'no-store'}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,id,args,revision})});
- const data=await r.json();if(!r.ok)throw new Error(data.error||'서버에 연결하지 못했습니다.');return data;
+ const data=await r.json();
+ if(!r.ok)throw new Error(data.error||'서버에 연결하지 못했습니다.');
+ if(data?.blueprint?.special)data.blueprint=publishedGuidance(data.blueprint);
+ if(action==='catalog')for(const t of data.templates)t.body=publishedGuidance(t.body);
+ return data;
 }
 const field=(label:string,name:string,v='',type='text',required=false)=><label key={name}>{label}<input type={type} name={name} defaultValue={v} required={required}/></label>;
 const area=(label:string,name:string,v='',required=false)=><label className="wide">{label}<textarea name={name} defaultValue={v} required={required}/></label>;
 const select=(label:string,name:string,options:string[],v?:string)=><label>{label}<select name={name} defaultValue={v}>{options.map(x=><option key={x} value={x}>{x||'변경 없음'}</option>)}</select></label>;
-const badge=(s:string)=><small className={'badge '+(s==='입법예고안'?'draft':s==='공포 법률'?'law':'')}>{s}</small>;
+const badge=(s:string)=><small className={'badge '+(s.startsWith('공포')?'law':'')}>{s}</small>;
+function FormResources(){
+ return <div>
+   <div className="route-preview">
+     <h3>신고기간　2026. 12. 17. ~ 2028. 6. 16.</h3>
+     <p>대통령령 제36922호 · 2026. 12. 8. 제정 · 2026. 12. 17. 시행</p>
+     <p>신고서와 현장조사서는 각각 3쪽입니다. 작성은 한글 파일로, 인쇄는 PDF로 하세요.</p>
+   </div>
+   {resources.filter(r=>r.ext!=='hwp').map(r=><div className="filerow published-resource" key={r.key}>
+     {badge(r.source)} <strong>{r.name}</strong>
+     <span>{resources.filter(f=>f.name===r.name).map(f=>
+       <a key={f.key} download href={'/api/work-register?action=asset&asset='+f.key}
+          aria-label={f.name+' '+f.ext.toUpperCase()+' 내려받기'}>{f.ext.toUpperCase()} ↓</a>)}</span>
+   </div>)}
+   <p>자료 확인일 2026. 12. 26. · 접수 전 관할청의 추가 제출자료와 최신 개정 여부를 확인하세요.</p>
+   {lawLinks.map(([n,u])=><a className="source" key={u} href={u} rel="noreferrer" target="_blank">{n} ↗</a>)}
+ </div>;
+}
 async function readRegister(){
  const cat:Catalog=await request('catalog'),all:Summary[]=[];
  let after=0;
@@ -40,7 +63,7 @@ export default function Register(){
    const q=new URLSearchParams(location.search), id=q.get('case');
    return Promise.all([readRegister(),id?request('get',id):undefined]).then(([{cat,all},data])=>{
      if(!current())return;
-     setError('');setProject(q.get('project')||'');setCatalog(cat);setRows(all);setItem(data);setPart('기본정보');setTab('목록');setMode('');
+     setError('');setProject(q.get('project')||'');setCatalog(cat);setRows(all);setItem(data);setPart('기본정보');setTab(!id&&q.get('tab')==='forms'?'양성화 법령·서식':'목록');setMode('');
    }).catch(e=>{if(current())setError((e as Error).message);});
  },[requests]);
  useEffect(()=>{
@@ -105,15 +128,23 @@ export default function Register(){
  const path=item?journey(item.blueprint,item.data.details):undefined;
  return <div className="workreg"><header><Link href="/">LV LAB</Link><nav><Link href="/">사무소 홈</Link><Link href="/?tab=projects">프로젝트 관리</Link><Link href="/?tab=schedule">프로젝트 일정</Link><Link href="/work-register" aria-current="page">업무대장</Link></nav></header><main><h1>{item?.data.title||'사무소 업무대장'}</h1>{error&&<div role="alert" className="alert">{error} <Link href="/attendance">내 근태 · 기기 연결</Link> {btn('다시 불러오기',()=>void navigate())}</div>}{message&&<p role="status">{message}</p>}
  {!catalog&&!error&&<p>업무대장을 불러오는 중입니다.</p>}
- {catalog&&!item&&<><div className="regtabs">{['목록','업무 일정','업무 유형','양성화 법령·서식'].map(s=><button key={s} aria-pressed={tab===s} onClick={()=>{setTab(s);setMode('');}}>{s}</button>)}</div>
+ {catalog&&!item&&<><div className="regtabs">{['목록','업무 일정','업무 유형','양성화 법령·서식'].map(s=><button key={s} aria-pressed={tab===s} onClick={()=>{const q=new URLSearchParams(location.search);
+   if(s==='양성화 법령·서식')q.set('tab','forms');else q.delete('tab');
+   history.replaceState(null,'','/work-register'+(q.size?'?'+q:''));setTab(s);setMode('');}}>{s}</button>)}</div>
  {tab==='업무 유형'&&box(mode==='template'?'업무 유형 편집':'업무 유형',mode==='template'?templateForm():templates())}
- {tab==='양성화 법령·서식'&&box('특정건축물 · 전국 공통 실무자료',<><p>2026.11.23 기준 · 법률 제21820호는 2026.12.17 시행 예정입니다. 신고기간·별지는 시행령 입법예고본이므로 접수 전 공포문을 확인하세요.</p>{resources.map(r=><div className="filerow" key={r.key}>{badge(r.source)} <a download href={'/api/work-register?action=asset&asset='+r.key}>{r.name} · {r.ext.toUpperCase()}</a></div>)}{lawLinks.map(([n,u])=><a className="source" key={u} href={u} rel="noreferrer" target="_blank">{n}</a>)}</>)}
+ {tab==='양성화 법령·서식'&&box('특정건축물 · 전국 공통 실무자료',<FormResources/>)}
  {(tab==='목록'||tab==='업무 일정')&&<>{tab==='목록'&&btn('＋ 의뢰 등록',()=>{setCreateType(type);setMode('create');})}{mode==='create'&&box('새 의뢰',<form className="regform" onSubmit={e=>form(e,async a=>{const c=await request('create',crypto.randomUUID(),a);open(c.id);})}>
    <label className="wide">업무 유형 *<select name="templateId" value={createType} required onChange={e=>setCreateType(e.target.value)}>
      <option value="">업무 유형 선택</option>{catalog.templates.map(t=><option key={t.id} value={t.id}>{t.body.name}</option>)}</select></label>
    {creating&&caseFields(creating.body,true)}{creating&&save}{btn('취소',()=>setMode(''))}</form>)}
  {box(tab==='목록'?'의뢰 목록':'다음 업무와 처리 기한',<><div className="filters"><input aria-label="의뢰 검색" placeholder="의뢰명·주소·의뢰인" value={search} onChange={e=>setSearch(e.target.value)}/><select aria-label="업무 유형 필터" value={type} onChange={e=>setType(e.target.value)}><option value="">전체 유형</option>{catalog.templates.map(t=><option key={t.id} value={t.id}>{t.body.name}</option>)}</select><select aria-label="프로젝트 필터" value={project} onChange={e=>setProject(e.target.value)}><option value="">전체 프로젝트</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><label><input type="checkbox" checked={arch} onChange={e=>setArch(e.target.checked)}/> 보관함</label></div>{(tab==='목록'?matches:matches.filter(r=>r.due&&!r.closed).sort((a,b)=>a.due.localeCompare(b.due))).map(r=><div className="regrow" key={r.id}><button onClick={()=>open(r.id)}><b>{r.title}</b></button> {badge(r.type)} {r.route&&badge(r.route)} {badge(r.stage)}<p>{serialLabel(r.serial)} · 서류 {r.docsReceived}/{r.docsTotal} · {r.nextAction||'다음 업무 미등록'} {r.due}</p></div>)}{!(tab==='목록'?matches:matches.filter(r=>r.due&&!r.closed)).length&&<p>표시할 {tab==='목록'?'의뢰':'처리 기한'}가 없습니다.</p>}</>)}</>}</>}
- {item&&labels&&path&&<>{btn('의뢰 목록',()=>open())} {badge(item.blueprint.name)} {routeName(item.blueprint,item.data.details)&&badge(routeName(item.blueprint,item.data.details))} {badge(item.data.stage)}<div className="regtabs">{['기본정보','검토 항목','필요서류','진행 이력'].map(s=><button key={s} aria-pressed={part===s} onClick={()=>setPart(s)}>{({'검토 항목':labels.checks,'필요서류':labels.docs,'진행 이력':labels.history} as Record<string,string>)[s]||s}</button>)}</div>
+ {item&&labels&&path&&<>{btn('의뢰 목록',()=>open())} {badge(item.blueprint.name)} {routeName(item.blueprint,item.data.details)&&badge(routeName(item.blueprint,item.data.details))} {badge(item.data.stage)}<div className="regtabs">{['기본정보',...(item.blueprint.workflow?.kind==='use'?['용도변경 검토표']:[]),'검토 항목','필요서류','진행 이력'].map(s=><button key={s} aria-pressed={part===s} onClick={()=>setPart(s)}>{({'검토 항목':labels.checks,'필요서류':labels.docs,'진행 이력':labels.history} as Record<string,string>)[s]||s}</button>)}</div>
+ {item.blueprint.special&&<p>검토 안내는 대통령령 제36922호를 기준으로 합니다. <Link href="/work-register?tab=forms" target="_blank" rel="noreferrer">공포 서식 열기 ↗</Link></p>}
+ {part==='용도변경 검토표'&&item.blueprint.workflow?.kind==='use'&&
+   <UseReview key={item.id} item={item} busy={busy} onOpen={setPart}
+     onRecord={args=>void work(()=>change('event',args))} onCheck={args=>void work(()=>change('check',args))}>
+     <HubLookup item={item} busy={busy} onCheck={args=>void work(()=>change('check',args))}/>
+   </UseReview>}
  {part==='기본정보'&&box('기본정보',<><form className="regform" key={item.revision} onSubmit={e=>form(e,a=>change('basics',{...a,changeId:crypto.randomUUID()}))}>{caseFields(item.blueprint,false)}{save}</form>{item.data.projectId&&<Link href={'/?tab=projects&project='+encodeURIComponent(item.data.projectId)}>연결 프로젝트 열기</Link>} {btn(item.data.archived?'의뢰 복원':'의뢰 보관',()=>void work(()=>change('archive',{value:!item.data.archived})))}</>)}
  {(part==='검토 항목'||part==='필요서류')&&box(part==='필요서류'?labels.docs:labels.checks,records(part==='필요서류'))}
  {part==='진행 이력'&&box(labels.history,<><form className="regform" key={item.revision} onSubmit={e=>form(e,a=>change('event',{...a,id:crypto.randomUUID(),changeNext:a.changeNext==='on'}))}>{field('기록일','date',dayKorea(),'date',true)}{select('이력 종류','kind',path.events)}{field(labels.party,'party',item.data.authority)}{field(labels.reference,'reference')}{area(labels.body,'body','',true)}{select('변경할 진행 단계','stage',['',...path.stages])}<label><input type="checkbox" name="changeNext"/> 다음 업무와 기한도 변경</label>{field('다음 업무','nextAction',item.data.nextAction)}{field('처리 기한','due',item.data.due,'date')}{save}</form>{item.events.map(e=><article className="regrow" key={e.id}><b>{e.date} · {e.kind}</b> {e.stage&&badge(e.stage)}<p>{e.party} {e.reference}</p><p>{e.body}</p>{e.nextAction&&<p>{e.nextAction} {e.due}</p>}</article>)}</>)}</>}</main></div>;
