@@ -155,8 +155,8 @@ test('HWPX has editable descriptions and dates, escapes XML, and excludes intern
   const section=parse(parts);
   assert.match(section('hp\\:t').text(),/사진 <표> & 확인/);
   assert.match(section('hp\\:t').text(),/검증 <건물> & 2동/);
-  assert.match(section('hp\\:tc').text(),/실란트 누락/);
-  assert.match(section('hp\\:tc').text(),/방수 보완\s+<완료>/);
+  assert.match(section('hp\\:tc').text(),/현황\u3000실란트 누락/);
+  assert.match(section('hp\\:tc').text(),/조치\u3000방수 보완\s+<완료>/);
   assert.match(section('hp\\:tc').text(),/2026-12-21.*2026-12-25/);
   assert.match(section('hp\\:t').text(),/설계팀/);
   for(const [path,bytes] of parts) if (!path.endsWith('.jpg'))

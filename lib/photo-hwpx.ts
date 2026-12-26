@@ -74,7 +74,8 @@ const sectionSetup = '<hp:run charPrIDRef="0"><hp:secPr id="" textDirection="HOR
   '<hp:margin header="1200" footer="1200" gutter="0" left="4200" right="4200" top="3900" bottom="3900"/></hp:pagePr>' +
   '</hp:secPr><hp:ctrl><hp:colPr id="" type="NEWSPAPER" layout="LEFT" colCount="1" sameSz="1" sameGap="0"/></hp:ctrl></hp:run>';
 
-const run = (text: string, style = 0) => '<hp:run charPrIDRef="' + style + '"><hp:t>' + escapeXml(text) + '</hp:t></hp:run>';
+const run = (text: string, style = 0, gap = false) => '<hp:run charPrIDRef="' + style + '"><hp:t>' +
+  escapeXml(text) + (gap ? '&#x3000;' : '') + '</hp:t></hp:run>';
 const object = (value: string) => '<hp:run charPrIDRef="5">' + value + '<hp:t/></hp:run>';
 const zeroMargin = ' left="0" right="0" top="0" bottom="0"/>';
 function position(w: number, h: number) {
@@ -166,7 +167,7 @@ export async function photoHwpx(data: PhotoOutput) {
   let body = xml + '<hs:sec xmlns:hs="' + ns + 'section"' + namespaces + '>';
   for (const [index, findings] of groups.entries()) {
     body += paragraph((index === 0 ? sectionSetup : '') +
-      run('LV LAB     /     ' + two(index + 1) + '  ·  ' + two(groups.length), 3), 0, index > 0);
+      run('LV LAB  ·  ' + two(index + 1) + ' / ' + two(groups.length), 3), 0, index > 0);
     body += paragraph(run(sheet.title, 1));
     body += paragraph(run(projectTitle + (sheet.author.trim() ? '　·　작성  ' + sheet.author : ''), 4));
     for (const row of findings) {
@@ -197,8 +198,8 @@ export async function photoHwpx(data: PhotoOutput) {
         { cells: [paragraph(run(title,2))], border: 3, height: 2550 },
         { cells: labels, border: 4, height: 2250 },
         { cells: pictures, border: 2, height: 17800 },
-        { cells: [paragraph(run('현황　',3) + run(row.description))], border: 2, height: 2250 },
-        { cells: [paragraph(run('조치　',3) + run(row.action.trim() || '미기재'))], border: 2, height: 2250 },
+        { cells: [paragraph(run('현황',3,true) + run(row.description))], border: 2, height: 2250 },
+        { cells: [paragraph(run('조치',3,true) + run(row.action.trim() || '미기재'))], border: 2, height: 2250 },
       ];
       body += paragraph(run('', 4)) + paragraph(object(table(rows,recordNo)), 2);
     }
