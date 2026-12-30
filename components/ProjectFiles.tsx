@@ -7,6 +7,7 @@ import type { Reference } from '@/lib/types';
 import { projectHref } from '@/lib/workspace-navigation';
 import { fileRequest, sendProjectFile } from '@/lib/project-file-client';
 import PhotoSheetEditor from './PhotoSheetEditor';
+import ProjectFileAnalysis from './ProjectFileAnalysis';
 import styles from './ProjectFiles.module.css';
 
 const stages: Record<ProjectFileStage, string> = { reference: '참고 자료', process: '과정 자료', final: '최종 결과물' };
@@ -47,6 +48,7 @@ export default function ProjectFiles({ project }: { project: Reference }) {
   const [query, setQuery] = useState('');
   const [archived, setArchived] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
+  const [analysis, setAnalysis] = useState<string | null>(null);
   const [busy, setBusy] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -119,7 +121,7 @@ export default function ProjectFiles({ project }: { project: Reference }) {
   }
 
   const currentTaskName = (file: ProjectFile) => tasks.find(task => task.id === file.taskId)?.taskName || file.taskName;
-  const visible = files.filter(file => Boolean(file.archived) === archived && (!stageFilter || file.stage === stageFilter)
+  const visible = files.filter(file => file.projectId === project.id && Boolean(file.archived) === archived && (!stageFilter || file.stage === stageFilter)
     && [file.name, currentTaskName(file), kinds[file.kind]].join(' ').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   return <section className={styles.panel} aria-label="프로젝트 파일">
     <div className={styles.head}><h2>프로젝트 파일</h2>{connection === 'ready' && <small>파일당 최대 {sizeText(maxBytes)}</small>}</div>
@@ -151,9 +153,22 @@ export default function ProjectFiles({ project }: { project: Reference }) {
       : <ul className={styles.files}>{visible.map(file => <li key={file.id}>
         <div className={styles.entry}><div><strong>{file.name}</strong><small>{[stages[file.stage],kinds[file.kind],sizeText(file.size),fileDate.format(new Date(file.createdAt))].join(' · ')}</small>
           {file.taskId && <small>{tasks.some(t => t.id === file.taskId) ? <Link href={projectHref(project.id,'schedule',file.taskId)}>연결 업무 · {currentTaskName(file)}</Link> : '연결 업무 · ' + (file.taskName || '이전 업무')}</small>}</div>
-          <div className={styles.buttons}><button disabled={!!busy} onClick={() => void manage(file,'download')}>다운로드</button>
+          <div className={styles.buttons}>
+            {!archived && <button type="button" disabled={!!busy} aria-expanded={analysis===file.id}
+              onClick={() => setAnalysis(analysis===file.id ? null : file.id)}>Codex 분석</button>}
+            <button disabled={!!busy} onClick={() => void manage(file,'download')}>다운로드</button>
             {!archived && <button disabled={!!busy} onClick={() => setEditing(editing === file.id ? null : file.id)}>분류 수정</button>}
             <button disabled={!!busy} onClick={() => void manage(file,archived ? 'restore' : 'archive')}>{archived ? '복원' : '보관'}</button></div></div>
+        {!archived && !project.competitionData?.workspaceKind && /\.pdf$/i.test(file.name) && <small className="mt-2 block">
+          <Link prefetch={false} href={projectHref(project.id,'submission')+'&guide='+encodeURIComponent(file.id)}
+            onNavigate={event=>{
+              event.preventDefault();
+              window.history.pushState(null,'',projectHref(project.id,'submission')+'&guide='+encodeURIComponent(file.id));
+              window.scrollTo(0,0);
+            }}>지침서로 점검 기준 만들기</Link>
+        </small>}
+        {!archived && analysis===file.id && <ProjectFileAnalysis key={project.id + ':' + file.id + ':' + file.version}
+          file={file} busy={!!busy} close={() => setAnalysis(null)} />}
         {editing === file.id && !archived && <form className={styles.controls} aria-label={file.name + ' 분류 수정'} onSubmit={e => {
           e.preventDefault(); const form = new FormData(e.currentTarget); void manage(file,'edit',{stage:form.get('stage'), kind:form.get('kind'), taskId:form.get('task') || null});
         }}><label>자료 구분<select name="stage" defaultValue={file.stage}>{stageKeys.map(k => <option key={k} value={k}>{stages[k]}</option>)}</select></label>

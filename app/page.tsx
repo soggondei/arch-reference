@@ -1192,6 +1192,7 @@ function WorkspacePage() {
     setBatchTagging(true);
     setBatchProgress({ done: 0, total: untagged.length });
     const CONCURRENCY = 2;
+    let batchError = '';
     for (let i = 0; i < untagged.length; i += CONCURRENCY) {
       await Promise.all(untagged.slice(i, i + CONCURRENCY).map(async r => {
         try {
@@ -1200,7 +1201,10 @@ function WorkspacePage() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ imageUrl: r.imageUrl }),
           });
-          if (!res.ok) return;
+          if (!res.ok) {
+            if ([401,403,429,503].includes(res.status)) batchError=(await res.json()).error || 'Codex 연결을 확인하세요.';
+            return;
+          }
           const { suggestedTags } = await res.json() as { suggestedTags?: Record<string, unknown> };
           if (!suggestedTags) return;
           const updated = { ...r, tags: { ...r.tags, ...suggestedTags } };
@@ -1209,6 +1213,7 @@ function WorkspacePage() {
         } catch { /* skip */ }
         setBatchProgress(p => p ? { ...p, done: p.done + 1 } : null);
       }));
+      if(batchError){window.alert(batchError);break;}
     }
     setBatchTagging(false);
     setBatchProgress(null);

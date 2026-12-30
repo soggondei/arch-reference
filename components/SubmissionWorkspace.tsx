@@ -1,6 +1,8 @@
 'use client';
 
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import GuidelineImport from './GuidelineImport';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { ProjectFile } from '@/lib/project-files';
 import type { Reference, ScheduleItem } from '@/lib/types';
@@ -25,22 +27,25 @@ type Stored = { files?:ProjectFile[]; connected?:boolean };
 type Item = Candidate & { privateId?:string; version?:number };
 const message = (e:unknown)=>e instanceof Error ? e.message : '작업을 완료하지 못했습니다. 다시 시도하세요.';
 
-function privateFinals(projectId:string) {
+function privateFiles(projectId:string) {
   return fileRequest<Stored>(projectId).then(listing=>{
     if (listing.connected===false) return null;
     if (!Array.isArray(listing.files)) throw new Error('프로젝트 파일을 읽을 수 없습니다.');
-    return listing.files.filter(f=>f.projectId===projectId && !f.archived && f.stage==='final');
+    return listing.files.filter(f=>f.projectId===projectId && !f.archived);
   });
 }
 
 export default function SubmissionWorkspace({project,today,member,onSaved,onCreateTask}:Props) {
   const data=project.competitionData!;
+  const guideId=useSearchParams().get('guide')??'';
   const [plan,setPlan]=useState<SubmissionPlan>(()=>drafts.get(project.id)??data.submissionPlan??newPlan());
   const [dirty,setDirty]=useState(()=>drafts.has(project.id));
-  const [step,setStep]=useState(plan.rules.length&&!dirty?1:0);
+  const [step,setStep]=useState(plan.rules.length&&!dirty&&!guideId?1:0);
   const [input,setInput]=useState(blankInputs);
   const [files,setFiles]=useState<Item[]>([]);
-  const [remote,setRemote]=useState<ProjectFile[]|null>();
+  const [stored,setStored]=useState<ProjectFile[]|null>();
+  const remote=stored?.filter(f=>f.stage==='final')??stored;
+  const documents=stored?.filter(f=>extension(f.name)==='pdf')??stored;
   const [loadError,setLoadError]=useState(false);
   const [busy,setBusy]=useState('');
   const [notice,setNotice]=useState('');
@@ -61,7 +66,7 @@ export default function SubmissionWorkspace({project,today,member,onSaved,onCrea
   const reportKey=project.id;
   useEffect(()=>{
     const ac=new AbortController(); ctrl.current=ac;
-    privateFinals(reportKey).then(v=>{if(!ac.signal.aborted)setRemote(v);})
+    privateFiles(reportKey).then(v=>{if(!ac.signal.aborted)setStored(v);})
       .catch(()=>{if(!ac.signal.aborted)setLoadError(true);});
     return ()=>ac.abort();
   },[reportKey]);
@@ -85,8 +90,9 @@ export default function SubmissionWorkspace({project,today,member,onSaved,onCrea
     if(n>0 && invalid){setStep(0);setError(invalid);return;}
     if(n===2 && files.some(f=>f.privateId)){
       run('최종 결과물 변경 확인 중',async()=>{
-        const list=await privateFinals(project.id);
-        setRemote(list);
+        const current=await privateFiles(project.id);
+        setStored(current);
+        const list=current?.filter(f=>f.stage==='final');
         if(!list || files.some(f=>f.privateId && !list.some(v=>v.id===f.privateId && v.version===f.version && v.name===f.name && v.size===f.size))){
           setStep(1);setFiles(prev=>prev.filter(f=>!f.privateId));clearChecks();
           throw new Error('최종 결과물이 변경되었거나 권한을 확인할 수 없습니다. 비공개 파일을 다시 선택하세요.');
@@ -214,6 +220,7 @@ export default function SubmissionWorkspace({project,today,member,onSaved,onCrea
       }}}>최신 기준 불러오기</button></p>}
     <fieldset className={s.body} disabled={!!busy || stale}>
       {step===0 && <>
+        <GuidelineImport projectId={project.id} guideId={guideId} plan={plan} change={change} documents={documents}/>
         <SubmissionRules data={data} plan={plan} change={change}/>
         <p>저장한 기준은 공모 정보와 같은 범위로 공개됩니다. 개인정보와 비공개 자료는 입력하지 마세요. 개별 파일·측정값은 공유하지 않습니다.</p>
         <div className={s.buttons}><button type="button" disabled={!dirty} onClick={save}>공유 기준 저장</button>
