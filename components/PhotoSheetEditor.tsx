@@ -207,7 +207,7 @@ export default function PhotoSheetEditor({project, files, maxBytes, fileBusy, sy
 
   return <section className={styles.editor} aria-label="현장사진대지">
     <div className={styles.toolbar}>
-      <div><h3>현장사진대지</h3><small>비공개 · 사진 {photos.length}장 · 저장본 {drafts.length}개{dirty ? ' · 변경사항 미저장' : ''}</small></div>
+      <div><h3>현장사진대지 · 보완 요청서</h3><small>비공개 · 사진 {photos.length}장 · 저장본 {drafts.length}개{dirty ? ' · 변경사항 미저장' : ''}</small></div>
       <button type="button" className={styles.primary} aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? '접기' : dirty ? '이어서 작성' : '사진대지 작성·열기'}
       </button>

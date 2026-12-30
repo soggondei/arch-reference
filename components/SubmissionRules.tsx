@@ -59,7 +59,7 @@ export default function SubmissionRules({data,plan,change}:Props) {
       {(r.a3Landscape || /^\.?pdf$/i.test(r.formats.trim())) && <label className={s.check}><input type="checkbox" checked={!!r.a3Landscape} onChange={e=>amend(i,{a3Landscape:e.target.checked})}/>전 페이지 A3 가로 검사 (420 × 297 mm, 측정 허용차 ±1 mm)</label>}
       <details className={s.more}>
         <summary>도면번호 · 승인 버전 · 직접 확인 항목{(r.drawing||r.manual)?'  /  입력됨':''}</summary>
-        <p>도면번호와 버전은 파일명에서 구분해 읽습니다. 예를 들어 A-101_R2.dwg로 작성하세요. 도면 내부 표제란은 직접 확인합니다.</p>
+        <p>제출 파일명에서 도면번호와 버전을 대조합니다. 예시는 A-101_R2.dwg입니다. 기준을 확정하면 도면 검토에서도 이 번호와 버전을 선택할 수 있습니다.</p>
         <div className={s.pair}>
           <label>도면번호<input maxLength={64} value={r.drawing} placeholder="A-101" onChange={e=>amend(i,{drawing:e.target.value})}/></label>
           <label>승인 버전<input maxLength={32} value={r.revision} placeholder="R2" onChange={e=>amend(i,{revision:e.target.value})}/></label>
@@ -75,7 +75,7 @@ export default function SubmissionRules({data,plan,change}:Props) {
       <button type="button" disabled={plan.rules.length>=80} onClick={()=>add(newRule())}>+ 필수 제출물 추가</button>
       {removed && <button type="button" onClick={()=>{const next=[...plan.rules];next.splice(removed.index,0,removed.rule);edits(next);setRemoved(undefined);}}>삭제 취소 · {removed.rule.title||'기준'}</button>}
     </div>
-    <label className={s.check}><input type="checkbox" checked={plan.area} onChange={e=>change({...plan,area:e.target.checked,confirmed:false})}/>도면과 설계설명서의 연면적 대조 (두 출처와 수치를 직접 입력)</label>
+    <label className={s.check}><input type="checkbox" checked={plan.area} onChange={e=>change({...plan,area:e.target.checked,confirmed:false})}/>도면과 설계설명서의 연면적 대조 (PDF·DXF 표기 선택 또는 직접 입력)</label>
     <label className={s.check}><input type="checkbox" checked={plan.confirmed} onChange={e=>change({...plan,confirmed:e.target.checked})}/>지침서와 정정 사항을 대조하고 위 필수 기준을 확정했습니다.</label>
   </div>;
 }
