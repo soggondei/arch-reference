@@ -178,6 +178,7 @@ export function saveSubmissionPlan(projectId: string, plan: SubmissionPlan) {
 
 /** Commit only the checked plan. Preserve the raw calendar, work logs and other project fields verbatim. */
 export async function savePcSubmission(project:Reference, draft:SubmissionPlan) {
+  if(draft.trialOnly)throw new Error('시험 기준은 공유할 수 없습니다.');
   const {data:row,error}=await supabase.from('refs').select('*').eq('id',project.id).eq('title',project.title).eq('ref_type','entry').single();
   if(error || !row?.competition_data || row.competition_data.workspaceKind)throw new Error('공모 정보가 변경되었습니다. 프로젝트를 다시 확인하세요.');
   const current:CompetitionData=row.competition_data;

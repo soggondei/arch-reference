@@ -15,6 +15,8 @@ import { unpackSubmissionZip } from '@/lib/submission-zip';
 import SubmissionTrial from './SubmissionTrial';
 import CodexSync from './CodexSync';
 import PcUpload from './PcUpload';
+import AmendmentUpload from './AmendmentUpload';
+import { kindName } from '@/lib/amendment';
 import { evaluateSubmission, newPlan, blankInputs, extension, planError, type SubmissionPlan, type Candidate, type CheckRow } from '@/lib/submission-check';
 import SubmissionRules from './SubmissionRules';
 import s from './SubmissionWorkspace.module.css';
@@ -55,6 +57,8 @@ export default function SubmissionWorkspace({project,today,member,onSaved,onCrea
   const [loadError,setLoadError]=useState(false);
   const [busy,setBusy]=useState('');
   const [pcBusy,setPcBusy]=useState(false);
+  const [comparing,setComparing]=useState(false);
+  const [guide,setGuide]=useState<{file:File;digest:string}>();
   const [notice,setNotice]=useState('');
   const [error,setError]=useState('');
   const [needsOnly,setNeedsOnly]=useState(false);
@@ -206,6 +210,10 @@ export default function SubmissionWorkspace({project,today,member,onSaved,onCrea
       '제출 마감 · '+(heading||'미입력'),'근거 · '+plan.basis,
       '기준 · '+(dirty?'저장 전':('v'+plan.version))+' / '+(plan.confirmed?'확정':'미확정'),
       '보완 '+(needs.length-unknown)+'건 · 미확인 '+unknown+'건 · 확인 '+(rows.length-needs.length)+'건',''];
+    for(const entry of plan.amendments??[]){
+      lines.push(kindName[entry.kind]+' · '+entry.issued);
+      for(const c of entry.changes)lines.push(c.label+' · '+c.before+' → '+c.after+' · '+c.page+'쪽');
+    }
     for(const r of rows){
       lines.push('['+labels[r.status]+'] '+r.title+' · '+r.detail);
       const a=r.rule;
@@ -265,13 +273,20 @@ export default function SubmissionWorkspace({project,today,member,onSaved,onCrea
       <button type="button" onClick={()=>{if(!dirty||window.confirm('수정 중인 기준을 버리고 최신 기준을 불러올까요?')){
         drafts.delete(project.id);setPlan(data.submissionPlan??newPlan());setDirty(false);clearChecks();move(0);
       }}}>최신 기준 불러오기</button></p>}
-    {step===0&&<PcUpload project={project} plan={plan} disabled={!!busy||stale} dirty={dirty} guideId={guideId} documents={documents}
+    {step===0&&<PcUpload project={project} plan={plan} disabled={!!busy||stale||comparing} dirty={dirty} guideId={guideId} documents={documents}
+      remember={(file,digest)=>setGuide({file,digest})}
       bind={active=>{lock.current=active;setPcBusy(active);}}
       saved={updated=>{onSaved(updated);setPlan(updated.competitionData!.submissionPlan!);clearChecks();setError('');}}/>}
+    {step===0&&!!plan.version&&<AmendmentUpload project={project} plan={plan} disabled={!!busy||stale||pcBusy} dirty={dirty}
+      original={guide?.digest===plan.codex?.pc?.digest?guide?.file:undefined}
+      setOriginal={file=>setGuide(file&&plan.codex?.pc?{file,digest:plan.codex.pc.digest}:undefined)}
+      bind={active=>{lock.current=active;setComparing(active);setPcBusy(active);}}
+      saved={updated=>{onSaved(updated);setPlan(updated.competitionData!.submissionPlan!);clearChecks();setError('');}}
+      stage={change}/>}
     <fieldset className={s.body} disabled={!!busy || stale || pcBusy} style={step===0?{marginTop:'1rem'}:undefined}>
       {step===0 && <>
         <CodexSync project={project} plan={plan} syncFailed={syncFailed}/>
-        <SubmissionTrial plan={plan}/>
+        <SubmissionTrial plan={plan} checkZipLimit={!!plan.amendments?.length}/>
         <GuidelineImport projectId={project.id} guideId={guideId} plan={plan} change={change} documents={documents}/>
         <SubmissionRules data={data} plan={plan} change={change}/>
         <p>저장한 기준은 공모 정보와 같은 범위로 공개됩니다. 개인정보와 비공개 자료는 입력하지 마세요. 개별 파일·측정값은 공유하지 않습니다.</p>

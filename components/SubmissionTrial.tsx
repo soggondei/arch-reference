@@ -33,7 +33,7 @@ async function jpeg() {
   return image;
 }
 
-async function runTrial(plan: SubmissionPlan, target: SubmissionRule, signal: AbortSignal) {
+async function runTrial(plan: SubmissionPlan, target: SubmissionRule, signal: AbortSignal, checkZipLimit: boolean) {
   const names = plan.rules.map(sampleName);
   if (new Set(names.map(name => name.normalize('NFC').toLowerCase())).size !== names.length) {
     throw new Error('시험 파일명이 겹칩니다. 제출물 이름이나 지정 파일명을 구분해 주세요.');
@@ -52,6 +52,7 @@ async function runTrial(plan: SubmissionPlan, target: SubmissionRule, signal: Ab
 
   const sampleImage = image ? await jpeg() : null;
   const results: Result[] = [];
+  let sizeTrial: Result | undefined;
   for (const scenario of scenarios) {
     const writer = new ZipWriter(new BlobWriter('application/zip'), { level: 0, useWebWorkers: false });
     for (const rule of plan.rules) {
@@ -82,20 +83,30 @@ async function runTrial(plan: SubmissionPlan, target: SubmissionRule, signal: Ab
     }
     const rows = evaluateSubmission(plan, candidates, blankInputs(), { name: zip.name, size: zip.size });
     results.push({ title: scenario.title, count: files.length, rows });
+    if (checkZipLimit && plan.archive && plan.archive.maxMB > 0 && scenario === scenarios[0]) {
+      // Reuse the baseline files. Only the archive byte count is simulated.
+      const { maxMB } = plan.archive;
+      sizeTrial = {
+        title: 'ZIP ' + maxMB + 'MB + 1바이트 · 용량 모의 시험',
+        count: files.length,
+        rows: evaluateSubmission(plan, candidates, blankInputs(), { name: zip.name, size: maxMB * 1_000_000 + 1 }),
+      };
+    }
   }
+  if (sizeTrial) results.push(sizeTrial);
   return results;
 }
 
-export default function SubmissionTrial({ plan }: { plan: SubmissionPlan }) {
+export default function SubmissionTrial({ plan, checkZipLimit = false }: { plan: SubmissionPlan; checkZipLimit?: boolean }) {
   const eligible = plan.rules.every(rule => formatsOf(rule.formats).every(f => ['pdf', 'jpg', 'jpeg'].includes(f)));
   const target = plan.rules.filter(r => Number(r.maxPages) > 0 && Number(r.maxPages) <= 30 && formatsOf(r.formats).includes('pdf'))
     .sort((a, b) => Number(b.maxPages) - Number(a.maxPages))[0];
   if (!eligible || !target) return null;
   // A rule change invalidates all previous trial results, including a run in progress.
-  return <TrialPanel key={JSON.stringify(plan)} plan={plan} target={target} />;
+  return <TrialPanel key={JSON.stringify([plan, checkZipLimit])} plan={plan} target={target} checkZipLimit={checkZipLimit} />;
 }
 
-function TrialPanel({ plan, target }: { plan: SubmissionPlan; target: SubmissionRule }) {
+function TrialPanel({ plan, target, checkZipLimit }: { plan: SubmissionPlan; target: SubmissionRule; checkZipLimit: boolean }) {
   const [results, setResults] = useState<Result[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -109,7 +120,7 @@ function TrialPanel({ plan, target }: { plan: SubmissionPlan; target: Submission
     active.current = controller;
     setResults([]); setBusy(true); setError('');
     try {
-      const next = await runTrial(plan, target, controller.signal);
+      const next = await runTrial(plan, target, controller.signal, checkZipLimit);
       if (!controller.signal.aborted) setResults(next);
     } catch (e) {
       if (!controller.signal.aborted) setError(e instanceof Error ? e.message : '시험 파일을 점검하지 못했습니다.');
