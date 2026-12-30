@@ -111,7 +111,8 @@ export function compareAmendment(input:unknown,pages:Page[],title:string,plan:Su
       throw new Error('해당 PDF 쪽에서 변경 근거가 확인되지 않아 전체 반영을 중단했습니다.');
     const context=pageText.slice(Math.max(0,position-120),position);
     const tail=pageText.slice(position+q.length,position+q.length+100);
-    const heading=[...context.matchAll(/질의회신|질의응답|질문|질의|답변|회신|답변내용|정정전|정정후|변경전|변경후|[qa][:.)]/g)].at(-1)?.[0];
+    const heading=q.match(/^(답변내용|답변|회신|질문|질의|정정전|정정후|변경전|변경후|[qa][:.)])/)?.[0]??
+      [...context.matchAll(/질의회신|질의응답|질문|질의|답변내용|답변|회신|정정전|정정후|변경전|변경후|[qa][:.)]/g)].at(-1)?.[0];
     if(heading&&/^(질의|질문|정정전|변경전|q[:.)])$/.test(heading)||/^(이?가능한지|으로변경가능|으로변경할수|가능여부|인가요|\?|입니까|불가|불허)/.test(tail))
       warnings.add('질문이나 변경 전 문장에 있는 항목입니다. 최종 답변을 대조하세요.');
     if(kind==='qa'&&(!heading||!/^(답변|회신|답변내용|a[:.)])$/.test(heading)))review=true;

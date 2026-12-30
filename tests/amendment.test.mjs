@@ -187,7 +187,7 @@ test('시험 문서는 운영 공유와 분리할 수 있게 식별하고 시험
 
 test('이전 연결 프로그램에서 문서와 수치를 대조하고 공유 저장은 보류한다',()=>{
   const plan=baseline(), base=amendmentBase(plan);
-  const pages=[{page:1,text:[title,'질의회신 2026-07-12','답변 '+qa.quote].join('\n')}];
+  const pages=[{page:1,text:[title,'질의회신 2026-07-12','질의 설명서는 몇 쪽입니까?','회신 '+qa.quote].join('\n')}];
   assert.equal(mergedPages(title,base,pages).length,2);
   const model={projectTitle:title,rules:[{title:'설계설명서',maxPages:'14'}]};
   const compared=compatibleComparison(model,pages,title,plan,'d'.repeat(64),true);
