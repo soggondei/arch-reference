@@ -4,7 +4,7 @@ import { registerHooks } from 'node:module';
 
 registerHooks({
   resolve(name,context,next) {
-    return name==='next/headers' || name==='@/app/api/_personal'
+    return name==='next/headers' || name==='@/app/api/_personal' || name==='@vercel/oidc'
       ? {shortCircuit:true,url:'mock:access'} : next(name,context);
   },
   load(url,context,next) {
@@ -13,7 +13,7 @@ registerHooks({
       "export const cookieName='device',deviceKeyFormat=/^[a-f0-9]{64}$/;"+
       "export const state={paired:false,key:'',token:''};"+
       "export const cookies=()=>({get:()=>({value:state.key})});"+
-      "export const headers=()=>new Headers({'x-vercel-oidc-token':state.token});"+
+      "export async function getVercelOidcToken(){if(!state.token)throw Error('unavailable');return state.token;}"+
       "export const database=()=>({rpc:async()=>state.paired?{data:[{internal:'private-task'}]}:{error:{code:'42501'}}});"
     };
   }
@@ -58,6 +58,8 @@ test('사용량 한도와 불완전한 응답은 성공 처리하지 않고 공�
   state.key='b'.repeat(64);state.paired=true;process.env.OPENAI_API_KEY='test-key';
   globalThis.fetch=async()=>new Response('private-content',{status:429});
   await assert.rejects(request(),error=>error.status===429&&!error.message.includes('private-content'));
+  globalThis.fetch=async()=>Response.json({error:{code:'insufficient_quota'}},{status:429});
+  await assert.rejects(request(),error=>error.status===402&&error.message.includes('크레딧'));
   globalThis.fetch=async()=>Response.json({status:'incomplete',output:[]});
   await assert.rejects(request(),{status:502});
 });

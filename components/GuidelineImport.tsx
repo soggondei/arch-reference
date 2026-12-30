@@ -72,6 +72,7 @@ export default function GuidelineImport({projectId,plan,change,documents,guideId
   }
   return <section className={s.guide} aria-label="지침서 분석">
     <div className={s.row}><h3>공모 지침서로 점검 기준 만들기</h3><span>PDF 1개 · 40MB · 최대 120쪽</span></div>
+    <div><Link href="/submission-test" target="_blank" rel="noopener">예제 PDF로 Codex 연결과 점검 테스트 ↗</Link></div>
     {connected?<label className={s.check}><input type="checkbox" checked={!local} disabled={!!busy} onChange={e=>setLocal(!e.target.checked)}/>Codex로 분석 · 스캔본 포함</label>:
       documents===null?<p><Link href="/attendance">내 근태에서 기기를 연결</Link>하면 Codex를 사용할 수 있습니다. 지금은 기기에서 기본 항목을 추출합니다.</p>:
         <p>기기 연결을 확인할 수 없을 때는 기기에서 기본 항목만 추출합니다.</p>}
@@ -91,6 +92,7 @@ export default function GuidelineImport({projectId,plan,change,documents,guideId
     {choice&&documents&&!doc&&<p>해당 PDF를 찾을 수 없습니다. 파일 목록과 기기 연결을 확인하세요.</p>}
     {result&&<div className={s.stack}>
       <div className={s.row}><strong>{result.name}</strong><span>Codex 분석 {result.analyzed} / {result.total}쪽 · 후보 {result.items.length}개</span></div>
+      {!!result.receipts.length&&<p>{result.receipts[0].model} · {result.receipts[0].via} · 응답 {result.receipts.length}건</p>}
       {!!result.warnings.length&&<ul className={s.warnings}>{result.warnings.map((msg,i)=><li key={i}>{msg}</li>)}</ul>}
       {!result.items.length?<p role="status">제출물 기준을 찾지 못했습니다. 원문의 제출 목록을 확인하고 아래에서 직접 추가하세요.</p>:<>
         <p>근거 쪽을 열어 마감 전 정정 사항과 대조하세요. 기존 기준은 유지됩니다. 충돌하는 기준은 아래에서 직접 수정하세요.</p>

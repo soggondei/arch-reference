@@ -38,8 +38,9 @@ export async function POST(req:NextRequest) {
       input.push({type:'input_text',text:JSON.stringify({page,text})});
       if(image)input.push({type:'input_image',image_url:'data:image/jpeg;base64,'+image,detail:'high'});
     }
-    const result=await openAIText({instructions,input,schema,maxTokens:7500,signal:req.signal});
-    try{return json(validateFindings(JSON.parse(result),pages));}
+    let receipt;
+    const result=await openAIText({instructions,input,schema,maxTokens:7500,signal:req.signal,onComplete:value=>{receipt=value;}});
+    try{return json({...validateFindings(JSON.parse(result),pages),receipt});}
     catch{return json({error:'분석 결과를 읽지 못했습니다. 원문을 확인하세요.'},502);}
   }catch(e){
     if(e instanceof OpenAIError)return json({error:e.message},e.status);
