@@ -14,6 +14,12 @@ const hooks=registerHooks({
   },
 });
 const {amendmentBase,compareAmendment}=await import('../lib/amendment.ts');
+const compatHooks=registerHooks({resolve(name,context,next){
+  if(context.parentURL?.endsWith('/lib/pc-compat.ts')&&name==='./amendment')return next(name+'.ts',context);
+  return next(name,context);
+}});
+const {mergedPages,compatibleComparison}=await import('../lib/pc-compat.ts');
+compatHooks.deregister();
 hooks.deregister();
 
 const title='별바다시 빛마루 도서관 설계공모';
@@ -173,9 +179,24 @@ test('시험 문서는 운영 공유와 분리할 수 있게 식별하고 시험
   for(const prefix of ['시험용 / 공식 자료 아님','가상 질의회신','연습용','모의 자료']){
     const q=compare(baseline(),{prefix,issued:'2027-01-01'});
     assert.equal(q.sample,true);
+    assert.throws(()=>save(baseline(),q.draft),/시험/);
     assert.equal(q.draft.rules[0].maxPages,'14');
     assert.equal(inspect(q.draft,14,1000)['rule-report'].status,'ok');
   }
+});
+
+test('이전 연결 프로그램에서 문서와 수치를 대조하고 공유 저장은 보류한다',()=>{
+  const plan=baseline(), base=amendmentBase(plan);
+  const pages=[{page:1,text:[title,'질의회신 2026-07-12','질의 설명서는 몇 쪽입니까?','회신 '+qa.quote].join('\n')}];
+  assert.equal(mergedPages(title,base,pages).length,2);
+  const model={projectTitle:title,rules:[{title:'설계설명서',maxPages:'14'}]};
+  const compared=compatibleComparison(model,pages,title,plan,'d'.repeat(64),true);
+  assert.equal(compared.review,true);
+  assert.equal(compared.corroborated,true);
+  assert.equal(compared.draft.rules[0].maxPages,'14');
+  assert.equal(compared.warnings.length,0);
+  const bad=[{page:1,text:pages[0].text.replace('변경합니다','변경 가능한가요?')}];
+  assert.throws(()=>compatibleComparison(model,bad,title,plan,'c'.repeat(64),true));
 });
 
 test('숫자, 단위, 상한, 변경 방향, 질문과 답변의 구분이 맞아야 자동 반영한다',()=>{

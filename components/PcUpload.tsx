@@ -56,7 +56,7 @@ export default function PcUpload({project,plan,disabled,dirty,documents,guideId,
       if(source==='status'){
         const state=await pcStatus(signal);
         setPending(state.pending);
-        setStatus(state.busy?'내 PC 연결됨 · 다른 지침서 분석 중':'내 PC 연결됨 · PDF를 선택하면 분석합니다.');
+        setStatus(state.busy?'내 PC 연결됨 · 다른 지침서 분석 중':state.legacy?'내 PC 연결됨 · 기존 버전 사용 중. Windows에 다시 로그인하면 추가 문서 전용 버전으로 전환됩니다.':'내 PC 연결됨 · PDF를 선택하면 분석합니다.');
         return;
       }
       let file:File;

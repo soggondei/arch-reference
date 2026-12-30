@@ -46,13 +46,17 @@ function fixture(t) {
     progress(1,pages.length);
     return doc;
   });
-  const send=t.mock.method(globalThis,'fetch',async (url,options)=>{
+  const send=t.mock.fn(async (url,options)=>{
     assert.equal(new URL(url).hostname,'127.0.0.1');
     assert.equal(new URL(url).pathname,'/v1/analyze');
     assert.equal(options.method,'POST');
     assert.equal(options.credentials,'omit');
     assert.deepEqual(JSON.parse(options.body),{title,pages});
     return Response.json({result:output});
+  });
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    if(new URL(url).pathname==='/v1/status')return Response.json({version:1,amendments:true});
+    return send(url,options);
   });
   function run(plan=newPlan(),force=undefined,bytes='synthetic bytes',signal=new AbortController().signal) {
     const file=new File([bytes],'예제.pdf',{type:'application/pdf'});

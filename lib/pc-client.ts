@@ -3,6 +3,7 @@ import { pcDraft, sameRequirements } from './pc-guideline';
 import { planError, type SubmissionPlan } from './submission-check';
 
 const endpoint='http://127.0.0.1:43877/v1/';
+const previousEndpoint='http://127.0.0.1:43876/v1/';
 const pairing='lv-local-guide-browser-v1';
 
 function browserId(){
@@ -13,17 +14,21 @@ function browserId(){
   }
   return id;
 }
-export async function ask(path:'analyze'|'amend'|'status'|'pending',body:object,signal:AbortSignal) {
+export async function ask(path:'analyze'|'amend'|'status'|'pending',body:object,signal:AbortSignal,previous=false):Promise<Response> {
+  if(previous&&path==='amend')throw new Error('추가 문서 전용 연결 프로그램이 필요합니다.');
   const timeout=AbortSignal.timeout(path==='analyze'||path==='amend'?270000:15000);
   let response:Response;
   try{
-    response=await fetch(endpoint+path,{
+    response=await fetch((previous?previousEndpoint:endpoint)+path,{
       method:'POST',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',
       headers:{'Content-Type':'application/json','X-LV-Browser':browserId()},
       body:JSON.stringify(body),signal:AbortSignal.any([signal,timeout]),
     });
-  }catch{
+  }catch(e){
     signal.throwIfAborted();
+    // A failed status probe has no side effects. Never retry analysis or send
+    // the job twice after a timeout, pairing rejection or Codex error.
+    if(path==='status'&&!previous&&!timeout.aborted&&e instanceof TypeError)return ask(path,body,signal,true);
     throw new Error(timeout.aborted?'PC 응답 시간이 초과됐습니다. 연결 상태를 확인하세요.':'이 PC의 연결 프로그램을 실행하고 브라우저의 로컬 네트워크 접근을 허용하세요.');
   }
   if(!response.ok){
@@ -36,10 +41,11 @@ export async function ask(path:'analyze'|'amend'|'status'|'pending',body:object,
 export async function pcStatus(signal:AbortSignal){
   const result=await (await ask('status',{},signal)).json();
   if(result.version!==1)throw new Error('연결 프로그램 버전을 확인하세요.');
-  return {busy:result.busy===true,pending:result.pending===true};
+  return {busy:result.busy===true,pending:result.pending===true,legacy:result.amendments!==true};
 }
 export async function pendingPdf(signal:AbortSignal){
-  const data=await (await ask('pending',{},signal)).blob();
+  const {legacy}=await pcStatus(signal);
+  const data=await (await ask('pending',{},signal,legacy)).blob();
   return new File([data],'guideline.pdf',{type:'application/pdf'});
 }
 export async function pdfDigest(file:File){
@@ -63,7 +69,8 @@ export async function pcAnalyze(file:File,title:string,plan:SubmissionPlan,signa
   if(plan.amendments?.some(row=>row.digest===digest)||pages.some(p=>/시험용\s*\/\s*공식 자료 아님/.test(p.text)))
     throw new Error('추가 문서는 질의회신·정정공고에서 비교하세요.');
   progress('내 PC Codex 분석 중 · '+pages.length+'쪽 · 창을 열어 두세요');
-  const {result}=await (await ask('analyze',{title,pages},signal)).json();
+  const {legacy}=await pcStatus(signal);
+  const {result}=await (await ask('analyze',{title,pages},signal,legacy)).json();
   signal.throwIfAborted();
   progress('제출물별 근거와 기존 기준 대조 중');
   const draft=pcDraft(result,pages,title,plan);
