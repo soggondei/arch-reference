@@ -160,6 +160,18 @@ export async function updateCompetitionStatus(id: string, next: CompetitionData,
   return saved.competitionData!;
 }
 
+// Poll only the plan version. Fetch the entire row on a change so we never
+// combine a new revision with an older schedule in the parent workspace.
+export async function newerSubmissionProject(projectId:string, version:number) {
+  const {data,error}=await supabase.from('refs').select('version:competition_data->submissionPlan->>version').eq('id',projectId).single();
+  if (error) throw error;
+  if (!(Number(data.version)>version)) return;
+  const result=await supabase.from('refs').select('*').eq('id',projectId).single();
+  if (result.error) throw result.error;
+  const project=toRef(result.data);
+  if ((project.competitionData?.submissionPlan?.version??0)>version) return project;
+}
+
 export function saveSubmissionPlan(projectId: string, plan: SubmissionPlan) {
   return editCompetition(projectId, current => updateSubmissionPlan(current, plan));
 }

@@ -25,6 +25,13 @@ export default function SubmissionRules({data,plan,change}:Props) {
     <label>지침서 · 정정 공고 · 질의회신 판본
       <input maxLength={300} value={plan.basis} placeholder="예: 설계공모 지침서 2판 8~9쪽, 12월 20일 질의회신" onChange={e=>change({...plan,basis:e.target.value,confirmed:false})}/>
     </label>
+    <div className={s.rule}>
+      <label className={s.check}><input type="checkbox" checked={!!plan.archive} onChange={e=>change({...plan,confirmed:false,archive:e.target.checked?{maxMB:0,pinName:false}:undefined})}/>필수 파일을 ZIP 1개로 묶어 제출</label>
+      {plan.archive && <div className={s.pair}>
+        <label>ZIP 최대 용량 (MB, 1MB = 1,000,000 B)<input type="number" min="0" max="99999" placeholder="제한 없음" value={plan.archive.maxMB||''} onChange={e=>change({...plan,confirmed:false,archive:{...plan.archive!,maxMB:Number(e.target.value)}})}/></label>
+        <label className={s.check}><input type="checkbox" checked={plan.archive.pinName} onChange={e=>change({...plan,confirmed:false,archive:{...plan.archive!,pinName:e.target.checked}})}/>PIN 파일명 검사 (영문 대문자 2자-숫자 5자리.zip)</label>
+      </div>}
+    </div>
     {imported.length>0 && <div className={s.suggestions}>
       <strong>공고와 업무에서 가져오기</strong>
       <p>같은 이름은 한 번만 표시합니다. 업무의 수동 완료 여부는 자동 검사 결과에 반영하지 않습니다.</p>
@@ -48,6 +55,8 @@ export default function SubmissionRules({data,plan,change}:Props) {
         <label>지정 파일명 (선택)<input value={r.filename} maxLength={240} placeholder="확장자까지 정확하게 입력" onChange={e=>amend(i,{filename:e.target.value})}/></label>
         <label>근거 쪽 · 조항 (선택)<input value={r.source} maxLength={240} placeholder="지침서 8쪽 제3항" onChange={e=>amend(i,{source:e.target.value})}/></label>
       </div>
+      {r.manual&&<p>직접 확인 · {r.manual}</p>}
+      {(r.a3Landscape || /^\.?pdf$/i.test(r.formats.trim())) && <label className={s.check}><input type="checkbox" checked={!!r.a3Landscape} onChange={e=>amend(i,{a3Landscape:e.target.checked})}/>전 페이지 A3 가로 검사 (420 × 297 mm, 측정 허용차 ±1 mm)</label>}
       <details className={s.more}>
         <summary>도면번호 · 승인 버전 · 직접 확인 항목{(r.drawing||r.manual)?'  /  입력됨':''}</summary>
         <p>도면번호와 버전은 파일명에서 구분해 읽습니다. 예를 들어 A-101_R2.dwg로 작성하세요. 도면 내부 표제란은 직접 확인합니다.</p>
