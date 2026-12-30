@@ -12,19 +12,25 @@ export interface SubmissionRule {
   revision: string;
   source: string;
   manual: string;
+  a3Landscape?: boolean;
 }
+export type ArchiveSpec = { maxMB: number; pinName: boolean };
+export type CheckedArchive = { name: string; size: number };
 export interface SubmissionPlan {
   version: number;
   basis: string;
   area: boolean;
   confirmed: boolean;
   rules: SubmissionRule[];
+  codex?: { note: string; syncedAt: string };
+  archive?: ArchiveSpec;
 }
 export interface Candidate {
   id: string;
   name: string;
   size: number;
   pages?: number;
+  nonA3Landscape?: number[];
   error?: string;
   pending?: boolean;
 }
@@ -92,6 +98,7 @@ export function ruleError(r: SubmissionRule) {
   const formats = formatsOf(r.formats);
   if (!r.title.trim()) return '제출물 이름을 입력하세요.';
   if (!formats.length || formats.some(x => !/^[a-z0-9]{1,12}$/.test(x))) return '허용 형식을 PDF 또는 JPG, PNG처럼 입력하세요.';
+  if (r.a3Landscape && (formats.length!==1 || formats[0]!=='pdf')) return 'A3 가로 검사는 PDF 단일 형식에만 적용됩니다.';
   if (r.filename.trim() && (/[\\/:*?"<>|\x00-\x1f]/.test(r.filename) || !formats.includes(extension(r.filename)))) {
     return '지정 파일명은 경로 없이 허용한 확장자까지 입력하세요.';
   }
@@ -106,6 +113,7 @@ export function planError(plan: SubmissionPlan) {
   if (!plan.basis.trim()) return '점검 근거로 사용한 지침서나 정정 공고의 판본을 입력하세요.';
   if (!plan.rules.length) return '필수 제출물을 1개 이상 추가하세요.';
   if (plan.rules.length > 80) return '제출물은 최대 80개까지 등록할 수 있습니다.';
+  if (plan.archive && (!Number.isSafeInteger(plan.archive.maxMB) || plan.archive.maxMB<0 || plan.archive.maxMB>99999 || typeof plan.archive.pinName!=='boolean')) return 'ZIP 용량은 MB 단위의 정수로 입력하세요.';
   const files = new Set<string>();
   const ids = new Set<string>();
   for (const r of plan.rules) {
@@ -128,10 +136,13 @@ export function updateSubmissionPlan(current: CompetitionData, draft: Submission
   }
   const plan: SubmissionPlan = {
     version: draft.version + 1, basis: text(draft.basis, 300), area: draft.area, confirmed: draft.confirmed,
+    ...(draft.codex ? {codex:{note:text(draft.codex.note,1200),syncedAt:text(draft.codex.syncedAt,32)}} : {}),
+    ...(draft.archive ? {archive:{maxMB:draft.archive.maxMB,pinName:draft.archive.pinName}} : {}),
     rules: draft.rules.map(r=>({
       id:text(r.id,80), title:text(r.title,160), formats:text(r.formats,80), filename:text(r.filename,240),
       maxPages:text(r.maxPages,5), drawing:text(r.drawing,64), revision:text(r.revision,32),
       source:text(r.source,240), manual:text(r.manual,500),
+      ...(r.a3Landscape===true ? {a3Landscape:true} : {}),
     })),
   };
   const error = planError(plan);
@@ -151,11 +162,28 @@ function resolve(r: SubmissionRule, files: Candidate[], id?: string) {
   const key = compact(r.title.replace(/\s*\b(pdf|dwg|jpg|png|zip|dxf|xlsx|hwpx?)\b$/i,''));
   return key ? files.filter(f=>compact(f.name.replace(/\.[^.]+$/,'')).includes(key)) : [];
 }
-export function evaluateSubmission(plan: SubmissionPlan, files: Candidate[], input: ReviewInputs): CheckRow[] {
+export function evaluateSubmission(plan: SubmissionPlan, files: Candidate[], input: ReviewInputs, archive?: CheckedArchive): CheckRow[] {
   const rows: CheckRow[] = [];
   const error = planError(plan);
   if (error || !plan.confirmed) rows.push({key:'basis',title:'점검 기준',status:'unknown',detail:error || '지침과 정정 사항을 확인하고 기준을 확정하세요.'});
   if (error) return rows;
+  if (plan.archive) {
+    const row={key:'archive',title:'제출 ZIP'};
+    if (!archive) rows.push({...row,status:'unknown',detail:'최종 ZIP 1개를 선택해 파일명·용량·구성을 확인하세요.'});
+    else {
+      const issues:string[]=[];
+      const spec=plan.archive;
+      if (!/\.zip$/i.test(archive.name)) issues.push('ZIP 형식 필요');
+      else if (spec.pinName && !/^[A-Z]{2}-\d{5}\.zip$/.test(archive.name)) issues.push('PIN 파일명 형식 확인 · 영문 대문자 2자-숫자 5자리.zip');
+      if (!Number.isSafeInteger(archive.size) || archive.size<=0) issues.push('크기 오류');
+      else if (spec.maxMB && archive.size>spec.maxMB*1000000) issues.push(spec.maxMB+'MB 초과');
+      if (files.length!==plan.rules.length) issues.push('내부 파일 '+files.length+'개 / 기준 '+plan.rules.length+'개');
+      rows.push({...row,status:issues.length?'issue':'ok',detail:[
+        archive.size.toLocaleString('ko-KR')+' B', ...issues,
+        ...(issues.length?[]:['내부 파일 '+files.length+'개',spec.pinName?'PIN 형식 일치 · 등록번호 대조는 직접 확인':'ZIP 확인']),
+      ].join(' · ')});
+    }
+  }
   const matched = plan.rules.map(r=>resolve(r,files,input.selected[r.id]));
   const count = new Map<string, number>();
   for (const hits of matched) if (hits.length===1) count.set(hits[0].id,(count.get(hits[0].id) ?? 0)+1);
@@ -184,6 +212,12 @@ export function evaluateSubmission(plan: SubmissionPlan, files: Candidate[], inp
         if (!file.error && !file.pending) pending.push('PDF 쪽수 미확인');
       } else if (rule.maxPages && file.pages > +rule.maxPages) problems.push(file.pages+'쪽 / '+rule.maxPages+'쪽 제한 · '+(file.pages - +rule.maxPages)+'쪽 초과');
       else checks.push(file.pages+'쪽');
+      if (rule.a3Landscape) {
+        const bad=file.nonA3Landscape;
+        if (!bad || !file.pages) pending.push('용지 미확인');
+        else if (bad.length) problems.push('A3 가로 불일치 · '+bad.slice(0,16).join(', ')+'쪽'+(bad.length>16?' 외 '+(bad.length-16)+'쪽':''));
+        else checks.push('전 페이지 A3 가로');
+      }
     }
     const stem=file.name.replace(/\.[^.]+$/,'');
     if (rule.drawing.trim() && !token(stem,rule.drawing)) problems.push('도면번호 '+rule.drawing+' 미일치');
@@ -194,7 +228,7 @@ export function evaluateSubmission(plan: SubmissionPlan, files: Candidate[], inp
     }
     if (rule.manual.trim() && !input.verified[rule.id]) pending.push('직접 확인 필요');
     rows.push({...row,file,status:problems.length?'issue':pending.length?'unknown':'ok',
-      detail:problems.length || pending.length ? [...problems,...pending].join(' · ') : checks.join(' · ')+' 확인'});
+      detail:problems.length || pending.length ? [...checks,...problems,...pending].join(' · ') : checks.join(' · ')+' 확인'});
   }
   for (const file of files) if (!count.has(file.id)) rows.push({key:'extra-'+file.id,title:'미연결 파일',file,status:'unknown',detail:file.error || '기준에 연결하거나 점검 대상에서 제외하세요.'});
   if (plan.area) {
