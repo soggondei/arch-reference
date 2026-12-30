@@ -17,6 +17,10 @@ namespace LvLab
         private static readonly Regex Handle = new Regex(@"^[0-9a-fA-F]{1,32}\z");
         private static readonly Regex Prefix = new Regex(
             @"^(?:Ac|Zc|Zx|Od)Db", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        // Only a sampling priority. Layer names alone never prove a match.
+        private static readonly Regex BoundaryLayer = new Regex(
+            @"면적|구적|건폐|용적|산정|산출|외곽|경계|공제|산입|대지|area|footprint|boundary|(?:^|[^a-z])(?:gfa|far|bcr)(?:$|[^a-z])",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         private static bool ValidName(string name)
         {
@@ -117,8 +121,9 @@ namespace LvLab
             }
         }
 
-        private static string EntityKind(dynamic entity)
+        private static string EntityKind(dynamic entity, out int stride)
         {
+            stride = 0;
             // ObjectName works on generic entity dispatches as well as typed
             // interfaces. Explicitly exclude 3D polylines, arcs and blocks.
             string cls = null;
@@ -132,7 +137,8 @@ namespace LvLab
                     case "ellipse": return "ellipse";
                     case "hatch": return "hatch";
                     case "region": return "region";
-                    case "2dpolyline": case "lwpolyline": case "polyline": return "polyline";
+                    case "2dpolyline": stride = 3; return "polyline";
+                    case "lwpolyline": case "polyline": stride = 2; return "polyline";
                     case "mtext": case "text": return "text";
                     case "3dpolyline": case "arc": case "blockreference": return null;
                 }
@@ -144,7 +150,8 @@ namespace LvLab
                 case 16: return "ellipse";
                 case 17: return "hatch";
                 case 21: case 32: return "text";
-                case 23: case 24: return "polyline";
+                case 23: stride = 3; return "polyline";
+                case 24: stride = 2; return "polyline";
                 case 28: return "region";
                 default: return null;
             }
@@ -162,9 +169,10 @@ namespace LvLab
             return text.Trim();
         }
 
-        private static double[] Extents(dynamic entity)
+        private static double[] Extents(dynamic entity, out bool flat)
         {
-            // Extents are optional and used only to locate a shape on screen.
+            flat = false;
+            // Extents locate shapes and cross-check geometry. They never supply Area.
             try
             {
                 object a, b;
@@ -176,9 +184,114 @@ namespace LvLab
                     Convert.ToDouble(lo.GetValue(i + 1), Invariant), Convert.ToDouble(hi.GetValue(j), Invariant),
                     Convert.ToDouble(hi.GetValue(j + 1), Invariant) };
                 foreach (double n in bounds) if (!(Math.Abs(n) < 1e18)) return null;
+                flat = lo.Length == 3 && hi.Length == 3 &&
+                    lo.GetValue(i + 2) is double && hi.GetValue(j + 2) is double &&
+                    (double)lo.GetValue(i + 2) == 0 && (double)hi.GetValue(j + 2) == 0;
                 return bounds[0] < bounds[2] && bounds[1] < bounds[3] ? bounds : null;
             }
             catch (Exception e) { if (Busy(e)) throw; return null; }
+        }
+
+        private static double[] Numbers(object value, int min, int max)
+        {
+            Array data = value as Array;
+            if (data == null || data.Rank != 1 || data.Length < min || data.Length > max) return null;
+            int start = data.GetLowerBound(0);
+            var result = new double[data.Length];
+            for (int i = 0; i < result.Length; i++)
+            {
+                object item = data.GetValue(start + i);
+                if (!(item is double) || !(Math.Abs((double)item) < 1e18)) return null;
+                result[i] = (double)item;
+            }
+            return result;
+        }
+
+        private static double[] TextPosition(dynamic entity)
+        {
+            try
+            {
+                double[] p = Numbers((object)entity.InsertionPoint, 2, 3);
+                return p == null ? null : new[] { p[0], p[1] };
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception) { return null; }
+        }
+
+        private static bool Consistent(double[] bounds, double area, double left, double bottom,
+            double right, double top, double computed)
+        {
+            double tolerance = 1e-8 * Math.Max(1, Math.Max(right - left, top - bottom));
+            return Math.Abs(left - bounds[0]) <= tolerance && Math.Abs(bottom - bounds[1]) <= tolerance &&
+                Math.Abs(right - bounds[2]) <= tolerance && Math.Abs(top - bounds[3]) <= tolerance &&
+                Math.Abs(area - computed) <= area * 1e-8;
+        }
+
+        // Only optional geometry is budgeted. Missing evidence never drops a
+        // shape or substitutes a computed value for the CAD-supplied area.
+        private static object Shape(dynamic entity, string handle, string layer, string type, double area,
+            double[] bounds, int stride, bool priority, ref int calls)
+        {
+            var basic = new { handle, layer, type, area, bounds };
+            if (bounds == null || calls < 3 || (type != "polyline" && type != "circle")) return basic;
+            try
+            {
+                // +Z OCS corresponds to WCS XY. With only XY in the payload we
+                // cannot certify duplicates between different elevation planes.
+                calls -= 3;
+                double[] normal = Numbers((object)entity.Normal, 3, 3);
+                if (normal == null || normal[0] != 0 || normal[1] != 0 || normal[2] != 1) return basic;
+                if (type == "circle")
+                {
+                    double[] center = Numbers((object)entity.Center, 3, 3);
+                    double r = (double)entity.Radius;
+                    if (center == null || center[2] != 0 || !(r > 0 && r < 1e18)) return basic;
+                    double x = center[0], y = center[1];
+                    if (!Consistent(bounds, area, x - r, y - r, x + r, y + r, Math.PI * r * r)) return basic;
+                    var circle = new[] { x, y, r };
+                    return new { handle, layer, type, area, bounds, circle };
+                }
+
+                if ((double)entity.Elevation != 0) return basic;
+                if (stride == 3)
+                {
+                    if (calls < 1) return basic;
+                    calls--;
+                    if ((int)entity.Type != 0) return basic;
+                }
+                int max = priority ? 48 : 8;
+                double[] coords = Numbers((object)entity.Coordinates, stride * 3, stride * (max + 1));
+                if (coords == null || coords.Length % stride != 0) return basic;
+                int segments = coords.Length / stride, count = segments;
+                int last = coords.Length - stride;
+                if (coords[0] == coords[last] && coords[1] == coords[last + 1]) count--;
+                if (count < 3 || count > max || segments > calls) return basic;
+                var ring = new double[count][];
+                double left = coords[0], bottom = coords[1], right = left, top = bottom;
+                double twiceArea = 0;
+                for (int i = 0; i < segments; i++)
+                {
+                    int j = stride * i;
+                    if (stride == 3 && coords[j + 2] != 0) return basic;
+                    if (i == count) break;
+                    double x = coords[j], y = coords[j + 1];
+                    int next = (i + 1) % count * stride;
+                    if (x == coords[next] && y == coords[next + 1]) return basic;
+                    ring[i] = new[] { x, y };
+                    left = Math.Min(left, x); bottom = Math.Min(bottom, y);
+                    right = Math.Max(right, x); top = Math.Max(top, y);
+                    // Translate to the first vertex to avoid cancellation for survey coordinates.
+                    twiceArea += (x - coords[0]) * (coords[next + 1] - coords[1])
+                        - (y - coords[1]) * (coords[next] - coords[0]);
+                }
+                if (!Consistent(bounds, area, left, bottom, right, top, Math.Abs(twiceArea) / 2)) return basic;
+                // Opposite bulges can cancel in the area sum, even with matching bounds.
+                calls -= segments;
+                for (int i = 0; i < segments; i++) if ((double)entity.GetBulge(i) != 0) return basic;
+                return new { handle, layer, type, area, bounds, ring };
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception) { return basic; }
         }
 
         private static object Scan(object document, string name, string scope, Action<object> progress)
@@ -204,6 +317,9 @@ namespace LvLab
             var selected = new List<string>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             int failed = 0, omitted = 0, skippedOpen = 0, chars = 0;
+            // Retain a separate COM call allowance for area boundaries even
+            // when a drawing starts with thousands of symbols and fixtures.
+            int normalCalls = 3000, boundaryCalls = 6000;
             Stopwatch pulse = Stopwatch.StartNew(), freshness = Stopwatch.StartNew();
             for (int i = 0; i < total; i++)
             {
@@ -227,7 +343,8 @@ namespace LvLab
                 }
                 try
                 {
-                    string type = EntityKind((object)entity);
+                    int stride;
+                    string type = EntityKind((object)entity, out stride);
                     if (type == null) continue;
                     if (type == "polyline" && !(bool)entity.Closed) { skippedOpen++; continue; }
                     if (type == "ellipse")
@@ -257,12 +374,20 @@ namespace LvLab
                     if (type == "text")
                     {
                         chars += text.Length;
-                        texts.Add(new { handle, layer, text });
+                        double[] position = TextPosition((object)entity);
+                        if (position == null) texts.Add(new { handle, layer, text });
+                        else texts.Add(new { handle, layer, text, position });
                     }
                     else
                     {
-                        double[] bounds = Extents((object)entity);
-                        shapes.Add(new { handle, layer, type, area, bounds });
+                        bool flat;
+                        double[] bounds = Extents((object)entity, out flat);
+                        if (flat && bounds != null && type == "hatch")
+                            shapes.Add(new { handle, layer, type, area, bounds, flat });
+                        else if (BoundaryLayer.IsMatch(layer))
+                            shapes.Add(Shape((object)entity, handle, layer, type, area, bounds, stride, true, ref boundaryCalls));
+                        else
+                            shapes.Add(Shape((object)entity, handle, layer, type, area, bounds, stride, false, ref normalCalls));
                     }
                 }
                 catch (OperationCanceledException) { throw; }

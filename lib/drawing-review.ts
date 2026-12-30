@@ -68,7 +68,7 @@ export function reviewText(rows:Comparison[], approval:Approval, drawing:ReviewD
     ...[drawing,report].flatMap(doc=>(doc.readout?.notes??[]).map(note=>doc.name+' · '+note)),
     ...(drawing.fields.area.details?['',...drawing.fields.area.details]:[]),
     '', drawing.fields.area.details
-      ? '선택한 ZYXCAD 도형의 면적입니다. 중첩과 공제 범위, 실제 축척, 층 구분은 원본에서 확인하세요.'
+      ? 'ZYXCAD 도면 검토값입니다. 기재값과 도형 산출의 구분, 중첩과 공제 범위, 축척과 층을 확인하세요.'
       : '선택한 문자 표기와 입력값만 대조했습니다. 산정 범위와 원본 도면의 형상은 별도로 확인하세요.',
   ].join('\r\n');
 }

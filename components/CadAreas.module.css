@@ -32,6 +32,22 @@
 .wrap .row[data-sign="-1"] button[aria-pressed=true]:enabled:hover {color:white;background:#7c330d}
 .net {color:#135247;border-top:1px solid #cadbd4;padding-top:.55rem}
 .net strong {font-size:1.1rem}
+.schedule {display:grid;grid-template-columns:minmax(0,1fr);gap:.65rem;background:white;border:1px solid #bdd5cc;border-radius:8px;padding:clamp(.65rem,2.2cqi,1rem)}
+.schedule a {color:#166459;font-size:.8rem;text-decoration:underline}
+.schedule .bar strong {font-size:.92rem;color:#135247}
+.metrics {display:grid;grid-template-columns:1fr;gap:.48rem;margin:0}
+.metrics>div {padding:.72rem;background:#edf6f2;border-radius:5px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.32rem}
+.metrics dt {font-size:.78rem;font-weight:650;color:#3b5d54}
+.metrics dd {font-size:1.08rem;font-weight:750;color:#075647;margin:0}
+.metrics dd[data-empty=true] {font-size:.85rem;font-weight:500;color:#606e69}
+.evidence {max-height:13rem;overflow-y:auto}
+.assigned {display:grid;gap:.32rem;flex:1 1 14rem;min-width:0}
+.wrap .assigned select,.wrap .assigned input:not([type="checkbox"]) {font-size:.78rem;min-height:2.15rem;padding:.35rem .45rem}
+@container (min-width:540px) {
+  .metrics {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .metrics>div {display:grid;align-content:start}
+  .metrics dd {font-size:clamp(1rem,2.6cqi,1.35rem)}
+}
 @container (min-width:390px) {
   .fields {grid-template-columns:repeat(2,minmax(0,1fr))}
   .fields>*:only-child {grid-column:1/-1}

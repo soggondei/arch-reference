@@ -2,8 +2,11 @@ import { ask } from './pc-client';
 import { extractDrawingLabels } from './drawing-labels';
 
 type CadEntity = {handle:string;layer:string};
-type CadShape = CadEntity & { type:'polyline'|'circle'|'region'|'hatch'|'ellipse';area:number; bounds?:[number,number,number,number] };
-type CadText = CadEntity & { text:string };
+type Point = [number, number];
+type CadShape = CadEntity & { type:'polyline'|'circle'|'region'|'hatch'|'ellipse';area:number; bounds?:[number,number,number,number];ring?:Point[];circle?:[number,number,number];flat?:boolean };
+type CadText = CadEntity & { text:string;position?:Point };
+const coord=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<1e18;
+const point=(v:unknown):v is Point=>Array.isArray(v)&&v.length===2&&v.every(coord);
 export type CadScan = {
   name:string;scope:'selection'|'model';total:number;units:number|null;shapes:CadShape[];texts:CadText[];
   skippedOpen:number;failed:number;omitted:number;readAt:string;
@@ -56,11 +59,16 @@ function result(data:Record<string,unknown>,job:Extract<Job,{op:'scan'}>,expecte
     const box=s.bounds;
     if(Array.isArray(box)&&box.length===4&&box.every(n=>typeof n==='number'&&Number.isFinite(n)&&Math.abs(n)<1e18)
       &&box[0]<box[2]&&box[1]<box[3]) shape.bounds=[box[0],box[1],box[2],box[3]];
+    const {ring,circle}=s;
+    if(shape.bounds && shape.type==='hatch' && s.flat===true)shape.flat=true;
+    if(shape.bounds && shape.type==='polyline' && Array.isArray(ring) && ring.length>=3 && ring.length<=48 && ring.every(point))shape.ring=ring;
+    if(shape.bounds && shape.type==='circle' && Array.isArray(circle) && circle.length===3 && circle.every(coord) && circle[2]>0)
+      shape.circle=[circle[0],circle[1],circle[2]];
     return shape;
   });
   const labels=texts.map((t:unknown):CadText=>{
     if(!dict(t)||typeof t.text!=='string'||t.text.length>512)invalid();
-    return {...entity(t),text:t.text};
+    return {...entity(t),text:t.text,position:point(t.position)?t.position:undefined};
   });
   return {name,scope:job.scope,total,units,shapes:areas,texts:labels,skippedOpen,failed,omitted,readAt};
 }

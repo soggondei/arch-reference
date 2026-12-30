@@ -75,6 +75,7 @@ export default function DrawingReview(props:ReviewProps|Inline) {
   return <section className={compact?s.inline:s.panel} aria-label={compact?'두 자료 연면적 추출':'도면 검토'}>
     {!compact&&<header className={s.header}><div><h2>도면 검토</h2>
       <p>도면 표기를 승인 목록과 대조하고, 도형에서 산출한 면적을 설계설명서와 비교합니다.</p></div>
+      <Link href="/dwg" target="_blank" rel="noopener">프로젝트 밖에서 DWG 검토 ↗</Link>
       {!data.workspaceKind&&<Link href={projectHref(project.id,'submission')}>제출물 점검 →</Link>}
     </header>}
     <fieldset className={s.stack} disabled={saving}>
