@@ -98,7 +98,7 @@ export default function CadImport({drawing,change,locked,loading}:Props) {
         <button type="button" disabled={locked} onClick={()=>applyChoice()}>산출값 연결 해제</button></div>}
     </>}
     <details><summary>연결 방법과 지원 범위</summary>
-      <p>Windows에서 LV LAB Codex 시작 바로가기를 실행한 뒤 같은 PC의 회사 사이트에서 로컬 네트워크 접근을 허용하세요. ZYXCAD와 같은 Windows 사용자로 실행해야 합니다.</p>
+      <p>Windows에서 LV LAB DWG 연결 앱을 실행한 뒤 같은 PC의 회사 사이트에서 로컬 네트워크 접근을 허용하세요. ZYXCAD와 같은 Windows 사용자로 실행해야 합니다.</p>
       <p>닫힌 2D 폴리선, 원, 전체 타원, 영역과 해치의 CAD 면적을 읽습니다. 도형이 기울어졌거나 서로 겹치는 경우 산정 범위를 원본에서 확인하세요.</p>
       <p>한 번에 객체 10만 개를 조회하고, 도형 1만 개와 문자 6천 개까지 표시합니다. 무거운 도면은 대상만 선택하세요. 도면 변경 후에는 다시 분석하세요.</p>
     </details>

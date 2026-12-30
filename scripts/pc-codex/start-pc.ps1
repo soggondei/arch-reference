@@ -25,7 +25,14 @@ function Find-LvExecutable([string[]]$Paths, [switch]$Node) {
     }
 }
 
-if (-not $CheckOnly -and (Test-LvHelperListener)) { return }
+if (-not $CheckOnly) {
+    # The read-only CAD desktop app runs independently of Codex authentication.
+    $cad = Join-Path $PSScriptRoot 'LvLabDwg.exe'
+    if (Test-Path -LiteralPath $cad -PathType Leaf) {
+        Start-Process -FilePath $cad -WorkingDirectory $PSScriptRoot -ArgumentList '--tray' -WindowStyle Hidden
+    }
+    if (Test-LvHelperListener) { return }
+}
 
 $codexPaths = @()
 $nodePaths = @()
@@ -110,6 +117,7 @@ try {
         if ($child.HasExited) { throw 'The local Codex helper could not start.' }
         Start-Sleep -Milliseconds 100
     }
+    if (-not (Test-LvHelperListener)) { throw 'The local Codex helper did not respond on port 43877.' }
 } finally {
     if ($locked) { $mutex.ReleaseMutex() }
     $mutex.Dispose()
