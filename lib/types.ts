@@ -160,6 +160,7 @@ export type ProjectActivityChange =
   | { type: 'drawing'; feedbackId: string; field: 'reviewedDrawing' | 'resultDrawing'; value?: DrawingRecord; previous?: DrawingRecord }
   | { type: 'saveLog'; log: WorkLog; previous?: WorkLog }
   | { type: 'addFeedback'; feedback: TaskFeedback }
+  | { type: 'drawingReview'; feedback: TaskFeedback; followUp?: ScheduleItem; planVersion?: number }
   | { type: 'followUp'; feedbackId: string; task: ScheduleItem }
   | { type: 'linkReference'; referenceId: string; note: string; previousNote?: string; decision?: string; previousDecision?: string }
   | { type: 'unlinkReference'; referenceId: string; previousNote?: string; previousDecision?: string };

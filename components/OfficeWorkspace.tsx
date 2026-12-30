@@ -8,6 +8,7 @@ import { isDroppedCompetition, SCHEDULE_CATEGORY_LABEL, SCHEDULE_STATUS_LABEL } 
 import type { OfficeSchedulePatch, ProjectActivityChange, Reference, ScheduleCategory, ScheduleItem, ScheduleStatus, TaskDates } from '@/lib/types';
 import ProjectCalendar from './ProjectCalendar';
 import ProjectFiles from './ProjectFiles';
+import DrawingReview from './DrawingReview';
 import SubmissionWorkspace from './SubmissionWorkspace';
 import ProjectFlow from './ProjectFlow';
 import ProjectScheduleWorkspace from './ProjectScheduleWorkspace';
@@ -462,6 +463,7 @@ export default function OfficeWorkspace({ view, refs, routeProject, routeTask, s
   }
   function navigateProject(id: string, nextSection: ProjectSection, taskId?: string) {
     if (nextSection === 'submission' && projects.find(p => p.id === id)?.competitionData?.workspaceKind) nextSection = 'schedule';
+    if (nextSection === 'drawings' && projects.find(p => p.id === id)?.competitionData?.workspaceKind === 'office') nextSection = 'schedule';
     if (nextSection === 'calendar') { goCalendar(id, calendarView, selectedDate); return; }
     setFilter(''); setProjectId(id); setForm(null);
     window.history.pushState(null, '', projectHref(id, nextSection, taskId));
@@ -589,6 +591,8 @@ export default function OfficeWorkspace({ view, refs, routeProject, routeTask, s
             : view === 'projects' && currentProject && (section === 'report' || section === 'planning')
             ? <ProjectWorkView key={currentProject.id} project={currentProject} relatedProjects={projects} section={section} today={today} onActivity={onActivity}
                 onOpenTask={taskId => navigateProject(currentProject.id, 'schedule', taskId)} />
+            : view === 'projects' && currentProject && section === 'drawings' && currentProject.competitionData?.workspaceKind !== 'office'
+            ? <DrawingReview key={currentProject.id} project={currentProject} today={today} member={member} onActivity={onActivity} />
             : view === 'projects' && currentProject && section === 'files'
             ? currentProject.competitionData?.workspaceKind === 'office'
               ? <p className={styles.empty}>파일을 관리할 프로젝트를 목록에서 선택해 주세요.</p>

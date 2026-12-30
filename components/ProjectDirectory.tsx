@@ -77,6 +77,7 @@ export default function ProjectDirectory({ projects, group, onGroupChange, onOpe
           {data.pm && <span>PM {data.pm}</span>}</span>
       </a><div className={styles.quick}>
         {group === 'candidate' && <Link className={styles.setup} href={projectHref(project.id, 'process')}>진행 설정 →</Link>}
+        <Link className={styles.setup} href={projectHref(project.id, 'drawings')}>도면 검토 →</Link>
         {!general && <Link className={styles.setup} href={projectHref(project.id, 'submission')}>제출물 점검{data.submissionPlan ? ' · 기준 '+data.submissionPlan.rules.length+'개' : ''} →</Link>}
       </div></li>;
     })}</ul> : <p className={styles.empty}>{needle ? '검색한 프로젝트가 없습니다.' : directoryLabels[group] + '가 없습니다.'}</p>}

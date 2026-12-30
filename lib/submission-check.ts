@@ -194,7 +194,7 @@ export function updateSubmissionPlan(current: CompetitionData, draft: Submission
   return { ...current, submissionPlan:plan };
 }
 
-function areaValue(s: string) {
+export function areaValue(s: string) {
   if (!/^(?:\d{1,10}|\d{1,3}(?:,\d{3}){1,2})(?:\.\d{1,4})?$/.test(s.trim())) return;
   const n = Number(s.trim().replaceAll(',',''));
   return n>0 ? Math.round(n*10000) : undefined;

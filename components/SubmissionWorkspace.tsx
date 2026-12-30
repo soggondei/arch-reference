@@ -12,13 +12,13 @@ import { projectHref } from '@/lib/workspace-navigation';
 import { newerSubmissionProject, saveSubmissionPlan } from '@/lib/store';
 import { inspectSubmissionPdf } from '@/lib/submission-pdf';
 import { unpackSubmissionZip } from '@/lib/submission-zip';
-import SubmissionTrial from './SubmissionTrial';
 import CodexSync from './CodexSync';
 import PcUpload from './PcUpload';
 import AmendmentUpload from './AmendmentUpload';
 import { kindName } from '@/lib/amendment';
 import { evaluateSubmission, newPlan, blankInputs, extension, planError, type SubmissionPlan, type Candidate, type CheckRow } from '@/lib/submission-check';
 import SubmissionRules from './SubmissionRules';
+import { SubmissionAreaReader } from './DrawingReview';
 import s from './SubmissionWorkspace.module.css';
 
 type Props = {
@@ -222,7 +222,7 @@ export default function SubmissionWorkspace({project,today,member,onSaved,onCrea
       if(a?.manual)lines.push('직접 확인 · '+(input.verified[a.id]?'확인함':'미확인'));
       lines.push('');
     }
-    if(plan.codex)lines.push('지침 검토 메모 · '+plan.codex.note);
+    if(plan.codex)lines.push((plan.amendments?.length?'최초 분석 메모 (추가 문서 반영 전) · ':'지침 검토 메모 · ')+plan.codex.note);
     if(plan.area)lines.push('도면 · '+input.drawingSource+' / '+input.drawingArea+'㎡','설명서 · '+input.reportSource+' / '+input.reportArea+'㎡');
     lines.push('선택한 파일과 입력한 기준에 대한 시점별 기록입니다. 원본 변경 시 다시 점검하세요. 제출 여부는 담당자가 결정합니다.');
     return new File(['\uFEFF'+lines.join('\r\n')],'제출물점검_'+today+'_'+crypto.randomUUID().slice(0,8)+'.txt',{type:'text/plain;charset=utf-8'});
@@ -286,7 +286,6 @@ export default function SubmissionWorkspace({project,today,member,onSaved,onCrea
     <fieldset className={s.body} disabled={!!busy || stale || pcBusy} style={step===0?{marginTop:'1rem'}:undefined}>
       {step===0 && <>
         <CodexSync project={project} plan={plan} syncFailed={syncFailed}/>
-        <SubmissionTrial plan={plan} checkZipLimit={!!plan.amendments?.length}/>
         <GuidelineImport projectId={project.id} guideId={guideId} plan={plan} change={change} documents={documents}/>
         <SubmissionRules data={data} plan={plan} change={change}/>
         <p>저장한 기준은 공모 정보와 같은 범위로 공개됩니다. 개인정보와 비공개 자료는 입력하지 마세요. 개별 파일·측정값은 공유하지 않습니다.</p>
@@ -325,11 +324,15 @@ export default function SubmissionWorkspace({project,today,member,onSaved,onCrea
         </div>}
         {plan.area && <div className={s.stack}>
           <h3>연면적 대조</h3>
-          <p>같은 산정 기준의 값을 두 자료에서 확인해 입력하세요. 도면 내용을 자동 추출하지 않습니다.</p>
+          <p>두 자료에서 같은 기준으로 산정한 연면적을 가져오거나 직접 입력하세요. <Link href={projectHref(project.id,'drawings')} target="_blank" rel="noopener">도면번호·개정번호도 검토하기 ↗</Link></p>
+          <SubmissionAreaReader project={project} onUseArea={values=>setInput(prev=>({...prev,...values}))}
+            onClearArea={old=>setInput(prev=>prev.drawingArea===old.drawingArea && prev.reportArea===old.reportArea &&
+              prev.drawingSource===old.drawingSource && prev.reportSource===old.reportSource
+                ? {...prev,drawingArea:'',reportArea:'',drawingSource:'',reportSource:''} : prev)}/>
           {(['drawing','report'] as const).map(k=>{
             const label=k==='drawing'?'도면':'설명서';
             return <div key={k} className={s.pair}>
-              <label>{label} 출처<input maxLength={160} placeholder={k==='drawing'?'A-101 · R2':'설계설명서 3쪽'} value={input[k==='drawing'?'drawingSource':'reportSource']} onChange={e=>setInput({...input,[k+'Source']:e.target.value})}/></label>
+              <label>{label} 출처<input maxLength={600} placeholder={k==='drawing'?'A-101 · R2':'설계설명서 3쪽'} value={input[k==='drawing'?'drawingSource':'reportSource']} onChange={e=>setInput({...input,[k+'Source']:e.target.value})}/></label>
               <label>{label} 연면적 (㎡)<input maxLength={24} inputMode="decimal" value={input[k==='drawing'?'drawingArea':'reportArea']} onChange={e=>setInput({...input,[k+'Area']:e.target.value})}/></label>
             </div>;
           })}
@@ -343,7 +346,17 @@ export default function SubmissionWorkspace({project,today,member,onSaved,onCrea
           <span>보완 {needs.length-unknown} · 미확인 {unknown} · 확인 {rows.length-needs.length}</span>
         </div>
         <p>파일명·확장자와 PDF 쪽수{plan.rules.some(r=>r.a3Landscape)?'·A3 가로 규격':''}{plan.archive?' 및 ZIP 구성':''}를 검사합니다. 이미지 내용과 서명은 직접 확인하세요. 도면 버전은 파일명, 연면적은 입력한 값 기준입니다.</p>
-        {plan.codex && <p style={{whiteSpace:'pre-line'}}>{plan.codex.note}</p>}
+        {!!plan.amendments?.length&&<details className={s.more}>
+          <summary>추가 문서 대조 이력 · {plan.amendments.length}건</summary>
+          {plan.amendments.slice().reverse().map(entry=><div key={entry.digest}>
+            <strong>{kindName[entry.kind]} · {entry.issued}</strong>
+            {entry.changes.length?entry.changes.map((c,i)=><p key={i}>{c.label} · {c.before} → {c.after} · 근거 {c.page}쪽</p>):<p>제출 기준 변경 없음</p>}
+          </div>)}
+        </details>}
+        {plan.codex && (plan.amendments?.length?<details className={s.more}>
+          <summary>최초 분석 메모 · 추가 문서 반영 전</summary>
+          <p style={{whiteSpace:'pre-line'}}>{plan.codex.note}</p>
+        </details>:<p style={{whiteSpace:'pre-line'}}>{plan.codex.note}</p>)}
         <div className={s.row}>
           <label className={s.check}><input type="checkbox" checked={needsOnly} onChange={e=>setNeedsOnly(e.target.checked)}/>재확인만 보기</label>
           <button type="button" className={s.textButton} onClick={()=>move(1)}>파일·면적 변경 후 재점검</button>

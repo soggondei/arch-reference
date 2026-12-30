@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { analyzeSupplement } from '@/lib/amendment-client';
+import { pdfDigest } from '@/lib/pc-client';
 import { kindName, type Comparison } from '@/lib/amendment';
 import type { SubmissionPlan, AmendmentRecord } from '@/lib/submission-check';
 import type { Reference } from '@/lib/types';
@@ -38,6 +39,7 @@ export default function AmendmentUpload({project,plan,disabled,dirty,original,se
   const [saving,setSaving]=useState(false);
   const [drag,setDrag]=useState(false);
   const input=useRef<HTMLInputElement>(null);
+  const guidePicker=useRef<HTMLInputElement>(null);
   const current=useRef<AbortController|null>(null);
   const blocked=running||disabled||dirty;
   const view=state?.version===plan.version&&!dirty?state:undefined;
@@ -55,17 +57,25 @@ export default function AmendmentUpload({project,plan,disabled,dirty,original,se
   function reset(){
     setState(undefined);setStatus('');setError('');setTest(false);
   }
-  async function accept(files:FileList){
+  async function accept(files:FileList,linkOnly=false){
     if(blocked||current.current)return;
     setError('');setStatus('');
-    if(files.length!==1||!/[.]pdf$/i.test(files[0].name)){setError('질의회신 또는 정정공고 PDF 한 개를 선택하세요.');return;}
+    if(files.length!==1||!/[.]pdf$/i.test(files[0].name)){
+      setError(linkOnly?'처음 등록한 지침서 PDF 한 개를 선택하세요.':'질의회신 또는 정정공고 PDF 한 개를 선택하세요.');return;
+    }
     const file=files[0];
     const controller=new AbortController();
     current.current=controller;
     const {signal}=controller;
     setState({version:plan.version,trial,name:file.name});
-    setRunning(true);bind(true);setStatus('추가 문서 확인 중');
+    setRunning(true);bind(true);setStatus(linkOnly?'지침서 원본 확인 중':'추가 문서 확인 중');
     try{
+      if(linkOnly){
+        const digest=await pdfDigest(file);
+        signal.throwIfAborted();
+        if(digest!==plan.codex?.pc?.digest)throw new Error('등록한 원본과 다른 PDF입니다. 최초 분석에 사용한 지침서를 선택하세요.');
+        setOriginal(file);setStatus('지침서 원본을 연결했습니다. 이제 추가 문서를 올리세요.');return;
+      }
       const output=await analyzeSupplement(file,original,project.title,active,signal,setStatus);
       signal.throwIfAborted();
       if(output.type==='guide'){
@@ -78,7 +88,10 @@ export default function AmendmentUpload({project,plan,disabled,dirty,original,se
       if(latest.warnings.length){
         setStatus('반영 보류 · 기존 기준을 유지했습니다.');return;
       }
-      if(test||trial||latest.sample){
+      if(latest.sample&&!test&&!trial){
+        setStatus('시험 문서는 공유 기준에 반영할 수 없습니다. 공식 PDF를 올리세요.');return;
+      }
+      if(test||trial){
         setTest(true);
         setState({...preview,trial:{...latest.draft,trialOnly:true}});
         setStatus('시험 기준에 반영했습니다. 공유 기준에는 저장되지 않습니다.');return;
@@ -106,16 +119,23 @@ export default function AmendmentUpload({project,plan,disabled,dirty,original,se
     <div className={s.row}><h3>질의회신 · 정정공고</h3>
       <span className={s.tag} data-status={test?'unknown':'ok'}>{test?'시험 모드 · 저장 안 함':'공유 기준 v'+plan.version+'과 비교'}</span>
     </div>
-    <p>발행일 순서로 PDF를 한 개씩 올리세요. PC Codex가 제출 기준의 변경 전후를 비교합니다. 근거가 분명한 변경은 미확정 기준에 자동 저장하고, 충돌하거나 삭제되는 항목은 보류합니다.</p>
-    {original?<div className={s.buttons}><strong>지침서 원문 연결 · {plan.codex?.pc?.pages}쪽</strong>
-      <button type="button" disabled={blocked} onClick={()=>setOriginal()}>원본 연결 해제</button></div>:
-      <p>현재 등록한 점검 기준과 비교합니다.{plan.codex?.pc&&' 원문까지 대조하려면 처음 등록한 지침서 PDF를 아래에 먼저 넣으세요. 원본은 이 화면에서만 연결됩니다.'}</p>}
+    <p>발행일 순서로 공식 PDF를 한 개씩 올리세요. Codex가 본문과 기존 기준을 대조합니다. PDF 원본과 인용문은 공모에 저장하지 않습니다.</p>
+    {!test&&<p>{plan.confirmed||!plan.codex?.pc
+      ?'확정했거나 PC 분석 기록이 없는 기준입니다. 변경안은 검토 후 직접 저장하세요.'
+      :'근거가 명확한 변경과 대조 이력은 미확정 기준에 자동 저장합니다. 충돌·삭제 등은 보류합니다.'}</p>}
+    {original?<div className={s.buttons}><strong>지침서 원문 연결 · {original.name} · {plan.codex?.pc?.pages}쪽</strong>
+      <button type="button" disabled={blocked} onClick={()=>{setOriginal();setStatus('원본 연결을 해제했습니다. 다음 문서는 기준만 대조합니다.');}}>원본 연결 해제</button></div>:
+      plan.codex?.pc?<div className={s.buttons}>
+        <input hidden ref={guidePicker} type="file" aria-label="기존 지침서 원본 PDF" accept="application/pdf,.pdf"
+          onChange={e=>{if(e.target.files?.length)void accept(e.target.files,true);e.target.value='';}}/>
+        <button type="button" disabled={blocked} onClick={()=>guidePicker.current?.click()}>지침서 원본 연결</button>
+        <p>선택 사항 · 처음 등록한 PDF를 연결하면 이 화면에서 원문도 함께 비교합니다. 연결하지 않으면 기준만 대조합니다.</p>
+      </div>:<p>현재 등록한 점검 기준과 비교합니다.</p>}
     <div className={s.buttons}>
       <input hidden ref={input} type="file" aria-label="추가 문서 PDF" accept="application/pdf,.pdf"
         onChange={e=>{if(e.target.files?.length)void accept(e.target.files);e.target.value='';}}/>
       <button type="button" className={s.primary} disabled={blocked} onClick={()=>input.current?.click()}>질의회신·정정공고 PDF 추가</button>
-      {!test?<button type="button" disabled={blocked} onClick={()=>{reset();setTest(true);}}>저장 없이 시험</button>
-        :<button type="button" disabled={blocked} onClick={reset}>시험 종료</button>}
+      {test&&<button type="button" disabled={blocked} onClick={reset}>시험 종료</button>}
       {running&&!saving&&<button type="button" onClick={()=>current.current?.abort()}>비교 취소</button>}
     </div>
     <div role="group" aria-label="추가 문서 PDF 붙여넣기" className={s.paste} data-drag={drag}
@@ -138,6 +158,11 @@ export default function AmendmentUpload({project,plan,disabled,dirty,original,se
     {!!previous.length&&<details className={s.more}>
       <summary>{test?'대조 내역':'이전 대조 내역'} · {previous.length}건</summary>
       {previous.slice().reverse().map(entry=><Summary entry={entry} key={entry.digest}/>)}
+    </details>}
+    {!test&&<details className={s.more}>
+      <summary>비교 옵션</summary>
+      <p>공유 기준에 영향을 주지 않고 비교하려면 PDF를 올리기 전에 시험 모드를 선택하세요. Codex 구독 한도는 사용됩니다.</p>
+      <button type="button" disabled={blocked} onClick={()=>{reset();setTest(true);}}>저장 없이 시험</button>
     </details>}
     {trial&&<div className={s.rule}>
       <strong>시험 기준 · 공유되지 않음</strong>

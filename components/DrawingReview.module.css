@@ -1,0 +1,55 @@
+.panel,.inline {display:grid;grid-template-columns:minmax(0,1fr);gap:1.3rem;color:var(--ink);font-size:.87rem;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere;container-type:inline-size}
+.panel {padding:clamp(1rem,2.6vw,1.7rem)}
+.inline {margin-top:1rem;gap:.85rem}
+.panel h2 {font-size:1.22rem;font-weight:750;letter-spacing:-.035em}
+.panel h3,.inline h3 {font-size:1rem;font-weight:700;letter-spacing:-.03em}
+.panel p,.inline p {font-size:.81rem;color:#506461;margin-top:.22rem}
+.panel small {font-weight:500;color:#4e6361}
+.panel a {color:#0a675e;text-decoration:underline;text-underline-offset:3px;font-weight:650;font-size:.83rem}
+.header,.actions,.picker {display:flex;align-items:center;flex-wrap:wrap;gap:.6rem}
+.header {justify-content:space-between}
+.stack,.source,.approval,.field,.history,.notes,.embedded {min-width:0;display:grid;align-content:start;grid-template-columns:minmax(0,1fr);gap:.9rem}
+.stack {gap:1.15rem}
+.embedded {justify-items:start;gap:0}
+.inline {width:100%}
+.grid,.approvalFields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;min-width:0}
+.approvalFields {grid-template-columns:1fr 1fr 1.6fr}
+.approval,.notes,.evidence,.share {padding:1rem;background:#f1f6f4;border-radius:8px;border:1px solid #d4e2dc;min-width:0}
+.approval,.source {gap:.72rem}
+.source {border:1px solid #cbd9d5;border-radius:8px;padding:.75rem 1rem 1rem;background:white}
+.source legend {font-weight:750;font-size:.94rem;padding:0 .4rem;color:#16584d}
+.notes,.evidence {gap:.22rem;padding:.68rem .8rem;font-size:.79rem}
+.notes p,.evidence p {margin:0;font-size:.78rem}
+.evidence {background:#f7faf9;font-variant-numeric:tabular-nums}
+.field {gap:.36rem}
+.panel label,.inline label {min-width:0;display:grid;gap:.35rem;font-weight:650;font-size:.81rem;color:#334c48}
+.panel input:not([type="checkbox"]),.panel select,.panel textarea,.inline select,.inline input:not([type="checkbox"]) {width:100%;min-width:0;max-width:100%;font-size:.85rem;font-weight:400;border:1px solid #c7d5d1;background:#fff;border-radius:5px;padding:.54rem .64rem;color:#203834;min-height:2.5rem;box-sizing:border-box;text-overflow:ellipsis}
+.panel input[readonly] {background:#f8fbf9}
+.header select {width:auto;max-width:65%}
+.picker select {flex:1 1 10rem}
+.paste {padding:.6rem .75rem;font-size:.78rem;color:#49645d;border:1px dashed #a4bfb7;border-radius:6px;background:#fafcfb;cursor:text}
+.panel label.check,.inline label.check {display:flex;align-items:flex-start;gap:.55rem;font-weight:500;cursor:pointer}
+.check input {width:1.1rem;height:1.1rem;accent-color:#0e655c;flex:none;margin-top:.08rem}
+.panel button,.inline button {cursor:pointer;min-height:2.35rem;font-size:.82rem;line-height:1.35;font-weight:650;border-radius:6px;border:1px solid #b9cec7;color:#154c45;background:white;padding:.5rem .76rem}
+.panel button:hover:enabled,.inline button:hover:enabled {background:#eaf4f0}
+.panel .primary,.inline .primary,.panel .primary:hover:enabled,.inline .primary:hover:enabled {background:#0e655c;border-color:#0e655c;color:white}
+.panel button:disabled,.inline button:disabled {opacity:.54;cursor:default}
+.panel :focus-visible,.inline :focus-visible {outline:2px solid #0f766e;outline-offset:2px}
+.results {border:1px solid #d7e1de;border-radius:7px;overflow:hidden}
+.line {display:grid;grid-template-columns:5.5rem 4.6rem 1fr;padding:.78rem .9rem;gap:.5rem;align-items:center;font-size:.83rem}
+.line+.line {border-top:1px solid #e1e8e6}
+.line b {justify-self:start;padding:.16rem .5rem;background:#edf1f0;border-radius:4px;color:#4c5f5b;font-size:.79rem}
+.line[data-status=ok] b {color:#0b5e48;background:#ddf0e7}
+.line[data-status=issue] b {color:#953714;background:#ffeadf}
+.line span {color:#425653;font-variant-numeric:tabular-nums}
+.panel .error,.inline .error {color:#922d14;font-size:.8rem}
+.share summary,.history summary {font-weight:650;color:#155f55;cursor:pointer}
+.share form,.history details[open]>*+* {margin-top:.7rem}
+.history details {border-bottom:1px solid #dbe6e2;padding-bottom:.72rem}
+@container (max-width:620px) {
+  .grid,.approvalFields {grid-template-columns:minmax(0,1fr);gap:.7rem}
+  .header select {max-width:100%;width:100%}
+  .line {grid-template-columns:1fr auto}
+  .line span {grid-column:1 / -1}
+  .source {padding:.75rem}
+}

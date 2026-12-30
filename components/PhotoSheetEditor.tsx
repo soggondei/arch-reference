@@ -6,6 +6,7 @@ import { checkSheet, fileBase, isSheet, isSitePhoto, localDay, MAX_SHEET_BYTES, 
   photoSlots, readSheet, sheetExtension, type PhotoCell, type PhotoSheet, type PhotoSlot, type SiteFinding } from '@/lib/photo-sheet';
 import { printPhotos, toPhoto, type PhotoImage } from '@/lib/photo-render';
 import { projectHref } from '@/lib/workspace-navigation';
+import SiteRequest from './SiteRequest';
 import styles from './PhotoSheetEditor.module.css';
 
 type Props = {
@@ -73,6 +74,8 @@ export default function PhotoSheetEditor({project, files, maxBytes, fileBusy, sy
   const [sheet, setSheet] = useState<PhotoSheet>(() => newSheet(projectId));
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState('');
+  const [requestId, setRequestId] = useState('');
+  const finding = sheet.rows.find(row => row.id === requestId);
   const [dirty, setDirty] = useState(false);
   const [progress, setProgress] = useState('');
   const [notice, setNotice] = useState('');
@@ -257,6 +260,10 @@ export default function PhotoSheetEditor({project, files, maxBytes, fileBusy, sy
             {tasks.map(t => <option value={t.id} key={t.id}>{t.taskName} · {t.endDate}</option>)}
           </select></label>
           {row.taskId && taskExists && <a target="_blank" rel="noopener noreferrer" href={projectHref(projectId,'schedule',row.taskId)}>연결 업무 열기 ↗</a>}
+          <div className={styles.actions}>
+            <button type="button" className={styles.primary} onClick={() => setRequestId(row.id)}>보완 요청서 작성</button>
+            <small>이 기록만 사용 · 검토 후 TXT 저장</small>
+          </div>
         </fieldset>;
       })}
       <button type="button" className={styles.add} onClick={() => update({...sheet,rows:[...sheet.rows,newFinding()]})}>＋ 현장 기록 추가</button>
@@ -268,6 +275,7 @@ export default function PhotoSheetEditor({project, files, maxBytes, fileBusy, sy
         <button type="button" onClick={() => output('word')}>Word 다운로드</button>
       </div>
     </fieldset>}
+    {finding && <SiteRequest project={project} sheet={sheet} row={finding} photos={photos} close={() => setRequestId('')}/>}
     {(progress || notice) && <p role="status" className={styles.status}>{progress || notice}</p>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
   </section>;
