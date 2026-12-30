@@ -154,6 +154,8 @@ export default function ProjectFiles({ project }: { project: Reference }) {
         <div className={styles.entry}><div><strong>{file.name}</strong><small>{[stages[file.stage],kinds[file.kind],sizeText(file.size),fileDate.format(new Date(file.createdAt))].join(' · ')}</small>
           {file.taskId && <small>{tasks.some(t => t.id === file.taskId) ? <Link href={projectHref(project.id,'schedule',file.taskId)}>연결 업무 · {currentTaskName(file)}</Link> : '연결 업무 · ' + (file.taskName || '이전 업무')}</small>}</div>
           <div className={styles.buttons}>
+            {!archived && /\.(pdf|dxf)$/i.test(file.name) &&
+              <Link prefetch={false} href={projectHref(project.id,'drawings')+'&drawing='+encodeURIComponent(file.id)}>도면 검토</Link>}
             {!archived && <button type="button" disabled={!!busy} aria-expanded={analysis===file.id}
               onClick={() => setAnalysis(analysis===file.id ? null : file.id)}>파일 분석 · 별도 유료 API</button>}
             <button disabled={!!busy} onClick={() => void manage(file,'download')}>다운로드</button>

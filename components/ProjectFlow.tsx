@@ -12,7 +12,7 @@ export default function ProjectFlow({project,section,date,view}:{
   const groups: Group[] = [];
   if (kind !== 'office') groups.push({name:'설계 준비', entries:[['process','진행 설정'],['references','레퍼런스']]});
   groups.push({name:'일정·업무', entries:[['calendar','캘린더'],['schedule','업무 목록']]});
-  if(kind !== 'office') groups.push({name:'프로젝트 파일', entries:[['files','파일']]});
+  if(kind !== 'office') groups.push({name:'파일·도면 검토', entries:[['files','프로젝트 파일'],['drawings','도면 검토']]});
   if(!kind) groups.push({name:'제출물 점검',entries:[['submission','제출물 점검']]});
   groups.push({name:kind==='office'?'주간 리포트':'보고·회고',entries:kind==='office'?[['report','주간 리포트']]:[['report','주간 리포트'],['planning','계획·회고']]});
   if(kind==='office') groups.push({name:'레퍼런스', entries:[['references','레퍼런스']]});

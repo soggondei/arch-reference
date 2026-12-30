@@ -159,6 +159,18 @@ export function applyProjectActivity(data: CompetitionData, change: Exclude<Proj
     case 'drawing': return updateDrawing(data, change);
     case 'saveLog': return saveLog(data, change.log, change.previous);
     case 'addFeedback': return addFeedback(data, change.feedback);
+    case 'drawingReview': {
+      if (data.workspaceKind === 'office') throw new Error('검토할 프로젝트를 선택하세요.');
+      if (change.planVersion !== undefined &&
+          (!data.submissionPlan?.confirmed || data.submissionPlan.version !== change.planVersion)) {
+        throw new Error('승인 기준이 변경되었습니다. 최신 기준을 다시 확인하세요.');
+      }
+      const task = data.schedules?.find(t => t.id === change.feedback.taskId);
+      if (!task || task.status === 'cancelled') throw new Error('검토를 기록할 업무를 다시 선택하세요.');
+      // Both the review and its optional correction task share one revision guard.
+      const updated = addFeedback(data, change.feedback);
+      return change.followUp ? createFollowUp(updated, change.feedback.id, change.followUp) : updated;
+    }
     case 'followUp': return createFollowUp(data, change.feedbackId, change.task);
     case 'linkReference':
     case 'unlinkReference': {
