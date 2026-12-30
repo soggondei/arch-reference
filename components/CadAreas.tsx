@@ -2,6 +2,9 @@
 
 import { useMemo, useState } from 'react';
 import type { CadChoice, CadScan } from '@/lib/cad-client';
+import { cadDuplicates } from '@/lib/cad-duplicates';
+import { classify, roles, type Entry, type Role } from '@/lib/cad-metrics';
+import CadBuildingAreas from './CadBuildingAreas';
 import CadBounds from './CadBounds';
 import s from './CadAreas.module.css';
 
@@ -49,7 +52,21 @@ export default function CadAreas(props:Props) {
 }
 
 function AreaSelection({scan, onApply, onInvalidate, applied, disabled}:Props) {
-  const {shapes} = scan;
+  const duplicates=useMemo(()=>cadDuplicates(scan),[scan]);
+  const [restore,setRestore]=useState(false);
+  const shapes=useMemo(()=>{
+    if(restore||!duplicates.length)return scan.shapes;
+    const skip=new Set(duplicates.map(d=>d.handle));
+    return scan.shapes.filter(o=>!skip.has(o.handle));
+  },[scan,duplicates,restore]);
+  const automatic=useMemo(()=>classify(scan,shapes),[scan,shapes]);
+  const [edits,setEdits]=useState(new Map<string,Entry>());
+  const rows=useMemo(()=>automatic.map(row=>({...row,...edits.get(row.shape.handle)})),[automatic,edits]);
+  const byHandle=useMemo(()=>new Map(rows.map(row=>[row.shape.handle,row])),[rows]);
+  const [classifiedOnly,setClassifiedOnly]=useState(false);
+  const [checked,setChecked]=useState(false);
+  const audit=useMemo(()=>['중복 판별 '+duplicates.length+'개 · '+(restore?'모두 복원':'자동 제외'),
+    ...duplicates.map(d=>'#'+d.handle+' → #'+d.kept+' · '+d.reason)],[duplicates,restore]);
   const suggested = units.find(u=>u.id===scan.units);
   const [unit,setUnit] = useState(suggested?String(suggested.id):'');
   const [custom,setCustom] = useState('');
@@ -100,9 +117,9 @@ function AreaSelection({scan, onApply, onInvalidate, applied, disabled}:Props) {
   const selectedLayer = grouped.find(g=>g.name===layer);
   const query = search.trim().toUpperCase().replace(/^#/,'');
   const filtered = useMemo(()=>(selectedLayer?.items??shapes).filter(o=>
-    (!kind||kind===o.type) && (!selectedOnly||signs.has(o.handle)) &&
+    (!kind||kind===o.type) && (!selectedOnly||signs.has(o.handle)) && (!classifiedOnly||byHandle.get(o.handle)?.role!=='ignore') &&
     (!query || o.handle.toUpperCase().includes(query) || o.layer.toUpperCase().includes(query))),
-    [selectedLayer,shapes,kind,selectedOnly,signs,query]);
+    [selectedLayer,shapes,kind,selectedOnly,signs,query,classifiedOnly,byHandle]);
   const start = Math.min(offset,Math.max(0,Math.ceil(filtered.length/pageSize)-1)*pageSize);
   const showArea = (raw:number)=>factor?areaText(raw*factor):raw+' 단위²';
   const bulk = !selectedOnly && (selectedLayer || scan.scope==='selection') && filtered.length>1;
@@ -115,8 +132,21 @@ function AreaSelection({scan, onApply, onInvalidate, applied, disabled}:Props) {
 
   function reset(scale=false) {
     if (applied) onInvalidate();
+    setChecked(false);
     setScopeChecked(false);
     if (scale) setScaleChecked(false);
+  }
+  function edit(items:Shape[],change:Partial<Entry>){
+    const next=new Map(edits);
+    for(const o of items){
+      const row=byHandle.get(o.handle)!;
+      next.set(o.handle,{role:row.role,floor:row.floor,...change,reason:'담당자 지정'});
+    }
+    reset();setEdits(next);
+  }
+  function toggleCopies(){
+    reset(); setRestore(!restore); setSigns(new Map());setEdits(new Map());
+    setOffset(0);setFocus('');setSelectedOnly(false);setClassifiedOnly(false);
   }
   function mark(items:Shape[], sign:Sign|0) {
     const next = new Map(signs);
@@ -137,6 +167,7 @@ function AreaSelection({scan, onApply, onInvalidate, applied, disabled}:Props) {
       'DWG 산출 내역 · '+scan.name+' · '+scope+' · '+stamp,
       'INSUNITS '+(scan.units??'미확인')+' · '+scale+' · 면적 환산 계수 '+factor,
       '조회 대상 '+scan.total+'개 · 면적 후보 '+shapes.length+'개 · '+stats,
+      ...audit,
       ...(collisions.length?['주의 · XY 위치 범위가 같은 도형 '+collisions.length+'쌍, 원본에서 중복 여부 확인 필요']:[]),
       ...chosen.map(o=>[
         signs.get(o.handle)===1?'+ 포함':'− 공제', o.layer, '#'+o.handle, types[o.type],
@@ -159,14 +190,27 @@ function AreaSelection({scan, onApply, onInvalidate, applied, disabled}:Props) {
   }
 
   return <fieldset className={s.wrap} disabled={disabled}>
-    <legend>도형 면적 산출</legend>
+    <legend>건축 면적 검토</legend>
     <div>
       <strong>{scope} {scan.total.toLocaleString('ko-KR')}개 중 면적 후보 {shapes.length.toLocaleString('ko-KR')}개</strong>
       <p>{stamp} · {stats}</p>
+      <div className={s.bar}>
+        <strong>원본 {scan.shapes.length}개 · 중복 {restore?'복원':'자동 제외'} {duplicates.length}개 · 검토 {shapes.length}개</strong>
+        {!!duplicates.length&&<button type="button" onClick={toggleCopies}>{restore?'중복 다시 제외':'중복 도형 복원'}</button>}
+      </div>
+      <details><summary>중복 판별 근거와 범위</summary>
+        <p>같은 레이어에서 검증된 평면 직선 폐합선의 경로 또는 원의 중심과 반지름을 비교합니다. 같은 층의 복사 뷰는 기둥 규격·수량, 배열과 표제의 이동이 일치할 때만 제외합니다. 복원하거나 다시 제외하면 선택과 수동 분류가 초기화됩니다.</p>
+        <p>해치는 같은 레이어와 평면의 직사각형 전체를 채울 때만 외곽선과 중복으로 봅니다. 면적이나 외접 범위만 같으면 유지합니다. 원본 DWG는 변경되지 않습니다.</p>
+        <p>정밀 비교 가능한 경계 {scan.shapes.filter(o=>o.ring||o.circle).length}개 / {scan.shapes.length}개</p>
+        {duplicates.slice(0,60).map((d,i)=><p key={d.handle}>{audit[i+1]}</p>)}
+        {duplicates.length>60&&<p>전체 목록은 검토표에 포함됩니다.</p>}
+      </details>
       {shapes.length>0&&shapes.every(o=>o.type==='hatch')&&
         <p className={s.warn}>면적 후보가 모두 해치입니다. 표의 음영이나 강조 표시도 면적을 가지므로 도면에서 실제 경계인지 확인하세요.</p>}
       {partial&&<p className={s.warn} role="alert">일부 객체를 읽지 못했습니다. 누락된 경계를 확인하거나 필요한 도형만 선택해서 다시 읽으세요.</p>}
     </div>
+    <CadBuildingAreas scan={scan} rows={rows} audit={audit} factor={factor} meters={meters} scaleChecked={scaleChecked}
+      checked={checked} confirm={setChecked} applied={applied} invalidate={reset} apply={onApply} />
     {!shapes.length ? <p>면적을 읽을 수 있는 닫힌 도형이 없습니다. 모형 공간에서 경계를 확인하세요.</p> : <>
       <div className={s.scale}>
         <div className={s.fields}>
@@ -189,7 +233,11 @@ function AreaSelection({scan, onApply, onInvalidate, applied, disabled}:Props) {
           {meters?'도면 1단위가 실제 '+meters+' m임을 치수와 대조했습니다.':'길이 단위와 실제 축척 확인'}</label>
       </div>
       <div className={s.list}>
-        <label>레이어별 면적 후보 (중복 포함)
+        <div className={s.bar}><strong>도형 분류 및 선택 면적 산출</strong>
+          {!!edits.size&&<button type="button" onClick={()=>{reset();setEdits(new Map());}}>자동 분류로 복원</button>}
+        </div>
+        <p>분류와 층을 바꾸면 위의 도형 산출값이 갱신됩니다. 아래 + 포함과 − 공제는 별도 수동 합계에만 적용됩니다.</p>
+        <label>레이어별 면적 후보
           <select value={layer} onChange={e=>{setLayer(e.target.value);setOffset(0);}}>
             <option value="">전체 레이어 {grouped.length}개</option>
             {grouped.map(g=><option key={g.name} value={g.name}>{g.name} · {g.items.length}개 · {showArea(g.raw)}</option>)}
@@ -204,17 +252,23 @@ function AreaSelection({scan, onApply, onInvalidate, applied, disabled}:Props) {
             onChange={e=>{setSearch(e.target.value);setOffset(0);}}/>
         </div>
         <div className={s.bar}>
+          <label className={s.check}><input type="checkbox" checked={classifiedOnly} onChange={e=>{setClassifiedOnly(e.target.checked);setOffset(0);}}/>분류·확인 대상만</label>
           <label className={s.check}><input type="checkbox" checked={selectedOnly} onChange={e=>{setSelectedOnly(e.target.checked);setOffset(0);}}/>산출에 쓴 도형만</label>
           <span>{filtered.length?start+1:0}–{Math.min(start+pageSize,filtered.length)} / {filtered.length}개</span>
         </div>
         <CadBounds items={filtered} signs={signs} disabled={disabled} focus={focus} locate={locate}/>
         {bulk&&<div className={s.bar}>
+          <label>검색 결과 {filtered.length}개 일괄 분류<select value="" onChange={e=>edit(filtered,{role:e.target.value as Role})}>
+            <option value="" disabled>분류 선택</option>
+            {Object.entries(roles).map(([id,name])=><option key={id} value={id}>{name}</option>)}
+          </select></label>
           <button type="button" onClick={()=>mark(filtered,1)}>검색 결과 {filtered.length}개 모두 포함</button>
           <button type="button" onClick={()=>mark(filtered,0)}>검색 결과 해제</button>
         </div>}
         {!filtered.length&&<p>조건에 맞는 도형이 없습니다.</p>}
         {filtered.slice(start,start+pageSize).map(o=>{
           const sign = signs.get(o.handle);
+          const row=byHandle.get(o.handle)!;
           return <div key={o.handle} className={s.row} data-sign={sign} data-focus={focus===o.handle}>
             <div>
               <strong>{showArea(o.area)}</strong> <span>{types[o.type]}</span>
@@ -222,6 +276,15 @@ function AreaSelection({scan, onApply, onInvalidate, applied, disabled}:Props) {
               <p>{o.layer} · {o.bounds?<button type="button" className={s.handle}
                 aria-label={'#'+o.handle+' 위치 표시'} aria-pressed={focus===o.handle}
                 onClick={()=>locate(focus===o.handle?'':o.handle)}>#{o.handle}</button>:'#'+o.handle}</p>
+            </div>
+            <div className={s.assigned}>
+              <select aria-label={'#'+o.handle+' 건축 면적 분류'} value={row.role}
+                onChange={e=>edit([o],{role:e.target.value as Role})}>
+                {Object.entries(roles).map(([id,name])=><option key={id} value={id}>{name}</option>)}
+              </select>
+              {['count','noFar','far'].includes(row.role)&&<input aria-label={'#'+o.handle+' 층'} value={row.floor} maxLength={20}
+                placeholder={row.role==='far'?'층 또는 전체':'층 입력 (1F, B1F)'} onChange={e=>edit([o],{floor:e.target.value})}/>}
+              {row.role!=='ignore'&&<p>{row.reason}</p>}
             </div>
             <div className={s.picks} role="group" aria-label={o.layer+' #'+o.handle+' 면적 처리'}>
               <button type="button" aria-pressed={sign===1} onClick={()=>mark([o],sign===1?0:1)}>+ 포함</button>
@@ -241,7 +304,7 @@ function AreaSelection({scan, onApply, onInvalidate, applied, disabled}:Props) {
         <div className={s.net}><b>{scaleChecked?'산출 면적':'단위 확인 전'}</b><strong>{chosen.length&&factor?areaText(net):'—'}</strong></div>
         {chosen.length>0&&factor>0&&!valid&&<p className={s.warn}>공제 후 값이 양수이고 정수부 10자리, 소수부 4자리 범위여야 합니다.</p>}
         {!!collisions.length&&<p className={s.warn}>XY 위치 범위가 같은 도형이 있습니다. {collisions[0]}{collisions.length>1?' 외 '+(collisions.length-1)+'쌍':''}의 중복 여부를 원본에서 확인하세요.</p>}
-        <p>모든 페이지의 선택을 합산합니다. 중복 도형은 자동 제거하지 않습니다. 해치와 외곽선의 중복, 이미 빠진 개구부의 이중 공제에 유의하세요.</p>
+        <p>모든 페이지의 선택을 단순 합산합니다. 부분 중첩, 해치와 외곽선의 중복, 이미 빠진 개구부의 이중 공제에 유의하세요.</p>
         <div className={s.bar}>
           <button type="button" disabled={!valid||!scaleChecked} onClick={download}>선택 면적 산출표 받기</button>
           <span>실·구역별 산출에도 사용 · TXT</span>
