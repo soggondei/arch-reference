@@ -176,6 +176,24 @@ export function saveSubmissionPlan(projectId: string, plan: SubmissionPlan) {
   return editCompetition(projectId, current => updateSubmissionPlan(current, plan));
 }
 
+/** Commit only the checked plan. Preserve the raw calendar, work logs and other project fields verbatim. */
+export async function savePcSubmission(project:Reference, draft:SubmissionPlan) {
+  const {data:row,error}=await supabase.from('refs').select('*').eq('id',project.id).eq('title',project.title).eq('ref_type','entry').single();
+  if(error || !row?.competition_data || row.competition_data.workspaceKind)throw new Error('공모 정보가 변경되었습니다. 프로젝트를 다시 확인하세요.');
+  const current:CompetitionData=row.competition_data;
+  const existing=current.submissionPlan;
+  if(existing?.confirmed || (existing && !existing.codex) || draft.confirmed || !draft.codex?.pc)throw new Error('기존 기준을 보호하기 위해 자동 저장을 중단했습니다.');
+  const updated=updateSubmissionPlan(current,draft);
+  const revision=current.scheduleRevision;
+  const request=supabase.from('refs').update({competition_data:{...updated,scheduleRevision:(revision??0)+1}})
+    .eq('id',project.id).eq('title',project.title).eq('ref_type','entry');
+  const withPlan=existing?request.eq('competition_data->submissionPlan->>version',String(existing.version)):request.is('competition_data->>submissionPlan',null);
+  const guard=revision==null?withPlan.is('competition_data->>scheduleRevision',null):withPlan.eq('competition_data->>scheduleRevision',String(revision));
+  const saved=await guard.select('*').maybeSingle();
+  if(saved.error||!saved.data)throw new Error('자동 등록을 완료하지 못했습니다. 다른 변경이 있었는지 확인하세요.');
+  return toRef(saved.data);
+}
+
 export async function saveProjectActivity(projectId: string, change: ProjectActivityChange): Promise<Reference> {
   if (change.type === 'planning') return editCompetition(projectId, current => applyPlanning(current, change.edit));
   if (change.type === 'linkReference') {

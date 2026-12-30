@@ -1,0 +1,80 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "projectTitle",
+    "basis",
+    "note",
+    "zip",
+    "maxMB",
+    "pinName",
+    "rules"
+  ],
+  "properties": {
+    "projectTitle": {
+      "type": "string"
+    },
+    "basis": {
+      "type": "string"
+    },
+    "note": {
+      "type": "string"
+    },
+    "zip": {
+      "type": "boolean"
+    },
+    "maxMB": {
+      "type": "integer"
+    },
+    "pinName": {
+      "type": "boolean"
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "formats",
+          "filename",
+          "maxPages",
+          "a3Landscape",
+          "source",
+          "page",
+          "quote",
+          "manual"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "formats": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "maxPages": {
+            "type": "string"
+          },
+          "a3Landscape": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "quote": {
+            "type": "string"
+          },
+          "manual": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

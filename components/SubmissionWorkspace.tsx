@@ -14,6 +14,7 @@ import { inspectSubmissionPdf } from '@/lib/submission-pdf';
 import { unpackSubmissionZip } from '@/lib/submission-zip';
 import SubmissionTrial from './SubmissionTrial';
 import CodexSync from './CodexSync';
+import PcUpload from './PcUpload';
 import { evaluateSubmission, newPlan, blankInputs, extension, planError, type SubmissionPlan, type Candidate, type CheckRow } from '@/lib/submission-check';
 import SubmissionRules from './SubmissionRules';
 import s from './SubmissionWorkspace.module.css';
@@ -53,6 +54,7 @@ export default function SubmissionWorkspace({project,today,member,onSaved,onCrea
   const documents=stored?.filter(f=>extension(f.name)==='pdf')??stored;
   const [loadError,setLoadError]=useState(false);
   const [busy,setBusy]=useState('');
+  const [pcBusy,setPcBusy]=useState(false);
   const [notice,setNotice]=useState('');
   const [error,setError]=useState('');
   const [needsOnly,setNeedsOnly]=useState(false);
@@ -252,7 +254,7 @@ export default function SubmissionWorkspace({project,today,member,onSaved,onCrea
       <span>제출 마감 · {heading||'미입력'}</span>
     </div>
     <div className={s.steps} aria-label="점검 순서">{steps.map((name,i)=>
-      <button type="button" key={name} aria-current={i===step?'step':undefined} disabled={!!busy} onClick={()=>move(i)}>
+      <button type="button" key={name} aria-current={i===step?'step':undefined} disabled={!!busy||pcBusy} onClick={()=>move(i)}>
         <small>0{i+1}</small>{name}<b>{i===0?plan.rules.length:i===1?files.length:!invalid&&files.length?needs.length+'건':''}</b>
       </button>)}</div>
     <div className={s.context}>
@@ -263,7 +265,10 @@ export default function SubmissionWorkspace({project,today,member,onSaved,onCrea
       <button type="button" onClick={()=>{if(!dirty||window.confirm('수정 중인 기준을 버리고 최신 기준을 불러올까요?')){
         drafts.delete(project.id);setPlan(data.submissionPlan??newPlan());setDirty(false);clearChecks();move(0);
       }}}>최신 기준 불러오기</button></p>}
-    <fieldset className={s.body} disabled={!!busy || stale}>
+    {step===0&&<PcUpload project={project} plan={plan} disabled={!!busy||stale} dirty={dirty} guideId={guideId} documents={documents}
+      bind={active=>{lock.current=active;setPcBusy(active);}}
+      saved={updated=>{onSaved(updated);setPlan(updated.competitionData!.submissionPlan!);clearChecks();setError('');}}/>}
+    <fieldset className={s.body} disabled={!!busy || stale || pcBusy} style={step===0?{marginTop:'1rem'}:undefined}>
       {step===0 && <>
         <CodexSync project={project} plan={plan} syncFailed={syncFailed}/>
         <SubmissionTrial plan={plan}/>

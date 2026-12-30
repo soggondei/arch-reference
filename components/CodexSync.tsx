@@ -16,7 +16,7 @@ export default function CodexSync({project,plan,syncFailed}:{project:Reference;p
   const stamp=plan.codex?.syncedAt;
   return <section className={s.guide} aria-label="Codex 기준 연동">
     <div className={s.row}>
-      <h3>{stamp?'Codex 분석 반영':'구독 중인 Codex로 분석'}</h3>
+      <h3>{stamp?'Codex 분석 반영':'다른 분석 방법'}</h3>
       <span>{stamp&&Number.isFinite(Date.parse(stamp))?new Date(stamp).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' KST':'별도 AI API 호출 없음'}</span>
     </div>
     {plan.codex&&<>
@@ -27,8 +27,8 @@ export default function CodexSync({project,plan,syncFailed}:{project:Reference;p
       </div>
     </>}
     {syncFailed&&<p role="alert">새 기준을 확인하지 못했습니다. 연결이 복구되면 자동으로 다시 확인합니다.</p>}
-    <details open={!stamp} className={s.more}>
-      <summary>{stamp?'추가 지침서·질의회신 분석 요청':'Codex에 지침서 보내는 방법'}</summary>
+    <details className={s.more}>
+      <summary>한글 원문·질의회신을 Codex 대화에서 검토</summary>
       <p>요청문을 복사해 GitHub와 Supabase가 연결된 Codex 대화에 지침서와 함께 보내세요. 분석이 끝나면 이 화면에 새 기준이 자동 반영됩니다. 수정 중인 기준은 유지됩니다.</p>
       <p>분석에는 본인의 Codex 구독 한도가 사용됩니다. 아래 PDF 기본 추출은 이 기기에서만 실행됩니다.</p>
       <div className={s.buttons}><button type="button" onClick={async()=>{

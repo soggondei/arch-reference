@@ -39,6 +39,9 @@ yarn-error.log*
 
 # git worktrees
 /.worktrees
+/scripts/pc-codex/paired-browser
+/scripts/pc-codex/guideline.pdf
+/scripts/pc-codex/installed-paths.txt
 
 # typescript
 *.tsbuildinfo

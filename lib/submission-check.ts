@@ -22,7 +22,7 @@ export interface SubmissionPlan {
   area: boolean;
   confirmed: boolean;
   rules: SubmissionRule[];
-  codex?: { note: string; syncedAt: string };
+  codex?: { note: string; syncedAt: string; pc?:{ digest:string; pages:number; checkedAt:string } };
   archive?: ArchiveSpec;
 }
 export interface Candidate {
@@ -134,9 +134,12 @@ export function updateSubmissionPlan(current: CompetitionData, draft: Submission
   if (!Number.isSafeInteger(draft.version) || !Array.isArray(draft.rules) || typeof draft.area !== 'boolean' || typeof draft.confirmed !== 'boolean') {
     throw new Error('점검 기준 형식이 올바르지 않습니다.');
   }
+  const pc=draft.codex?.pc;
+  if(pc && (!/^[0-9a-f]{64}$/.test(pc.digest)||!Number.isInteger(pc.pages)||pc.pages<1||pc.pages>120||!Number.isFinite(Date.parse(pc.checkedAt))))throw new Error('지침서 대조 정보를 확인하세요.');
   const plan: SubmissionPlan = {
     version: draft.version + 1, basis: text(draft.basis, 300), area: draft.area, confirmed: draft.confirmed,
-    ...(draft.codex ? {codex:{note:text(draft.codex.note,1200),syncedAt:text(draft.codex.syncedAt,32)}} : {}),
+    ...(draft.codex ? {codex:{note:text(draft.codex.note,1200),syncedAt:text(draft.codex.syncedAt,32),
+      ...(pc?{pc:{digest:text(pc.digest,64),pages:pc.pages,checkedAt:text(pc.checkedAt,32)}}:{})}} : {}),
     ...(draft.archive ? {archive:{maxMB:draft.archive.maxMB,pinName:draft.archive.pinName}} : {}),
     rules: draft.rules.map(r=>({
       id:text(r.id,80), title:text(r.title,160), formats:text(r.formats,80), filename:text(r.filename,240),
