@@ -156,6 +156,8 @@ export default function ProjectFiles({ project }: { project: Reference }) {
           <div className={styles.buttons}>
             {!archived && /\.(pdf|dxf)$/i.test(file.name) &&
               <Link prefetch={false} href={projectHref(project.id,'drawings')+'&drawing='+encodeURIComponent(file.id)}>도면 검토</Link>}
+            {!archived && /\.dwg$/i.test(file.name) &&
+              <Link prefetch={false} href={projectHref(project.id,'drawings')}>ZYXCAD에서 열고 면적 검토</Link>}
             {!archived && <button type="button" disabled={!!busy} aria-expanded={analysis===file.id}
               onClick={() => setAnalysis(analysis===file.id ? null : file.id)}>파일 분석 · 별도 유료 API</button>}
             <button disabled={!!busy} onClick={() => void manage(file,'download')}>다운로드</button>

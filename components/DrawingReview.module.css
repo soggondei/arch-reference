@@ -1,5 +1,9 @@
 .panel,.inline {display:grid;grid-template-columns:minmax(0,1fr);gap:1.3rem;color:var(--ink);font-size:.87rem;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere;container-type:inline-size}
 .panel {padding:clamp(1rem,2.6vw,1.7rem)}
+.cad {display:grid;min-width:0;gap:.8rem;grid-template-columns:minmax(0,1fr);border:1px solid #bcd6ce;background:#f4faf7;border-radius:9px;padding:clamp(.7rem,2vw,1.12rem)}
+.cad summary {cursor:pointer;font-size:.8rem;color:#185b53;font-weight:650}
+.cad .actions span {font-size:.79rem;color:#445c58}
+.cad .actions strong {font-size:.83rem;color:#125b51}
 .inline {margin-top:1rem;gap:.85rem}
 .panel h2 {font-size:1.22rem;font-weight:750;letter-spacing:-.035em}
 .panel h3,.inline h3 {font-size:1rem;font-weight:700;letter-spacing:-.03em}

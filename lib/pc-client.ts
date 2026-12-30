@@ -14,9 +14,10 @@ function browserId(){
   }
   return id;
 }
-export async function ask(path:'analyze'|'amend'|'status'|'pending',body:object,signal:AbortSignal,previous=false):Promise<Response> {
+export async function ask(path:'analyze'|'amend'|'status'|'pending'|'cad',body:object,signal:AbortSignal,previous=false):Promise<Response> {
+  if(previous&&path==='cad')throw new Error('DWG 연결 기능을 지원하는 PC 프로그램이 필요합니다.');
   if(previous&&path==='amend')throw new Error('추가 문서 전용 연결 프로그램이 필요합니다.');
-  const timeout=AbortSignal.timeout(path==='analyze'||path==='amend'?270000:15000);
+  const timeout=AbortSignal.timeout(path==='cad'?930000:path==='analyze'||path==='amend'?270000:15000);
   let response:Response;
   try{
     response=await fetch((previous?previousEndpoint:endpoint)+path,{
@@ -33,7 +34,7 @@ export async function ask(path:'analyze'|'amend'|'status'|'pending',body:object,
   }
   if(!response.ok){
     const data=await response.json().catch(()=>null);
-    throw new Error(typeof data?.error==='string'?data.error.slice(0,180):'기기 접근 권한과 지침서를 확인하세요.');
+    throw new Error(typeof data?.error==='string'?data.error.slice(0,180):path==='cad'?'DWG 연결 프로그램 버전과 기기 접근 권한을 확인하세요.':'기기 접근 권한과 지침서를 확인하세요.');
   }
   return response;
 }
@@ -41,7 +42,7 @@ export async function ask(path:'analyze'|'amend'|'status'|'pending',body:object,
 export async function pcStatus(signal:AbortSignal){
   const result=await (await ask('status',{},signal)).json();
   if(result.version!==1)throw new Error('연결 프로그램 버전을 확인하세요.');
-  return {busy:result.busy===true,pending:result.pending===true,legacy:result.amendments!==true};
+  return {busy:result.busy===true,pending:result.pending===true,legacy:result.amendments!==true,cad:result.cad===1};
 }
 export async function pendingPdf(signal:AbortSignal){
   const {legacy}=await pcStatus(signal);

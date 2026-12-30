@@ -8,6 +8,7 @@ import { blankDocument, compareDrawing, provenance, reviewText, statusName, type
 import type { ReviewInputs } from '@/lib/submission-check';
 import type { Reference } from '@/lib/types';
 import DrawingSource from './DrawingSource';
+import CadImport from './CadImport';
 import DrawingRecordForm, { type ReviewProps } from './DrawingRecordForm';
 import DrawingDetails from './DrawingDetails';
 import s from './DrawingReview.module.css';
@@ -45,7 +46,7 @@ export default function DrawingReview(props:ReviewProps|Inline) {
     : manual;
   const rows=compareDrawing(approval,drawing,report,sameBasis);
   const visible = compact?rows.slice(-1):rows;
-  const read = rows.some(r=>r.status!=='unknown');
+  const read = !!drawing.fields.area.details || rows.some(r=>r.status!=='unknown');
   const a = provenance(drawing,'area'), b = provenance(report,'area');
   const history = (data.feedback??[]).filter(f=>f.body.startsWith('[도면 검토] ')||f.reviewedDrawing||f.resultDrawing).slice().reverse();
   function clearApplied() {
@@ -73,7 +74,7 @@ export default function DrawingReview(props:ReviewProps|Inline) {
 
   return <section className={compact?s.inline:s.panel} aria-label={compact?'두 자료 연면적 추출':'도면 검토'}>
     {!compact&&<header className={s.header}><div><h2>도면 검토</h2>
-      <p>승인본과 도면의 표기를 비교하고, 설명서와 연면적이 다른 곳을 찾습니다.</p></div>
+      <p>도면 표기를 승인 목록과 대조하고, 도형에서 산출한 면적을 설계설명서와 비교합니다.</p></div>
       {!data.workspaceKind&&<Link href={projectHref(project.id,'submission')}>제출물 점검 →</Link>}
     </header>}
     <fieldset className={s.stack} disabled={saving}>
@@ -92,9 +93,9 @@ export default function DrawingReview(props:ReviewProps|Inline) {
         </div>
       </div>}
       <section className={s.stack}>
-        <div><h3>{compact?'연면적 원문 대조':'검토 자료'}</h3>
-          <p>PC 파일은 이 브라우저에서만 읽습니다. 원문 후보의 위치를 확인한 후 값을 선택하세요.</p>
-          <p>문자가 있는 PDF 40MB·120쪽, 문자 형식 DXF 50MB까지 지원합니다. DWG는 PDF나 DXF로 내보내세요. 스캔 판독과 도형 면적 계산은 지원하지 않습니다.</p>
+        <CadImport drawing={drawing} change={updateDocument} locked={busy} loading={setLoading}/>
+        <div><h3>{compact?'연면적 원문 대조':'도면 및 설명서 표기'}</h3>
+          <p>도면 표기 또는 DWG에서 산출한 면적을 설명서와 대조하세요. 문자 기반 PDF 40MB·120쪽, 문자 형식 DXF 50MB까지 지원합니다.</p>
         </div>
         <div className={s.grid}>
           <DrawingSource projectId={project.id} document={drawing} initialId={compact?'':selected} compact={compact}
@@ -115,9 +116,9 @@ export default function DrawingReview(props:ReviewProps|Inline) {
         {applied&&<span role="status">연면적을 옮겼습니다. 자료 변경 시 다시 반영하세요.</span>}
       </div>:<>
         <div className={s.actions}><button type="button" disabled={busy||!(read||drawing.name||report.name)} onClick={download}>근거 포함 검토서 내려받기</button>
-          <p>파일명과 수치는 이 기기의 검토서에만 포함됩니다.</p>
+          <p>파일명과 객체별 원면적은 이 기기의 검토서에만 포함됩니다. 업무에는 선택한 요약만 저장합니다.</p>
         </div>
-        {read&&!loading&&<DrawingRecordForm {...props} key={JSON.stringify([rows,drawing.name,report.name,approval])}
+        {read&&!loading&&<DrawingRecordForm {...props} key={JSON.stringify([rows,drawing.name,report.name,approval,drawing.fields.area.value,drawing.fields.area.source,drawing.cad?.readAt])}
           rows={rows} drawing={drawing} planVersion={rule?plan?.version:undefined} lock={setSaving}/>}
       </>}
     </fieldset>

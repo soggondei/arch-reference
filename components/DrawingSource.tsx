@@ -53,7 +53,7 @@ export default function DrawingSource({projectId, document:doc, isReport, compac
     loading(true); setError(''); setState(item.name+' · 문자 읽는 중…');
     change(blankDocument());
     try {
-      if (!pattern.test(item.name)) throw new Error(isReport?'설명서 PDF를 선택하세요.':'PDF 또는 문자 형식의 DXF를 선택하세요. DWG는 CAD에서 별도 저장하세요.');
+      if (!pattern.test(item.name)) throw new Error(isReport?'설명서 PDF를 선택하세요.':'PDF 또는 문자 형식의 DXF를 선택하세요. DWG는 ZYXCAD에서 열고 위의 열린 DWG 불러오기를 사용하세요.');
       if (item.size > (/\.pdf$/i.test(item.name)?40:50)*1024*1024) throw new Error('PDF는 40MB, DXF는 50MB까지 읽을 수 있습니다.');
       const remote = 'projectId' in item;
       const file = remote ? new File([await privateBlob(projectId,item.id,controller.signal)],item.name) : item;
@@ -79,7 +79,7 @@ export default function DrawingSource({projectId, document:doc, isReport, compac
   return <fieldset className={s.source} disabled={locked} onDragOver={e=>e.preventDefault()}
     onDrop={e=>{e.preventDefault();accept(e.dataTransfer.files);}}>
     <legend>{title}</legend>
-    <input type="file" hidden accept={isReport?'.pdf':'.pdf,.dxf'} aria-label={title+' 파일'} ref={fileInput}
+    {!doc.cad&&<><input type="file" hidden accept={isReport?'.pdf':'.pdf,.dxf'} aria-label={title+' 파일'} ref={fileInput}
       onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void read(f);}}/>
     <div className={s.actions}>
       <button type="button" onClick={()=>fileInput.current?.click()}>{isReport?'설명서 PDF':'도면 PDF·DXF'} 선택</button>
@@ -98,6 +98,7 @@ export default function DrawingSource({projectId, document:doc, isReport, compac
         if(file) void read(file);
       }}>읽기</button></>:!error&&<p>해당 형식의 파일이 없습니다.</p>}
     </div>}
+    </>}
     {state&&<p role="status">{state}</p>}
     {error&&<p className={s.error} role="alert">{error}</p>}
     {readout ? <div className={s.notes}>
@@ -110,6 +111,10 @@ export default function DrawingSource({projectId, document:doc, isReport, compac
     {keys.map(key=>{
       const candidates = readout?.[groups[key]] ?? [];
       const field = doc.fields[key];
+      if(field.details)return <div key={key} className={s.evidence}>
+        <b>도형 산출값 · {field.value} ㎡</b><p>{field.source}</p>
+        <p>문자 표기와 대조하거나 직접 입력하려면 위의 산출값 연결을 해제하세요.</p>
+      </div>;
       const index = candidates.findIndex(c=>field.text!==undefined && field.text===c.text && field.source===c.source && field.value===String(c.value));
       function pick(i:number) {
         const c = candidates[i];

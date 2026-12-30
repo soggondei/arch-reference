@@ -1,9 +1,10 @@
 import { areaValue } from './submission-check';
 import type { DrawingReadout } from './drawing-labels';
+import type { CadScan } from './cad-client';
 
-export type DrawingField = { value: string; source: string; text?: string };
+export type DrawingField = { value: string; source: string; text?: string; details?:string[] };
 export type ReviewDocument = {
-  name: string; readout?: DrawingReadout;
+  name: string; readout?: DrawingReadout; cad?: CadScan;
   fields: Record<'number'|'version'|'area', DrawingField>;
 };
 export type Approval = { number: string; version: string; source: string };
@@ -65,6 +66,9 @@ export function reviewText(rows:Comparison[], approval:Approval, drawing:ReviewD
     '도면번호 · '+evidence(drawing,'number'), '개정번호 · '+evidence(drawing,'version'),
     '도면 연면적(㎡) · '+evidence(drawing,'area'), '설명서 연면적(㎡) · '+evidence(report,'area'),
     ...[drawing,report].flatMap(doc=>(doc.readout?.notes??[]).map(note=>doc.name+' · '+note)),
-    '', '선택한 문자 표기와 입력값만 대조했습니다. 산정 범위와 원본 도면의 형상은 별도로 확인하세요.',
+    ...(drawing.fields.area.details?['',...drawing.fields.area.details]:[]),
+    '', drawing.fields.area.details
+      ? '선택한 ZYXCAD 도형의 면적입니다. 중첩과 공제 범위, 실제 축척, 층 구분은 원본에서 확인하세요.'
+      : '선택한 문자 표기와 입력값만 대조했습니다. 산정 범위와 원본 도면의 형상은 별도로 확인하세요.',
   ].join('\r\n');
 }

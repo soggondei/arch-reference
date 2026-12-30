@@ -75,7 +75,7 @@ export default function SubmissionRules({data,plan,change}:Props) {
       <button type="button" disabled={plan.rules.length>=80} onClick={()=>add(newRule())}>+ 필수 제출물 추가</button>
       {removed && <button type="button" onClick={()=>{const next=[...plan.rules];next.splice(removed.index,0,removed.rule);edits(next);setRemoved(undefined);}}>삭제 취소 · {removed.rule.title||'기준'}</button>}
     </div>
-    <label className={s.check}><input type="checkbox" checked={plan.area} onChange={e=>change({...plan,area:e.target.checked,confirmed:false})}/>도면과 설계설명서의 연면적 대조 (PDF·DXF 표기 선택 또는 직접 입력)</label>
+    <label className={s.check}><input type="checkbox" checked={plan.area} onChange={e=>change({...plan,area:e.target.checked,confirmed:false})}/>도면과 설계설명서의 연면적 대조 (DWG 도형 산출, PDF·DXF 표기 선택 또는 직접 입력)</label>
     <label className={s.check}><input type="checkbox" checked={plan.confirmed} onChange={e=>change({...plan,confirmed:e.target.checked})}/>지침서와 정정 사항을 대조하고 위 필수 기준을 확정했습니다.</label>
   </div>;
 }
