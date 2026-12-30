@@ -8,6 +8,8 @@ import { isDroppedCompetition, SCHEDULE_CATEGORY_LABEL, SCHEDULE_STATUS_LABEL } 
 import type { OfficeSchedulePatch, ProjectActivityChange, Reference, ScheduleCategory, ScheduleItem, ScheduleStatus, TaskDates } from '@/lib/types';
 import ProjectCalendar from './ProjectCalendar';
 import ProjectFiles from './ProjectFiles';
+import SubmissionWorkspace from './SubmissionWorkspace';
+import ProjectFlow from './ProjectFlow';
 import ProjectScheduleWorkspace from './ProjectScheduleWorkspace';
 import ProjectDirectory from './ProjectDirectory';
 import { ProcessTemplateLibrary, ProjectProcessSetup } from './ProcessWorkspace';
@@ -288,7 +290,7 @@ function TaskList({ rows, today, time, member, update, notify, onActivity, onOpe
                 </span>
               </button>
               {isEditing && <>
-                <TaskEditor row={editing} member={member} update={update} close={() => setEditing(null)}
+                <TaskEditor row={editing} member={member} update={update} manageSchedule close={() => setEditing(null)}
                   onSaved={() => { setEditing(null); notify('업무를 저장했습니다.'); }} />
                 <JournalWithSharedTime project={project} task={task} today={today} member={member} onActivity={onActivity} onOpenTask={onOpenTask} />
               </>}
@@ -397,7 +399,7 @@ export default function OfficeWorkspace({ view, refs, routeProject, routeTask, s
   const [notice, setNotice] = useState('');
   const [monday, sunday] = weekBounds(today);
   const projects = useMemo(() => refs.filter(p => isWorkspaceProject(p) ||
-    (view === 'projects' && p.id === routeProject && Boolean(p.competitionData))).sort((a, b) => {
+    ((view === 'projects' || view === 'schedule') && p.id === routeProject && Boolean(p.competitionData))).sort((a, b) => {
     const rank = (p: Reference) => activeProject(p) ? (p.competitionData?.status === '작업중' ? 0 : 1) : 2;
     return rank(a) - rank(b) || a.title.localeCompare(b.title, 'ko');
   }), [refs, view, routeProject]);
@@ -459,12 +461,13 @@ export default function OfficeWorkspace({ view, refs, routeProject, routeTask, s
     goCalendar(routeProject, calendarView, selectedDate, { projectId: id, taskId });
   }
   function navigateProject(id: string, nextSection: ProjectSection, taskId?: string) {
+    if (nextSection === 'submission' && projects.find(p => p.id === id)?.competitionData?.workspaceKind) nextSection = 'schedule';
     if (nextSection === 'calendar') { goCalendar(id, calendarView, selectedDate); return; }
     setFilter(''); setProjectId(id); setForm(null);
     window.history.pushState(null, '', projectHref(id, nextSection, taskId));
   }
   const selectedDetail = calendarRow && <CalendarTaskDetail key={calendarRow.project.id + '/' + calendarRow.task.id} row={calendarRow} member={member} today={today}
-    manageSchedule={scheduleDesk} update={onUpdateTask} onActivity={onActivity} onOpenTask={openCalendarTask} close={() => goCalendar(routeProject, calendarView, selectedDate)}
+    manageSchedule update={onUpdateTask} onActivity={onActivity} onOpenTask={openCalendarTask} close={() => goCalendar(routeProject, calendarView, selectedDate)}
     onSaved={day => { goCalendar(routeProject, calendarView, day ?? selectedDate); setNotice(scheduleDesk ? '일정을 저장했습니다.' : '업무를 저장했습니다.'); }} />;
 
   return (
@@ -472,7 +475,7 @@ export default function OfficeWorkspace({ view, refs, routeProject, routeTask, s
       <div className={styles.top}>
         <div><p className={styles.date}>{dayLabel.format(new Date(today + 'T00:00:00Z'))}</p><h1>{headings[view]}</h1></div>
         {!directory && <div className={styles.actions}>
-          {view === 'projects' && <button className={styles.secondary} onClick={() => openForm('project')}>+ 프로젝트 추가</button>}
+          {view === 'projects' && <Link className={styles.secondary} href={projectDirectoryHref(currentGroup)}>프로젝트 목록</Link>}
           <button className={styles.primary} onClick={() => openForm('task', isCalendar ? selectedDate : undefined)}>{scheduleDesk ? '+ 일정 추가' : '+ 업무 추가'}</button>
         </div>}
       </div>
@@ -559,24 +562,28 @@ export default function OfficeWorkspace({ view, refs, routeProject, routeTask, s
         <section className={styles.agenda}>
           {portfolio && <div className={styles.projectInfo}><h2>진행 프로젝트 전체</h2><p>진행 중인 프로젝트와 사무소 공통 업무</p></div>}
           {view === 'projects' && currentProject && <div key={'header/' + currentProject.id} className={styles.projectInfo}>
-            <Link href={projectDirectoryHref(currentGroup)} scroll={false}>← {directoryLabels[currentGroup]} 목록</Link>
+            <div className={styles.projectTools}>
+              {!currentProject.competitionData?.workspaceKind && <Link href={'/reference/' + encodeURIComponent(currentProject.id)}>공모 상세</Link>}
+              {currentProject.competitionData?.workspaceKind !== 'office' && <Link href={"/work-register?project="+encodeURIComponent(currentProject.id)}>업무대장</Link>}
+            </div>
             <p>{projectKind(currentProject)}{currentProject.competitionData?.pm && ' · PM ' + currentProject.competitionData.pm}</p>
             <h2><ProjectColorDot project={currentProject} />{currentProject.title}</h2>
-            <ProjectColorPicker project={currentProject} projects={projects} onActivity={onActivity} />
-            {currentProject.competitionData?.workspaceKind === 'project' && <ProjectLifecycle project={currentProject} today={today} onActivity={onActivity} />}
             {activeProject(currentProject) && <p className={styles.next}>다음 마감 <strong>{nextTask ? nextTask.taskName + ' · ' + dueLabel(nextTask) : '예정 없음'}</strong></p>}
-            {!currentProject.competitionData?.workspaceKind && <Link href={'/reference/' + encodeURIComponent(currentProject.id)}>공모 상세 보기 →</Link>}
+            <details className={styles.settings}><summary>프로젝트 설정</summary>
+              <ProjectColorPicker project={currentProject} projects={projects} onActivity={onActivity} />
+              {currentProject.competitionData?.workspaceKind === 'project' && <ProjectLifecycle project={currentProject} today={today} onActivity={onActivity} />}
+            </details>
           </div>}
-          {view === 'projects' && currentProject && <nav className={styles.projectSections} aria-label="프로젝트 상세 메뉴"><Link href={"/work-register?project="+encodeURIComponent(currentProject.id)}>업무대장</Link>
-            {([['calendar','캘린더'], ['schedule','업무 일정'], ['process','진행 설정'], ['files','파일'], ['report','주간 리포트'], ['planning','계획·회고'], ['references','레퍼런스']] as const).filter(([key]) =>
-              !['planning','process','files'].includes(key) || currentProject.competitionData?.workspaceKind !== 'office').map(([key, label]) =>
-              <Link key={key} href={projectHref(currentProject.id, key)} scroll={false} aria-current={section === key ? 'page' : undefined}>{label}</Link>
-            )}
-          </nav>}
+          {view === 'projects' && currentProject && <ProjectFlow project={currentProject} section={section} date={selectedDate} view={calendarView} />}
           {isCalendar ? <>{!portfolio && !currentProject ? <p className={styles.empty}>프로젝트를 찾을 수 없습니다. 목록에서 프로젝트를 선택해 주세요.</p> :
             <ProjectCalendar projects={calendarProjects} portfolio={portfolio} today={today} view={calendarView} date={selectedDate}
               onNavigate={(period, day) => goCalendar(routeProject, period, day)} onOpenTask={openCalendarTask} onCreateTask={day => openForm('task', day)} />}
             {selectedDetail}</>
+            : view === 'projects' && !currentProject ? <p className={styles.empty}>프로젝트를 찾을 수 없습니다. 목록에서 다시 선택하세요.</p>
+            : view === 'projects' && currentProject && section === 'submission'
+            ? currentProject.competitionData?.workspaceKind
+              ? <p className={styles.empty}>제출물 점검은 설계공모에서 사용할 수 있습니다. <Link href="/?tab=competitions">공모전 열기</Link></p>
+              : <SubmissionWorkspace key={currentProject.id} project={currentProject} today={today} member={member} onSaved={onProcessSaved} onCreateTask={onCreateTask} />
             : view === 'projects' && currentProject && section === 'process' && currentProject.competitionData?.workspaceKind !== 'office'
             ? <ProjectProcessSetup key={currentProject.id} project={currentProject} onSaved={onProcessSaved} />
             : view === 'projects' && currentProject && (section === 'report' || section === 'planning')

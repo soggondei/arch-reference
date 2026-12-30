@@ -75,7 +75,10 @@ export default function ProjectDirectory({ projects, group, onGroupChange, onOpe
         <strong><ProjectColorDot project={project} />{project.title}</strong>
         <span className={styles.cardFooter}><span>업무 {tasks.length}건{completed > 0 && ' · 완료 ' + completed + '건'}</span>
           {data.pm && <span>PM {data.pm}</span>}</span>
-      </a>{group === 'candidate' && <Link className={styles.setup} href={projectHref(project.id, 'process')}>진행 설정 →</Link>}</li>;
+      </a><div className={styles.quick}>
+        {group === 'candidate' && <Link className={styles.setup} href={projectHref(project.id, 'process')}>진행 설정 →</Link>}
+        {!general && <Link className={styles.setup} href={projectHref(project.id, 'submission')}>제출물 점검{data.submissionPlan ? ' · 기준 '+data.submissionPlan.rules.length+'개' : ''} →</Link>}
+      </div></li>;
     })}</ul> : <p className={styles.empty}>{needle ? '검색한 프로젝트가 없습니다.' : directoryLabels[group] + '가 없습니다.'}</p>}
     </div>
     <section className={styles.common} aria-label="사무소 공통 업무">

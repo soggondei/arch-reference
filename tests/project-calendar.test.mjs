@@ -28,6 +28,8 @@ test('project management defaults to the directory and keeps submitted, terminal
   }
   assert.equal(parseDirectoryGroup('other'), 'active');
   assert.equal(route('tab=projects&section=calendar'), 'calendar');
+  assert.equal(route('tab=projects&project=p&section=submission'), 'submission');
+  assert.equal(route('tab=projects&section=submission'), 'directory');
   assert.equal(route('tab=projects&project=p'), 'calendar');
   assert.equal(route('tab=projects&project=p&task=t'), 'schedule');
   assert.equal(route('tab=projects&project=p&section=calendar&task=t'), 'calendar');

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { Reference, Collection, CompetitionData, CompetitionStatus, COMPETITION_STATUSES, COMPETITION_STATUS_COLOR, isDroppedCompetition, JudgeMember, ScheduleItem, CompetitionFile } from '@/lib/types';
 import { getRefs, getCollections, updateRef, deleteRef, updateCompetitionStatus, archiveRefNotionSchedules, saveProjectActivity } from '@/lib/store';
@@ -47,16 +47,27 @@ export default function ReferencePage() {
   const [competitionForm, setCompetitionForm] = useState<Record<string, string>>({});
   const [notionSyncMsg, setNotionSyncMsg] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    const [refs, cols] = await Promise.all([getRefs({ includeOffice: true }), getCollections()]);
-    const found = refs.find(r => r.id === id && !r.competitionData?.workspaceKind) ?? null;
-    setRef(found);
-    setNoteValue(found?.description ?? '');
-    setAllRefs(refs);
-    setCollections(cols);
-  }, [id]);
-
-  useEffect(() => { void load(); }, [load]);
+  const [attempt, setAttempt] = useState(0);
+  const [problem, setProblem] = useState<{ id: string; attempt: number; message: string } | null>(null);
+  useEffect(() => {
+    let active = true;
+    void Promise.all([getRefs({ includeOffice: true }), getCollections()]).then(([refs, cols]) => {
+      if (!active) return;
+      const found = refs.find(r => r.id === id && !r.competitionData?.workspaceKind);
+      if (!found) {
+        setRef(null);
+        setProblem({ id, attempt, message: '해당 자료를 찾을 수 없습니다.' });
+        return;
+      }
+      setRef(found);
+      setNoteValue(found.description ?? '');
+      setAllRefs(refs);
+      setCollections(cols);
+    }).catch(() => {
+      if (active) setProblem({ id, attempt, message: '자료를 불러오지 못했습니다. 연결 상태를 확인해 주세요.' });
+    });
+    return () => { active = false; };
+  }, [id, attempt]);
 
   function showSavedCompetition(data: CompetitionData) {
     setRef(ref => {
@@ -224,9 +235,12 @@ export default function ReferencePage() {
     }
   }
 
-  if (!ref_) return (
-    <div className="min-h-screen bg-zinc-50 flex items-center justify-center">
-      <p className="text-zinc-400">레퍼런스를 찾을 수 없습니다.</p>
+  if (ref_?.id !== id) return (
+    <div className="min-h-screen bg-zinc-50 flex flex-col gap-3 items-center justify-center">
+      {problem?.id === id && problem.attempt === attempt ? <>
+        <p role="alert" className="text-zinc-600">{problem.message}</p>
+        <button type="button" className="text-teal-700 underline" onClick={() => setAttempt(n => n + 1)}>다시 불러오기</button>
+      </> : <p role="status" className="text-zinc-500">자료를 불러오는 중…</p>}
     </div>
   );
 
@@ -266,8 +280,8 @@ export default function ReferencePage() {
         </div>
       )}
       <header className="sticky top-0 z-10 bg-white/90 backdrop-blur border-b border-zinc-100">
-        <div className="max-w-screen-lg mx-auto px-6 h-14 flex items-center gap-3">
-          <Link href={cd ? '/?tab=competitions' : ref_.refType === 'link' ? '/?tab=links' : '/?tab=refs'} className="text-zinc-400 hover:text-zinc-700 flex items-center gap-1.5 text-sm">
+        <div className="max-w-screen-lg mx-auto px-4 sm:px-6 h-14 flex items-center gap-3">
+          <Link href={cd ? '/?tab=competitions' : ref_.refType === 'link' ? '/?tab=links' : '/?tab=refs'} className="shrink-0 text-zinc-500 hover:text-zinc-700 flex items-center gap-1.5 text-sm">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <polyline points="15 18 9 12 15 6" />
             </svg>
@@ -275,16 +289,16 @@ export default function ReferencePage() {
           </Link>
           <span className="text-zinc-200">|</span>
           <h1 className="font-semibold text-zinc-900 text-sm truncate">{ref_.title}</h1>
-          <button onClick={() => void handleDelete()} className="ml-auto text-xs text-zinc-400 hover:text-red-500 transition-colors">
+          <button onClick={() => void handleDelete()} className="ml-auto shrink-0 text-xs text-zinc-400 hover:text-red-500 transition-colors">
             삭제
           </button>
         </div>
       </header>
 
-      <div className="max-w-screen-lg mx-auto px-6 py-8">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-10">
+      <div className="max-w-screen-lg mx-auto px-4 sm:px-6 py-6">
+        <div className={`grid grid-cols-1 gap-8 mb-10 ${cd && !ref_.imageUrl ? 'max-w-3xl mx-auto' : 'lg:grid-cols-2'}`}>
           {/* 이미지 */}
-          <div className="rounded-2xl overflow-hidden bg-zinc-100 aspect-[4/3]">
+          {(!cd || ref_.imageUrl) && <div className={`rounded-2xl overflow-hidden bg-zinc-100 aspect-[4/3] ${cd ? 'order-last lg:order-first' : ''}`}>
             {ref_.imageUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={ref_.imageUrl} alt={ref_.title} className="w-full h-full object-cover" />
@@ -297,10 +311,10 @@ export default function ReferencePage() {
                 </svg>
               </div>
             )}
-          </div>
+          </div>}
 
           {/* 정보 */}
-          <div className="flex flex-col gap-5">
+          <div className="min-w-0 flex flex-col gap-5">
             <div>
               <div className="flex items-center gap-2 mb-1 flex-wrap">
                 {/* 공모전 상태 뱃지 */}
@@ -333,13 +347,6 @@ export default function ReferencePage() {
                     )}
                   </div>
                 )}
-                {cd && cd.workspaceKind !== 'office' && isWorkspaceProject(ref_) && (
-                  <><Link href={projectHref(ref_.id, 'calendar')} className="text-xs font-semibold text-emerald-800 underline underline-offset-2">
-                    프로젝트 캘린더
-                  </Link><Link href={projectHref(ref_.id, 'planning')} className="text-xs font-semibold text-emerald-800 underline underline-offset-2">
-                    계획·회고
-                  </Link></>
-                )}
                 {/* D-days */}
                 {ddayReg !== null && (
                   <span className="flex items-center gap-1 text-xs font-bold text-white px-2.5 py-1 rounded-full"
@@ -357,11 +364,30 @@ export default function ReferencePage() {
                 )}
               </div>
               {statusError && <p role="alert" className="mb-2 text-sm text-red-700">{statusError}</p>}
-              <h2 className="text-2xl font-bold text-zinc-900 leading-tight">{ref_.title}</h2>
+              <h2 className="text-2xl font-bold text-zinc-900 leading-tight [overflow-wrap:anywhere]">{ref_.title}</h2>
               {(ref_.architect || ref_.year) && (
                 <p className="text-zinc-500 mt-1">{[ref_.architect, ref_.year].filter(Boolean).join(' · ')}</p>
               )}
             </div>
+
+            {cd && !cd.workspaceKind && (
+              <nav aria-label="공모 프로젝트 업무" className="flex flex-wrap gap-2 text-xs font-semibold">
+                <Link href={projectHref(ref_.id, 'process')} className="rounded-lg border border-zinc-200 bg-white px-3 py-3 text-zinc-700 hover:border-zinc-400">
+                  진행 설정
+                </Link>
+                <Link href={projectHref(ref_.id, 'schedule')} className="rounded-lg border border-zinc-200 bg-white px-3 py-3 text-zinc-700 hover:border-zinc-400">
+                  프로젝트 일정
+                </Link>
+                <Link href={projectHref(ref_.id, 'submission')} className="rounded-lg bg-teal-700 px-3 py-3 text-white hover:bg-teal-800">
+                  제출물 점검
+                </Link>
+                {isWorkspaceProject(ref_) && (
+                  <Link href={projectHref(ref_.id, 'planning')} className="rounded-lg border border-zinc-200 bg-white px-3 py-3 text-zinc-700 hover:border-zinc-400">
+                    계획·회고
+                  </Link>
+                )}
+              </nav>
+            )}
 
             {ref_.sourceUrl && (
               <a href={ref_.sourceUrl} target="_blank" rel="noopener noreferrer"
@@ -441,8 +467,9 @@ export default function ReferencePage() {
                       ))}
                     </div>
                     <div className="flex flex-col gap-1 mt-1">
-                      <label className="text-[11px] text-zinc-400">제출물 (쉼표로 구분)</label>
+                      <label htmlFor="competition-submissions" className="text-xs text-zinc-600">공고 원문 제출물 (쉼표로 구분)</label>
                       <input
+                        id="competition-submissions"
                         type="text"
                         value={competitionForm.submissions ?? ''}
                         onChange={e => setCompetitionForm(f => ({ ...f, submissions: e.target.value }))}
@@ -485,10 +512,10 @@ export default function ReferencePage() {
                     </div>
                     {cd.submissions && (
                       <div className="px-4 py-3 border-t border-zinc-100">
-                        <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider mb-2">제출물</p>
+                        <p className="text-xs font-semibold text-zinc-600 mb-2">공고 원문 제출물</p>
                         <div className="flex flex-wrap gap-1.5">
                           {cd.submissions.split(',').map((s, i) => (
-                            <span key={i} className="text-xs bg-zinc-100 text-zinc-600 px-2 py-0.5 rounded-full">{s.trim()}</span>
+                            <span key={i} className="max-w-full [overflow-wrap:anywhere] text-xs bg-zinc-100 text-zinc-600 px-2 py-0.5 rounded-lg">{s.trim()}</span>
                           ))}
                         </div>
                       </div>
@@ -539,10 +566,10 @@ export default function ReferencePage() {
               </div>
             )}
 
-            {/* 스케줄 */}
             {cd && (
               <ScheduleSection
-                refId={id}
+                key={id}
+                registrationBusy={statusSaving}
                 projectName={ref_.title}
                 competitionData={cd}
                 onUpdate={handleScheduleUpdate}
@@ -642,7 +669,7 @@ export default function ReferencePage() {
           target={ref_}
           allRefs={allRefs.filter(r => !r.competitionData?.workspaceKind)}
           collections={collections}
-          onRefAdded={() => void load()}
+          onRefAdded={() => setAttempt(n => n + 1)}
         />
       </div>
     </div>
