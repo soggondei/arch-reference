@@ -12,13 +12,15 @@ const job = {
   pages:[{page:1, text:'가상 도서관 설계공모 시험 문서. 설계 설명서는 PDF 15쪽 이내로 하고 설계 도판은 JPG로 제출한다.'}],
 };
 const result = {projectTitle:job.title, rules:[{title:'설계 설명서', formats:'PDF'}]};
+const supplement = {...job,base:{basis:'공모 지침서',archive:null,
+  rules:[{id:'book',title:'설계 설명서',formats:'PDF',filename:'',maxPages:'15',a3Landscape:true,source:'제출물',manual:''}]}};
 
 // Always supply both test doubles. No Codex executable, pairing file or installed port is used.
 async function fixture(t, {check = async key => key === browser, run = async () => result} = {}) {
   const calls = {checks:0, runs:0};
   const server = helperServer({
     check(key) { calls.checks++; return check(key); },
-    run(body,signal) { calls.runs++; return run(body,signal); },
+    run(body,signal,mode) { calls.runs++; return run(body,signal,mode); },
   });
   server.listen(0,'127.0.0.1');
   await once(server,'listening');
@@ -30,7 +32,7 @@ async function fixture(t, {check = async key => key === browser, run = async () 
     const data = method === 'POST' ? (typeof body === 'string' ? body : JSON.stringify(body)) : '';
     return new Promise((resolve,reject) => {
       const req=request({hostname:'127.0.0.1', port:server.address().port, agent:false, method, path,
-        headers:{ Host:'127.0.0.1:43876', Origin:origin, 'Content-Type':'application/json',
+        headers:{ Host:'127.0.0.1:43877', Origin:origin, 'Content-Type':'application/json',
           'Content-Length':Buffer.byteLength(data), 'X-LV-Browser':browser, ...headers },
       }, res => {
         let raw='';
@@ -72,7 +74,7 @@ test('허용된 출처의 사전 요청만 통과하고 다른 출처·Host·직
     assert.equal(blocked.headers['access-control-allow-origin'],undefined);
   }
   for (const options of [
-    {headers:{Host:'localhost:43876'}}, {headers:{'X-LV-Browser':'invalid'}},
+    {headers:{Host:'localhost:43877'}}, {headers:{Host:'127.0.0.1:43876'}}, {headers:{'X-LV-Browser':'invalid'}},
     {headers:{'Content-Type':'text/plain'}}, {method:'GET'}, {method:'GET',path:'/v1/status'},
     {path:'/'},
   ]) assert.equal((await send(options)).status,403);
@@ -98,6 +100,27 @@ test('연결 검사 실패 시 분석과 상태 조회를 모두 거부하고 �
   assert.equal(failed.status,400);
   assert.doesNotMatch(failed.raw,/local-test-private-path|fake|browser/);
   assert.deepEqual(calls,{checks:3,runs:0});
+});
+
+test('추가 문서 요청도 회사 사이트·기기 등록·문서 크기·공통 분석 한도를 적용한다', async t => {
+  const {send,calls}=await fixture(t,{run:async (body,signal,mode)=>({mode,title:body.title})});
+  const amend={path:'/v1/amend',body:supplement};
+  const state=JSON.parse((await send({path:'/v1/status',body:{}})).raw);
+  assert.equal(state.version,1);
+  assert.equal(state.amendments,true);
+  assert.equal((await send({...amend,method:'OPTIONS'})).status,204);
+  assert.equal((await send({...amend,headers:{Origin:origin+'.invalid'}})).status,403);
+  assert.equal((await send({...amend,body:job})).status,400);
+  assert.equal((await send({...amend,body:'가'.repeat(200001)})).status,413);
+  assert.equal((await send({...amend,headers:{'X-LV-Browser':'b'.repeat(64)}})).status,403);
+  assert.equal(calls.runs,0);
+  for(let i=0;i<20;i++){
+    const reply=await send(i%2?amend:{});
+    assert.equal(reply.status,200);
+    assert.deepEqual(JSON.parse(reply.raw).result,{mode:i%2?'amend':'analyze',title:job.title});
+  }
+  assert.equal((await send(amend)).status,429);
+  assert.equal(calls.runs,20);
 });
 
 test('분석 오류에서 명시한 안내문만 노출하고 다음 분석 잠금을 해제한다', async t => {
@@ -132,6 +155,7 @@ test('동시에 한 건만 실행하고 완료 시 고유 ID와 결과를 반환
     assert.equal(started.signal.aborted,false);
     assert.equal((await status()).busy,true);
     assert.equal((await send()).status,409);
+    assert.equal((await send({path:'/v1/amend',body:supplement})).status,409);
     assert.equal(calls.runs,1);
   } finally { finish.resolve(result); }
   const response=await first;

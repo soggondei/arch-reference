@@ -20,7 +20,8 @@ export default function CodexSync({project,plan,syncFailed}:{project:Reference;p
       <span>{stamp&&Number.isFinite(Date.parse(stamp))?new Date(stamp).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' KST':'별도 AI API 호출 없음'}</span>
     </div>
     {plan.codex&&<>
-      <p style={{whiteSpace:'pre-line'}}>{plan.codex.note}</p>
+      {!!plan.amendments?.length&&<strong>현재 기준 · 추가 문서 {plan.amendments.length}건 반영</strong>}
+      {plan.amendments?.length?<details className={s.more}><summary>최초 분석 메모 · 변경 전 내용 포함</summary><p style={{whiteSpace:'pre-line'}}>{plan.codex.note}</p></details>:<p style={{whiteSpace:'pre-line'}}>{plan.codex.note}</p>}
       <div className={s.buttons}>
         {plan.archive&&<strong>ZIP 1개{plan.archive.maxMB?' · '+plan.archive.maxMB+'MB 이하':''}{plan.archive.pinName?' · PIN번호.zip':''}</strong>}
         {plan.rules.map(r=><span key={r.id}>{[r.title,r.formats,r.a3Landscape&&'A3 가로',r.maxPages&&r.maxPages+'쪽 이내'].filter(Boolean).join(' ')}</span>)}

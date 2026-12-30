@@ -13,9 +13,10 @@ type Props={
   project:Reference; plan:SubmissionPlan; disabled:boolean; dirty:boolean;
   documents:ProjectFile[]|null|undefined; guideId:string;
   bind:(busy:boolean)=>void; saved:(ref:Reference)=>void;
+  remember:(file:File,digest:string)=>void;
 };
 type InputFile=File|ProjectFile|'pending';
-export default function PcUpload({project,plan,disabled,dirty,documents,guideId,bind,saved}:Props){
+export default function PcUpload({project,plan,disabled,dirty,documents,guideId,bind,saved,remember}:Props){
   const [pending,setPending]=useState(false);
   const [status,setStatus]=useState('');
   const [error,setError]=useState('');
@@ -72,6 +73,7 @@ export default function PcUpload({project,plan,disabled,dirty,documents,guideId,
       const output=await pcAnalyze(file,project.title,plan,signal,setStatus,force);
       signal.throwIfAborted();
       if(output.kind==='duplicate'){
+        if(pc)remember(file,pc.digest);
         setRepeat({source,version:plan.version});
         setStatus('이미 대조한 PDF입니다. Codex를 다시 실행하지 않았습니다.');return;
       }
@@ -83,6 +85,7 @@ export default function PcUpload({project,plan,disabled,dirty,documents,guideId,
       const next=ref.competitionData?.submissionPlan;
       if(!next || next.codex?.pc?.digest!==output.draft.codex?.pc?.digest)throw new Error('저장된 기준과 원본을 다시 확인하세요.');
       if(!signal.aborted){
+        if(next.codex?.pc)remember(file,next.codex.pc.digest);
         saved(ref);
         setStatus((output.kind==='matched'?'기존 검사 조건과 일치합니다. 직접 작성한 내용을 보존하고 대조 기록을 저장했습니다.':'미확정 기준을 자동 등록했습니다.')+' · '+next.rules.length+'종 · 공유 기준 v'+next.version);
       }

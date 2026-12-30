@@ -21,7 +21,7 @@ function invalid(): never {
   throw new Error('분석 결과의 제출물과 점검 기준 형식을 확인하세요.');
 }
 
-function isPrivateOrUnsafe(value: string) {
+export function isPrivateOrUnsafe(value: string) {
   const normalized = value.normalize('NFKC').replace(/[‐‑‒–—−]/gu, '-');
   const flat = normalized.replace(/\s+/gu, '');
   const words = flat.toLowerCase().replace(/[_-]/g, '');

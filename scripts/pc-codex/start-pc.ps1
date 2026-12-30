@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 function Test-LvHelperListener {
     $client = [System.Net.Sockets.TcpClient]::new()
     try {
-        $task = $client.ConnectAsync([System.Net.IPAddress]::Loopback, 43876)
+        $task = $client.ConnectAsync([System.Net.IPAddress]::Loopback, 43877)
         return ($task.Wait(150) -and $client.Connected)
     } catch { return $false } finally { $client.Dispose() }
 }
@@ -86,12 +86,14 @@ if ($CheckOnly) {
 }
 if (-not $codexExe) { throw 'Codex Desktop CLI was not found.' }
 if (-not $nodeExe) { throw 'Node.js 22 or newer was not found.' }
-if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'helper.mjs') -PathType Leaf)) {
-    throw 'helper.mjs is missing beside this launcher.'
+foreach ($requiredFile in @('helper.mjs','analysis.mjs','analysis.schema.json','amendment.schema.json')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $requiredFile) -PathType Leaf)) {
+        throw "$requiredFile is missing beside this launcher."
+    }
 }
 
 # Serialize overlapping starts until the detached helper has had time to bind its port.
-$mutex = [System.Threading.Mutex]::new($false, 'Local\LVLAB.PcCodex.43876')
+$mutex = [System.Threading.Mutex]::new($false, 'Local\LVLAB.PcCodex.43877')
 $locked = $false
 try {
     try { $locked = $mutex.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $locked = $true }

@@ -15,8 +15,15 @@ export interface SubmissionRule {
   a3Landscape?: boolean;
 }
 export type ArchiveSpec = { maxMB: number; pinName: boolean };
+export type AmendmentRecord = {
+  kind:'qa'|'correction'; issued:string; digest:string; pages:number; checkedAt:string;
+  baseVersion:number; comparedOriginal:boolean;
+  changes:{label:string; before:string; after:string; page:number}[];
+};
 export type CheckedArchive = { name: string; size: number };
 export interface SubmissionPlan {
+  /** Browser-only sandbox. Never serialize as shared criteria. */
+  trialOnly?: true;
   version: number;
   basis: string;
   area: boolean;
@@ -24,6 +31,7 @@ export interface SubmissionPlan {
   rules: SubmissionRule[];
   codex?: { note: string; syncedAt: string; pc?:{ digest:string; pages:number; checkedAt:string } };
   archive?: ArchiveSpec;
+  amendments?: AmendmentRecord[];
 }
 export interface Candidate {
   id: string;
@@ -94,6 +102,36 @@ function text(value: unknown, max: number) {
   if (typeof value !== 'string' || value.length > max) throw new Error('점검 기준의 입력값과 글자 수를 확인해 주세요.');
   return value.trim();
 }
+// Keep the trusted, already stored history when a draft from an older tab omits it.
+// One save may append at most one structured record. Never persist page text or quotes.
+function historyFor(current: SubmissionPlan | undefined, draft: SubmissionPlan) {
+  const previous=current?.amendments??[];
+  const all=draft.amendments??previous;
+  if(!Array.isArray(all)||all.length<previous.length||all.length>previous.length+1)
+    throw new Error('추가 문서 이력을 다시 확인하세요.');
+  if(all.length===previous.length)return previous;
+  const entry=all[previous.length];
+  if(!current || !entry || entry.baseVersion!==current.version || draft.confirmed ||
+    previous.some(r=>r.issued>entry.issued) ||
+    !['qa','correction'].includes(entry.kind) || typeof entry.comparedOriginal!=='boolean' ||
+    !/^[0-9a-f]{64}$/.test(entry.digest)||previous.some(v=>v.digest===entry.digest)||
+    entry.digest===current.codex?.pc?.digest||!Number.isInteger(entry.pages)||entry.pages<1||entry.pages>120||
+    !Number.isFinite(Date.parse(entry.checkedAt))||!/^\d{4}-\d{2}-\d{2}$/.test(entry.issued)||
+    !Number.isFinite(Date.parse(entry.issued))||new Date(entry.issued).toISOString().slice(0,10)!==entry.issued||
+    !Array.isArray(entry.changes)||entry.changes.length>80)throw new Error('추가 문서의 판본, 근거 또는 중복 여부를 확인하세요.');
+  const next:AmendmentRecord={
+    baseVersion:current.version,kind:entry.kind,issued:text(entry.issued,10),pages:entry.pages,
+    digest:text(entry.digest,64),checkedAt:text(entry.checkedAt,32),comparedOriginal:entry.comparedOriginal,
+    changes:entry.changes.map(item=>{
+      if(!Number.isInteger(item.page)||item.page<1||item.page>entry.pages||!item.label.trim()||!item.after.trim())
+        throw new Error('변경 내용과 근거 쪽을 확인하세요.');
+      if([item.label,item.before,item.after].some(v=>/@|:\/\/|[a-z]{2}-?\d{5}(?!\d)|01[016789][.-]?\d{3,4}[.-]?\d{4}|Bearer|API_KEY|[<>\\]/i.test(v.normalize('NFKC').replace(/\s/g,''))))
+        throw new Error('변경 이력에 비공개 문구를 포함할 수 없습니다.');
+      return {label:text(item.label,200),before:text(item.before,500),after:text(item.after,500),page:item.page};
+    }),
+  };
+  return [...previous,next];
+}
 export function ruleError(r: SubmissionRule) {
   const formats = formatsOf(r.formats);
   if (!r.title.trim()) return '제출물 이름을 입력하세요.';
@@ -129,15 +167,18 @@ export function planError(plan: SubmissionPlan) {
 }
 
 export function updateSubmissionPlan(current: CompetitionData, draft: SubmissionPlan): CompetitionData {
+  if(draft.trialOnly)throw new Error('시험 기준은 저장할 수 없습니다.');
   if (current.workspaceKind) throw new Error('설계공모에서만 점검 기준을 저장할 수 있습니다.');
   if (draft.version !== (current.submissionPlan?.version ?? 0)) throw new Error('다른 사용자가 점검 기준을 변경했습니다. 새로고침 후 다시 확인하세요.');
   if (!Number.isSafeInteger(draft.version) || !Array.isArray(draft.rules) || typeof draft.area !== 'boolean' || typeof draft.confirmed !== 'boolean') {
     throw new Error('점검 기준 형식이 올바르지 않습니다.');
   }
   const pc=draft.codex?.pc;
+  const history=historyFor(current.submissionPlan,draft);
   if(pc && (!/^[0-9a-f]{64}$/.test(pc.digest)||!Number.isInteger(pc.pages)||pc.pages<1||pc.pages>120||!Number.isFinite(Date.parse(pc.checkedAt))))throw new Error('지침서 대조 정보를 확인하세요.');
   const plan: SubmissionPlan = {
     version: draft.version + 1, basis: text(draft.basis, 300), area: draft.area, confirmed: draft.confirmed,
+    ...(history.length?{amendments:history}:{}),
     ...(draft.codex ? {codex:{note:text(draft.codex.note,1200),syncedAt:text(draft.codex.syncedAt,32),
       ...(pc?{pc:{digest:text(pc.digest,64),pages:pc.pages,checkedAt:text(pc.checkedAt,32)}}:{})}} : {}),
     ...(draft.archive ? {archive:{maxMB:draft.archive.maxMB,pinName:draft.archive.pinName}} : {}),
