@@ -1,0 +1,207 @@
+import type { CompetitionData } from './types';
+
+// Only explicit team requirements are persisted in competition_data. Never put the
+// operator's file inventory, measurements or signed URLs in this object.
+export interface SubmissionRule {
+  id: string;
+  title: string;
+  formats: string;
+  filename: string;
+  maxPages: string;
+  drawing: string;
+  revision: string;
+  source: string;
+  manual: string;
+}
+export interface SubmissionPlan {
+  version: number;
+  basis: string;
+  area: boolean;
+  confirmed: boolean;
+  rules: SubmissionRule[];
+}
+export interface Candidate {
+  id: string;
+  name: string;
+  size: number;
+  pages?: number;
+  error?: string;
+  pending?: boolean;
+}
+export type ReviewInputs = {
+  selected: Record<string, string>;
+  verified: Record<string, boolean>;
+  drawingArea: string;
+  reportArea: string;
+  drawingSource: string;
+  reportSource: string;
+};
+export type CheckRow = {
+  key: string; title: string; status: 'ok' | 'issue' | 'unknown';
+  detail: string; file?: Candidate; rule?: SubmissionRule;
+};
+
+export function newRule(title = '', formats = ''): SubmissionRule {
+  return { id: crypto.randomUUID(), title, formats, filename: '', maxPages: '', drawing: '', revision: '', source: '', manual: '' };
+}
+export function blankInputs(): ReviewInputs {
+  return { selected: {}, verified: {}, drawingArea: '', reportArea: '', drawingSource: '', reportSource: '' };
+}
+export function newPlan(): SubmissionPlan {
+  return { version: 0, basis: '', area: false, confirmed: false, rules: [] };
+}
+const norm = (s: string) => s.normalize('NFC').trim().toLowerCase();
+const compact = (s: string) => norm(s).replace(/[\s_.()-]+/gu,'');
+export const extension = (name: string) => norm(name).match(/^.+\.([a-z0-9]{1,12})$/)?.[1] ?? '';
+export const formatsOf = (s: string) => [...new Set(norm(s).split(/[,/\s]+/).filter(Boolean).map(v => v.replace(/^\./,'')))];
+function sameName(a: string, b: string) {
+  return a.normalize('NFC') === b.normalize('NFC');
+}
+function token(value: string, wanted: string) {
+  const parts = norm(value).split(/[^a-z0-9가-힣]+/).filter(Boolean);
+  const request = norm(wanted).split(/[^a-z0-9가-힣]+/).filter(Boolean);
+  return request.length > 0 && parts.some((_, i) => request.every((part, k) => part === parts[i+k]));
+}
+
+export function suggestions(data: CompetitionData) {
+  const items = new Map<string, { title: string; source: string; manual: string; formats: string }>();
+  function add(title: string, source: string, manual = '') {
+    const key = compact(title);
+    if (!key) return;
+    const prior = items.get(key);
+    const formats = title.match(/\b(pdf|dwg|dxf|jpg|png|jpeg|hwp|hwpx|xlsx|zip|pptx|docx|ifc)\b/i)?.[1].toUpperCase() ?? '';
+    if (prior) {
+      if (manual.trim() && !prior.manual.split(' / ').includes(manual.trim())) prior.manual = [prior.manual, manual.trim()].filter(Boolean).join(' / ');
+      return;
+    }
+    items.set(key, {title: title.trim(), source, manual: manual.trim(), formats});
+  }
+  for (const raw of data.submissions?.split(/[,\n]/) ?? []) add(raw,'공고 원문');
+  for (const task of data.schedules ?? []) {
+    if (task.status === 'cancelled') continue;
+    for (const item of task.deliverables ?? []) add(item.title,'업무 · '+task.taskName,item.criteria);
+  }
+  return [...items.values()];
+}
+
+function text(value: unknown, max: number) {
+  if (typeof value !== 'string' || value.length > max) throw new Error('점검 기준의 입력값과 글자 수를 확인해 주세요.');
+  return value.trim();
+}
+export function ruleError(r: SubmissionRule) {
+  const formats = formatsOf(r.formats);
+  if (!r.title.trim()) return '제출물 이름을 입력하세요.';
+  if (!formats.length || formats.some(x => !/^[a-z0-9]{1,12}$/.test(x))) return '허용 형식을 PDF 또는 JPG, PNG처럼 입력하세요.';
+  if (r.filename.trim() && (/[\\/:*?"<>|\x00-\x1f]/.test(r.filename) || !formats.includes(extension(r.filename)))) {
+    return '지정 파일명은 경로 없이 허용한 확장자까지 입력하세요.';
+  }
+  if (r.maxPages && (formats.length !== 1 || formats[0] !== 'pdf' || !/^[1-9]\d{0,4}$/.test(r.maxPages))) {
+    return '쪽수 제한은 PDF 단일 형식에만 1~99999 사이의 정수로 입력하세요.';
+  }
+  if (r.revision.trim() && !r.drawing.trim()) return '승인 버전과 함께 도면번호를 입력하세요.';
+  if ([r.drawing,r.revision].some(s=>s.trim() && !token(s,s))) return '도면번호와 버전에 문자나 숫자가 필요합니다.';
+  return '';
+}
+export function planError(plan: SubmissionPlan) {
+  if (!plan.basis.trim()) return '점검 근거로 사용한 지침서나 정정 공고의 판본을 입력하세요.';
+  if (!plan.rules.length) return '필수 제출물을 1개 이상 추가하세요.';
+  if (plan.rules.length > 80) return '제출물은 최대 80개까지 등록할 수 있습니다.';
+  const files = new Set<string>();
+  const ids = new Set<string>();
+  for (const r of plan.rules) {
+    if (!/^[a-zA-Z0-9_-]{1,80}$/.test(r.id) || r.id in Object.prototype || ids.has(r.id)) return '제출물 식별자가 중복되거나 잘못되었습니다.';
+    ids.add(r.id);
+    const message = ruleError(r);
+    if (message) return (r.title.trim() || '제출물') + ' · ' + message;
+    const name = norm(r.filename);
+    if (name && files.has(name)) return '같은 지정 파일명은 하나의 기준으로 합쳐 주세요.';
+    if (name) files.add(name);
+  }
+  return '';
+}
+
+export function updateSubmissionPlan(current: CompetitionData, draft: SubmissionPlan): CompetitionData {
+  if (current.workspaceKind) throw new Error('설계공모에서만 점검 기준을 저장할 수 있습니다.');
+  if (draft.version !== (current.submissionPlan?.version ?? 0)) throw new Error('다른 사용자가 점검 기준을 변경했습니다. 새로고침 후 다시 확인하세요.');
+  if (!Number.isSafeInteger(draft.version) || !Array.isArray(draft.rules) || typeof draft.area !== 'boolean' || typeof draft.confirmed !== 'boolean') {
+    throw new Error('점검 기준 형식이 올바르지 않습니다.');
+  }
+  const plan: SubmissionPlan = {
+    version: draft.version + 1, basis: text(draft.basis, 300), area: draft.area, confirmed: draft.confirmed,
+    rules: draft.rules.map(r=>({
+      id:text(r.id,80), title:text(r.title,160), formats:text(r.formats,80), filename:text(r.filename,240),
+      maxPages:text(r.maxPages,5), drawing:text(r.drawing,64), revision:text(r.revision,32),
+      source:text(r.source,240), manual:text(r.manual,500),
+    })),
+  };
+  const error = planError(plan);
+  if (error) throw new Error(error);
+  return { ...current, submissionPlan:plan };
+}
+
+function areaValue(s: string) {
+  if (!/^(?:\d{1,10}|\d{1,3}(?:,\d{3}){1,2})(?:\.\d{1,4})?$/.test(s.trim())) return;
+  const n = Number(s.trim().replaceAll(',',''));
+  return n>0 ? Math.round(n*10000) : undefined;
+}
+function resolve(r: SubmissionRule, files: Candidate[], id?: string) {
+  if (id) return files.filter(f => f.id === id);
+  if (r.filename.trim()) return files.filter(f=>norm(f.name) === norm(r.filename));
+  if (r.drawing.trim()) return files.filter(f=>token(f.name.replace(/\.[^.]+$/,''), r.drawing));
+  const key = compact(r.title.replace(/\s*\b(pdf|dwg|jpg|png|zip|dxf|xlsx|hwpx?)\b$/i,''));
+  return key ? files.filter(f=>compact(f.name.replace(/\.[^.]+$/,'')).includes(key)) : [];
+}
+export function evaluateSubmission(plan: SubmissionPlan, files: Candidate[], input: ReviewInputs): CheckRow[] {
+  const rows: CheckRow[] = [];
+  const error = planError(plan);
+  if (error || !plan.confirmed) rows.push({key:'basis',title:'점검 기준',status:'unknown',detail:error || '지침과 정정 사항을 확인하고 기준을 확정하세요.'});
+  if (error) return rows;
+  const matched = plan.rules.map(r=>resolve(r,files,input.selected[r.id]));
+  const count = new Map<string, number>();
+  for (const hits of matched) if (hits.length===1) count.set(hits[0].id,(count.get(hits[0].id) ?? 0)+1);
+  for (const [index,rule] of plan.rules.entries()) {
+    const row = {key:'rule-'+rule.id, title:rule.title, rule};
+    const hits = matched[index];
+    if (!hits.length) {
+      rows.push({...row,status:'issue',detail:input.selected[rule.id] ? '연결 파일이 사라졌습니다.' : '일치하는 파일 없음 · 누락 또는 파일명 확인'});
+      continue;
+    }
+    if (hits.length!==1) {
+      rows.push({...row,status:'unknown',detail:'파일 '+hits.length+'개가 일치합니다. 대상 파일을 지정하세요.'});continue;
+    }
+    const file=hits[0], ext=extension(file.name);
+    const problems:string[]=[], pending:string[]=[], checks:string[]=[];
+    if (file.pending) pending.push('파일 확인 중');
+    if (file.error) pending.push(file.error);
+    if (!Number.isSafeInteger(file.size) || file.size<=0) problems.push('빈 파일 또는 크기 오류');
+    if (count.get(file.id)! > 1) problems.push('같은 파일을 여러 제출물에 연결함');
+    if (files.some(other=>other.id!==file.id && norm(file.name)===norm(other.name))) problems.push('동일한 파일명 중복');
+    if (rule.filename.trim() && !sameName(file.name,rule.filename.trim())) problems.push('지정 파일명 불일치');
+    if (!formatsOf(rule.formats).includes(ext)) problems.push('허용 형식 '+rule.formats);
+    else checks.push(ext.toUpperCase());
+    if (ext==='pdf') {
+      if (!Number.isSafeInteger(file.pages) || !file.pages || file.pages < 1) {
+        if (!file.error && !file.pending) pending.push('PDF 쪽수 미확인');
+      } else if (rule.maxPages && file.pages > +rule.maxPages) problems.push(file.pages+'쪽 / '+rule.maxPages+'쪽 제한 · '+(file.pages - +rule.maxPages)+'쪽 초과');
+      else checks.push(file.pages+'쪽');
+    }
+    const stem=file.name.replace(/\.[^.]+$/,'');
+    if (rule.drawing.trim() && !token(stem,rule.drawing)) problems.push('도면번호 '+rule.drawing+' 미일치');
+    if (rule.revision.trim()) {
+      if (!token(stem,rule.revision)) problems.push('승인본 '+rule.revision+' 불일치');
+      else if (/^r\d+$/i.test(rule.revision.trim()) && stem.split(/[^a-z0-9가-힣]+/i).some(v=>/^r\d+$/i.test(v) && norm(v)!==norm(rule.revision))) pending.push('두 개 이상의 버전 표기');
+      else checks.push(rule.revision);
+    }
+    if (rule.manual.trim() && !input.verified[rule.id]) pending.push('직접 확인 필요');
+    rows.push({...row,file,status:problems.length?'issue':pending.length?'unknown':'ok',
+      detail:problems.length || pending.length ? [...problems,...pending].join(' · ') : checks.join(' · ')+' 확인'});
+  }
+  for (const file of files) if (!count.has(file.id)) rows.push({key:'extra-'+file.id,title:'미연결 파일',file,status:'unknown',detail:file.error || '기준에 연결하거나 점검 대상에서 제외하세요.'});
+  if (plan.area) {
+    const a=areaValue(input.drawingArea), b=areaValue(input.reportArea);
+    const row={key:'area',title:'연면적 대조'};
+    if (!a || !b || !input.drawingSource.trim() || !input.reportSource.trim()) rows.push({...row,status:'unknown',detail:'두 문서의 출처와 양수 면적을 입력하세요. 소수점은 네 자리까지 허용합니다.'});
+    else rows.push({...row,status:a===b?'ok':'issue',detail:a===b?'입력값 일치 · '+a/10000+'㎡':'도면과 설명서 '+Math.abs(a-b)/10000+'㎡ 차이'});
+  }
+  return rows;
+}

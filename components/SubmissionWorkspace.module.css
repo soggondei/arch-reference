@@ -1,0 +1,59 @@
+.shell { padding:clamp(.9rem,2.5vw,1.65rem); font-size:.88rem; line-height:1.55; word-break:keep-all; overflow-wrap:anywhere; color:var(--ink); }
+.shell h2 {font-size:1.22rem;outline:none;letter-spacing:-.035em}
+.shell h3 {font-size:1rem;font-weight:700;letter-spacing:-.03em}
+.shell p,.context,.row>span {font-size:.8rem;color:#546567;}
+.shell a {font-weight:650;color:#0a675e;text-decoration:underline;text-underline-offset:3px;}
+.row,.buttons,.context,.file,.summary {display:flex;align-items:center;justify-content:space-between;gap:.55rem;flex-wrap:wrap}
+.buttons {justify-content:flex-start;}
+.steps {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:1.1rem;border:1px solid #ccd8d5;border-radius:.55rem;overflow:hidden;}
+.shell button {max-width:100%;font-size:.82rem;line-height:1.35;color:#22463e;font-weight:650;cursor:pointer;border:1px solid #bfd2cc;background:white;border-radius:6px;padding:.58rem .84rem;overflow-wrap:anywhere;}
+.steps button {display:flex;align-items:center;gap:.55rem;justify-content:center;border:0;border-radius:0;padding:.9rem .35rem;color:#415c55;}
+.steps button+button {border-left:1px solid #ccd8d5;}
+.steps small {font-weight:500;opacity:.88;font-size:.71rem;}
+.steps b {font-size:.76rem;font-weight:500;}
+.shell button:enabled:hover {background:#eaf4f0;}
+.steps button[aria-current],.shell .primary {color:white;background:#0e655c;border-color:#0e655c;}
+.steps button[aria-current]:enabled:hover,.shell .primary:enabled:hover {background:#084b43;}
+.shell button:disabled {opacity:.55;cursor:default;}
+.shell :focus-visible {outline:2px solid #0f766e;outline-offset:2px;}
+.steps button:focus-visible {outline-offset:-4px;outline-color:#cf9b2b}
+.shell .textButton {border:0;background:transparent;color:#146a60;padding:.35rem 0;font-size:.8rem;}
+.context {padding:.65rem 0 1.2rem;}
+.body,.stack,.rule,.result {display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:.95rem;}
+.shell label {display:grid;gap:.3rem;font-weight:600;min-width:0;font-size:.8rem;color:#34494a;}
+.shell label.check {display:flex;align-items:flex-start;gap:.5rem;font-weight:500;cursor:pointer;}
+.shell input:not([type="checkbox"]),.shell select,.shell textarea {display:block;box-sizing:border-box;width:100%;min-width:0;min-height:2.5rem;padding:.5rem .65rem;font:inherit;font-size:.85rem;font-weight:400;background:white;border:1px solid #cbd5d3;border-radius:5px;color:#1e3436;}
+.shell input[type="checkbox"] {flex:none;width:1.05rem;height:1.05rem;margin-top:.08rem;accent-color:#0e655c;}
+.rule,.result {padding:1rem;border:1px solid #d6e1de;border-radius:8px;background:#fafcfb;gap:.75rem}
+.rule .row {padding-bottom:.45rem;border-bottom:1px solid var(--line)}
+.fields,.pair {display:grid;grid-template-columns:1.4fr 1fr .8fr;gap:.7rem;min-width:0;}
+.pair {grid-template-columns:repeat(2,minmax(0,1fr));}
+.more summary {font-weight:650;color:#17635b;cursor:pointer;font-size:.82rem;min-height:1.8rem;}
+.more[open]>*+* {margin-top:.65rem;}
+.suggestions,.empty,.drop {display:grid;gap:.6rem;background:#f1f6f4;padding:1rem;border-radius:.55rem;}
+.empty,.drop {padding:1.7rem 1rem;text-align:center;justify-items:center;border:1px dashed #8eafa5;}
+.drop .buttons {justify-content:center}
+.file {padding:.8rem 0;border-bottom:1px solid var(--line);}
+.file>div {max-width:100%;flex:1;min-width:0}
+.summary {padding:1rem;border-radius:.55rem;background:#fff4e6;color:#85450d;}
+.summary strong {font-size:1.12rem}
+.summary[data-clear="true"],.notice {background:#e4f3ec;color:#125440;}
+.result {gap:.45rem;}
+.result button.textButton,.result a {justify-self:start;}
+.result form {padding:.9rem;background:#ecf4ef;}
+.row>.tag {border-radius:4px;background:#fce5dc;color:#872e15;font-weight:700;padding:.22rem .48rem;}
+.row>.tag[data-status="ok"] {background:#dfefe7;color:#135342;}
+.row>.tag[data-status="unknown"] {background:#fff0d7;color:#7c4909;}
+.shell .notice,.shell .error {margin-top:.8rem;border-radius:6px;padding:.8rem;font-weight:600;}
+.shell .notice {color:#165443;}
+.shell .error {color:#982c1e;background:#ffede9;}
+@media (max-width:660px) {
+ .shell .fields,.shell .pair {grid-template-columns:minmax(0,1fr)}
+ .shell input:not([type="checkbox"]),.shell select,.shell textarea {font-size:1rem}
+ .steps button {flex-direction:column;gap:.25rem;font-size:.78rem;}
+ .steps small {display:none;}
+ .steps b:empty {display:none;}
+ .rule,.result {padding:.75rem;}
+ .shell button {min-height:2.7rem;}
+ .more summary {min-height:2.3rem;}
+}

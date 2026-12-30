@@ -73,9 +73,10 @@
 .pickerGroup h3 { margin: .5rem .55rem .2rem; color: var(--muted); font-size: .73rem; font-weight: 700; }
 .projectButtons strong { font-size: .84rem; font-weight: 620; line-height: 1.45; }
 .agenda { overflow: hidden; }
-.projectSections { display: flex; gap: .35rem; padding: 0 1rem; border-bottom: 1px solid var(--line); overflow-x: auto; }
-.projectSections a { padding: .72rem .65rem .6rem; color: var(--muted); font-size: .83rem; font-weight: 600; border-bottom: 2px solid transparent; white-space: nowrap; }
-.projectSections a[aria-current="page"] { color: var(--accent); border-color: var(--accent); }
+.projectTools { display:flex; gap:.8rem; float:right; margin-left:.5rem; }
+.settings summary { color: var(--accent); font-size:.78rem; cursor:pointer; width:fit-content; }
+.settings[open] { margin-top:.6rem; }
+.settings[open] summary { margin-bottom:.55rem; }
 .projectInfo { padding: 1.15rem; background: #f1f5f2; border-bottom: 1px solid var(--line); }
 .projectInfo h2 { font-size: 1.3rem; margin: .25rem 0; }
 .projectInfo p.next { margin: .45rem 0; }

@@ -17,6 +17,7 @@
 .card { min-width: 0; display: flex; flex: 1; flex-direction: column; gap: .6rem; padding: .85rem .95rem; border: 1px solid #d6dfda; border-radius: 9px; background: white; }
 .setup { align-self: start; padding: .4rem .15rem; color: #245a48; font-size: .8rem; font-weight: 650; }
 .setup:hover { text-decoration: underline; }
+.quick { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.4rem; }
 .card:hover, .card:focus-visible { border-color: #759b8b; background: #f6faf7; }
 .cardMeta, .cardFooter, .common p, .empty { color: #55655e; font-size: .77rem; }
 .cardMeta { font-weight: 620; }

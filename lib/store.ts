@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { updateSubmissionPlan, type SubmissionPlan } from './submission-check';
 import type { Reference, Collection, CompetitionData, BidParticipation, OfficeSchedulePatch, ScheduleItem, TaskDates, ProjectActivityChange } from './types';
 import { SCHEDULE_CATEGORY_LABEL } from './types';
 import { isCalendarDate, isOfficialCalendarTask, redateOfficialCalendarTasks } from './project-calendar';
@@ -99,7 +100,7 @@ async function assignProjectColor(id: string, competitionData: CompetitionData):
   const existing: Pick<Reference, 'id' | 'competitionData'>[] = [];
   const pageSize = 200;
   // Select only the color and active/archived markers of workspace projects.
-  const scope = ['competition_data->>workspaceKind.not.is.null', 'competition_data->>status.neq.관심', 'competition_data->>processTemplateId.not.is.null',
+  const scope = ['competition_data->>workspaceKind.not.is.null', 'competition_data->>status.neq.관심', 'competition_data->>processTemplateId.not.is.null', 'competition_data->submissionPlan.not.is.null',
     ...['schedules', 'workLogs', 'feedback', 'referenceLinks'].map(key => 'competition_data->' + key + '->0.not.is.null')].join(',');
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await supabase.from('refs')
@@ -157,6 +158,10 @@ export async function updateCompetitionStatus(id: string, next: CompetitionData,
     return transition ? trackCompetitionTransition(current, merged, transition.id, transition.day) : merged;
   });
   return saved.competitionData!;
+}
+
+export function saveSubmissionPlan(projectId: string, plan: SubmissionPlan) {
+  return editCompetition(projectId, current => updateSubmissionPlan(current, plan));
 }
 
 export async function saveProjectActivity(projectId: string, change: ProjectActivityChange): Promise<Reference> {
@@ -299,6 +304,10 @@ export async function addOfficeTask(projectId: string | null, task: ScheduleItem
   return editCompetition(projectId ?? COMMON_OFFICE_ID, current => {
     const schedules = current.schedules ?? [];
     if (schedules.some(item => item.id === task.id)) return current;
+    if (checked.submissionCheckId && schedules.some(item => item.submissionCheckId === checked.submissionCheckId &&
+      item.status !== 'done' && item.status !== 'cancelled')) {
+      throw new Error('이미 등록된 보완 업무가 있습니다. 프로젝트 일정을 확인하세요.');
+    }
     return { ...current, schedules: [...schedules, checked].sort((a, b) => a.endDate.localeCompare(b.endDate)) };
   }, projectId === null);
 }

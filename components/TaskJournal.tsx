@@ -5,6 +5,7 @@ import Link from 'next/link';
 import type { ProjectActivityChange, Reference, ScheduleItem, TaskFeedback, WorkLog } from '@/lib/types';
 import DrawingDetails, { DrawingFields, readDrawingFields } from './DrawingDetails';
 import TaskDeliverables from './TaskDeliverables';
+import { projectHref } from '@/lib/workspace-navigation';
 import styles from './TaskJournal.module.css';
 
 type Editor =
@@ -163,6 +164,8 @@ export default function TaskJournal({ project, task, member, today, sharedLogs =
           <small>원래 업무 · {source.taskName} (삭제됨)</small>}
       </div>}
       <TaskDeliverables task={task} save={saveDetail} />
+      {!project.competitionData?.workspaceKind && !!task.deliverables?.length &&
+        <Link className={styles.textAction} href={projectHref(project.id, 'submission')}>제출물 점검에서 기준 연결 →</Link>}
       <section aria-label="업무일지">
         <div className={styles.head}><h3>업무일지 <small>{allLogs.length}건 · {duration(totalMinutes)}</small></h3>
           <Link className={styles.textAction} href={attendanceUrl}>내 근태와 함께 기록</Link>

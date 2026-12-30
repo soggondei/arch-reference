@@ -1,7 +1,7 @@
 import type { CompetitionData, Reference } from './types';
 import type { CalendarView } from './project-calendar';
 
-export type ProjectSection = 'directory' | 'calendar' | 'schedule' | 'report' | 'references' | 'planning' | 'process' | 'files';
+export type ProjectSection = 'directory' | 'calendar' | 'schedule' | 'report' | 'references' | 'planning' | 'process' | 'files' | 'submission';
 export const directoryGroups = ['active', 'candidate', 'completed', 'dropped'] as const;
 export type DirectoryGroup = typeof directoryGroups[number];
 export const directoryLabels: Record<DirectoryGroup, string> = {
@@ -13,7 +13,7 @@ type CalendarTask = { projectId: string; taskId: string };
 
 export function isWorkspaceProject(ref: Pick<Reference, 'competitionData'>) {
   const data = ref.competitionData;
-  return Boolean(data && (data.workspaceKind || data.processTemplateId || data.status !== '관심' || data.schedules?.length ||
+  return Boolean(data && (data.workspaceKind || data.processTemplateId || data.submissionPlan || data.status !== '관심' || data.schedules?.length ||
     data.workLogs?.length || data.feedback?.length || data.referenceLinks?.length));
 }
 
@@ -56,6 +56,7 @@ export function parseDirectoryGroup(group: string | null): DirectoryGroup {
 export function workspaceSection(tab: string, query: Pick<URLSearchParams, 'get' | 'has'>): ProjectSection {
   if (tab !== 'projects') return 'calendar';
   const section = query.get('section');
+  if (section === 'submission') return query.get('project') ? 'submission' : 'directory';
   if (!query.get('project') && !query.get('task') && (!section || section === 'directory')) return 'directory';
   if (section === 'report' || section === 'references' || section === 'planning' || section === 'schedule' || section === 'process' || section === 'files') return section;
   return section !== 'calendar' && query.has('task') ? 'schedule' : 'calendar';

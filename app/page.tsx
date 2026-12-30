@@ -10,6 +10,8 @@ import { generateScheduleTemplate } from '@/lib/schedule-template';
 import { autoSyncSchedulesToNotion } from '@/lib/notion-schedule-client';
 import { deadlineLabel, getDDay } from '@/lib/competition-dates';
 import { parseDirectoryGroup, projectHref, workspaceSection } from '@/lib/workspace-navigation';
+import { tabFromQuery } from '@/lib/site-navigation';
+import SiteNav from '@/components/SiteNav';
 import ReferenceCard from '@/components/ReferenceCard';
 import FilterPanel from '@/components/FilterPanel';
 import FilterSheet from '@/components/FilterSheet';
@@ -121,17 +123,7 @@ function LinkView({
     <div className="flex-1 min-w-0">
       {/* 검색 + 카테고리 필터 */}
       <div className="flex flex-wrap items-center gap-2 mb-5">
-        <div className="relative">
-          <input
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            placeholder="링크 검색..."
-            className="pl-8 pr-3 py-1.5 bg-zinc-100 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-zinc-300 w-48"
-          />
-          <svg className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
-          </svg>
-        </div>
+        <SearchInput label="링크 검색" value={search} onChange={setSearch} />
         <button
           onClick={() => setCatFilter('')}
           className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${!catFilter ? 'bg-zinc-900 text-white border-zinc-900' : 'border-zinc-200 text-zinc-500'}`}
@@ -169,9 +161,6 @@ function LinkView({
           </div>
           <p className="text-zinc-500 font-medium">저장된 링크가 없습니다</p>
           <p className="text-zinc-400 text-sm mt-1">자주 찾는 사이트를 즐겨찾기로 저장해 보세요</p>
-          <button onClick={onAdd} className="mt-4 bg-zinc-900 text-white px-5 py-2 rounded-lg text-sm font-medium hover:bg-zinc-700 transition-colors">
-            링크 추가
-          </button>
         </div>
       ) : filtered.length === 0 ? (
         <p className="text-zinc-400 text-sm py-12 text-center">검색 결과가 없습니다</p>
@@ -363,6 +352,15 @@ function BidParticipationControl({
   );
 }
 
+function useBidTime() {
+  const [time, setTime] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setTime(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return time;
+}
+
 function ChangwonView(props: {
   bids: BidItem[]; loaded: boolean; error: string; onReload: () => void; statusFilter: string; onStatusFilter: (s: string) => void;
   participations: Record<string, BidParticipation | undefined>;
@@ -378,8 +376,9 @@ function ChangwonView(props: {
 }) {
   // 2026-10-27: 대조한 업종·지역 목록을 기본 표시하고, 근거 없는 후보는 선택해서 본다.
   const [includeUnverified, setIncludeUnverified] = useState(false);
+  const now = useBidTime();
   const latestNotice = props.bids.map(b => b.정기수집최근일 || b.공고일).filter(Boolean).sort().at(-1) || '';
-  const noticeAge = latestNotice ? Math.floor((Date.now() - Date.parse(latestNotice.slice(0,10) + 'T00:00:00+09:00')) / 86400000) : 0;
+  const noticeAge = latestNotice ? Math.floor((now - Date.parse(latestNotice.slice(0,10) + 'T00:00:00+09:00')) / 86400000) : 0;
   const scopeBids = props.bids.filter(classifyChangwon);
   const unverifiedCount = scopeBids.filter(bid => gyeongnamScope(bid) === '확인 필요').length;
   const changwonBids = scopeBids.filter(bid => includeUnverified || gyeongnamScope(bid) === '해당').map(bid => gyeongnamScope(bid) === '확인 필요' ? { ...bid, 참가검토: '경남 참가 가능 여부 확인 필요 · 지역조건 자료 미확인' } : bid);
@@ -407,7 +406,7 @@ function ChangwonView(props: {
           <p className="mb-2 text-xs">정기 수집 자료의 최신 공고일: {latestNotice || '없음'} · 화면은 5분마다 새로고침</p>
           <p className="mb-2 text-xs">창원상공회의소 목록 대조: {props.bids.filter(b => b.기준사이트ID).length}개 항목 · 확인 {props.bids.find(b => b.자료확인일)?.자료확인일?.slice(0,10) || '-'} · 취소·정정·재입찰 이력 포함</p>
           <p className="mb-2 text-xs text-amber-800">{props.bids.find(b => b.기준사이트ID)?.상공회의소수집방식 === '자동 동기화'
-            ? `상공회의소 자동 동기화 · 마지막 정상 조회 ${new Date(props.bids.find(b => b.자료확인일)?.자료확인일 || '').toLocaleString('ko-KR', {timeZone:'Asia/Seoul'})} (한국시간) · ${props.bids.find(b => b.상공회의소오류)?.상공회의소오류 || (Date.now() - Date.parse(props.bids.find(b => b.자료확인일)?.자료확인일 || '') > 26*3600000 ? '조회 지연 · Mac 실행 상태 확인 필요' : '기존 정기 실행에 연결')}`
+            ? `상공회의소 자동 동기화 · 마지막 정상 조회 ${new Date(props.bids.find(b => b.자료확인일)?.자료확인일 || '').toLocaleString('ko-KR', {timeZone:'Asia/Seoul'})} (한국시간) · ${props.bids.find(b => b.상공회의소오류)?.상공회의소오류 || (now - Date.parse(props.bids.find(b => b.자료확인일)?.자료확인일 || '') > 26*3600000 ? '조회 지연 · Mac 실행 상태 확인 필요' : '기존 정기 실행에 연결')}`
             : '상공회의소 자료는 확인일 기준으로 보완했습니다. 자동 동기화 첫 저장을 기다리고 있습니다.'}</p>
           {noticeAge >= 3 && <p className="mb-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">신규 수집 상태 확인 필요 · 최신 공고 이후 {noticeAge}일이 지났습니다. 정기 수집 복구가 필요합니다. 별도로 대조한 상공회의소 공고는 아래 목록에 보완했습니다.</p>}
           <p className="mb-2 text-xs">지역 확인 {scopeBids.length - unverifiedCount}건 · 지역 미확인 {unverifiedCount}건. 미확인 후보를 포함한 수치는 경남 참가 확정 건수가 아닙니다.</p>
@@ -438,6 +437,7 @@ function BidsView({
   agencyTypeFilter: AgencyType | '전체';
   onAgencyTypeFilter: (a: AgencyType | '전체') => void;
 }) {
+  const now = useBidTime();
   const statuses = ['전체', '공고중', '마감', '낙찰', '유찰', '취소', '일정확인필요', '결과확인필요'];
   const counts = Object.fromEntries(statuses.map(s => [s, bids.filter(b => s === '전체' || b.상태 === s).length]));
   const regions = Array.from(new Set(bids.map(b => b.지역).filter(Boolean))).sort();
@@ -568,7 +568,7 @@ function BidsView({
                   <span className="text-zinc-400">배정예산 </span>
                   <span className="font-semibold text-zinc-800">{fmtWon(bid.배정예산)}</span>
                 </div>
-                <div className="col-span-full text-xs text-zinc-500"><p>공고번호 {bid.공고번호}{bid.공고차수 ? `-${bid.공고차수}` : ''}{Number(bid.재입찰번호) > 0 ? ` · 재입찰 ${Number(bid.재입찰번호)}회` : ''}</p>{bid.참가마감 && <p>참가등록 마감: {bid.참가마감.slice(0,16).replace('T',' ')}{bid.상태 === '공고중' && Date.parse(bid.참가마감) < Date.now() && <strong className="ml-2 text-amber-700">등록 마감 지남 · 사전 등록 여부 확인</strong>}</p>}{bid.기준사이트URL && <p><a href={bid.기준사이트URL} target="_blank" rel="noreferrer" className="underline">상공회의소 확인 자료</a> · 목록 입력일 {bid.목록입력일} · 확인일 {bid.자료확인일?.slice(0,10)}</p>}<p>{bid.참가검토 || '참가자격 확인 필요 · 기존 수집 자료'}</p>{bid.참가가능지역 && <p>참가가능지역: {bid.참가가능지역}</p>}{bid.면허조건 && <p>면허조건: {bid.면허조건}</p>}</div>
+                <div className="col-span-full text-xs text-zinc-500"><p>공고번호 {bid.공고번호}{bid.공고차수 ? `-${bid.공고차수}` : ''}{Number(bid.재입찰번호) > 0 ? ` · 재입찰 ${Number(bid.재입찰번호)}회` : ''}</p>{bid.참가마감 && <p>참가등록 마감: {bid.참가마감.slice(0,16).replace('T',' ')}{bid.상태 === '공고중' && Date.parse(bid.참가마감) < now && <strong className="ml-2 text-amber-700">등록 마감 지남 · 사전 등록 여부 확인</strong>}</p>}{bid.기준사이트URL && <p><a href={bid.기준사이트URL} target="_blank" rel="noreferrer" className="underline">상공회의소 확인 자료</a> · 목록 입력일 {bid.목록입력일} · 확인일 {bid.자료확인일?.slice(0,10)}</p>}<p>{bid.참가검토 || '참가자격 확인 필요 · 기존 수집 자료'}</p>{bid.참가가능지역 && <p>참가가능지역: {bid.참가가능지역}</p>}{bid.면허조건 && <p>면허조건: {bid.면허조건}</p>}</div>
                 <div className="w-full rounded-lg bg-slate-50 p-3 space-y-1.5">
                   {bid.추천입찰가 ? (
                     <p><span className="text-zinc-500">입찰 추천가 </span><span className="font-semibold text-blue-700">{fmtWon(bid.추천입찰가)}</span></p>
@@ -633,100 +633,37 @@ const INIT_FILTERS: FilterState = {
   collectionId: null,
 };
 
-function DDayBadge({ dday }: { dday: number | null }) {
-  if (dday === null) return null;
-  const bg = dday < 0 ? '#94a3b8' : dday <= 7 ? '#ef4444' : dday <= 30 ? '#f97316' : '#3b82f6';
-  return (
-    <span className="text-[10px] font-bold text-white px-1.5 py-0.5 rounded shrink-0" style={{ backgroundColor: bg }}>
-      {dday < 0 ? '마감' : dday === 0 ? 'D-Day' : `D-${dday}`}
-    </span>
-  );
-}
-
-function DDayLabel({ label, dday }: { label: string; dday: number | null }) {
-  if (dday === null) return null;
-  const bg = dday < 0 ? '#94a3b8' : dday <= 7 ? '#ef4444' : dday <= 30 ? '#f97316' : '#3b82f6';
-  return (
-    <div className="flex items-center gap-1 shrink-0">
-      <span className="text-[9px] text-zinc-400 font-medium leading-none">{label}</span>
-      <span className="text-[10px] font-bold text-white px-1.5 py-0.5 rounded" style={{ backgroundColor: bg }}>
-        {dday < 0 ? '마감' : dday === 0 ? 'D-Day' : `D-${dday}`}
-      </span>
-    </div>
-  );
-}
-
-function SearchInput({
-  value,
-  onChange,
-  autoFocus,
-}: {
+function SearchInput({ label, value, onChange }: {
+  label: string;
   value: string;
   onChange: (value: string) => void;
-  autoFocus?: boolean;
 }) {
   return (
-    <div className="relative">
-      <input
-        autoFocus={autoFocus}
-        value={value}
-        onChange={e => onChange(e.target.value)}
-        placeholder="제목, 건축가, 태그 검색..."
-        className="w-full pl-9 pr-3 py-1.5 bg-zinc-100 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-zinc-300"
+    <div className="relative w-full sm:w-60">
+      <input type="search" aria-label={label} placeholder={label}
+        value={value} onChange={e => onChange(e.target.value)}
+        className="w-full pl-9 pr-3 py-2 bg-white border border-zinc-200 rounded-lg text-sm focus:outline-2 focus:outline-teal-700"
       />
-      <svg className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <svg aria-hidden className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
         <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
       </svg>
     </div>
   );
 }
 
-function MobileMoreMenu() {
-  const [open, setOpen] = useState(false);
-  const [isIOS, setIsIOS] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const ios = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
-    const isStandalone = (window.navigator as unknown as { standalone?: boolean }).standalone === true;
-    setIsIOS(ios && !isStandalone);
-  }, []);
-
-  useEffect(() => {
-    if (!open) return;
-    function handleClick(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    }
-    document.addEventListener('mousedown', handleClick);
-    return () => document.removeEventListener('mousedown', handleClick);
-  }, [open]);
-
+function CompetitionDeadline({ label, date, dropped }: { label: string; date?: string; dropped: boolean }) {
+  if (!date) return null;
+  const left = dropped ? null : getDDay(date);
   return (
-    <div className="relative md:hidden" ref={menuRef}>
-      <button
-        onClick={() => setOpen(v => !v)}
-        className="p-2 text-zinc-400 hover:text-zinc-700"
-        aria-label="더보기"
-      >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-          <circle cx="12" cy="5" r="1.5" /><circle cx="12" cy="12" r="1.5" /><circle cx="12" cy="19" r="1.5" />
-        </svg>
-      </button>
-      {open && (
-        <div className="absolute right-0 top-8 z-50 bg-white rounded-xl shadow-lg border border-zinc-100 py-1 min-w-[160px]">
-          <Link href="/seoul-import" className="block px-3 py-2 text-sm text-zinc-600 hover:bg-zinc-50" onClick={() => setOpen(false)}>서울시 공모전</Link>
-          <Link href="/scorer-import" className="block px-3 py-2 text-sm text-zinc-600 hover:bg-zinc-50" onClick={() => setOpen(false)}>스코어러</Link>
-          <Link href="/bookmarklet" className="block px-3 py-2 text-sm text-zinc-600 hover:bg-zinc-50" onClick={() => setOpen(false)}>북마클릿</Link>
-          {isIOS && (
-            <div className="border-t border-zinc-100 mt-1 pt-2 px-3 pb-2 text-xs text-zinc-500 leading-relaxed">
-              Safari 하단 공유 버튼을 누른 뒤 &quot;홈 화면에 추가&quot;를 선택하세요.
-            </div>
-          )}
-        </div>
+    <p className="flex flex-wrap items-center gap-x-2 text-xs text-zinc-600">
+      <span className="text-zinc-500">{label}</span>
+      <span className="tabular-nums">{deadlineLabel(date)}</span>
+      {left !== null && (
+        <strong className={left < 0 ? 'text-zinc-500' : left <= 7 ? 'text-amber-800' : 'text-teal-800'}>
+          {left < 0 ? '마감' : left === 0 ? 'D-Day' : `D-${left}`}
+        </strong>
       )}
-    </div>
+    </p>
   );
 }
 
@@ -740,89 +677,53 @@ function CompetitionRow({
   onDelete: (id: string) => void;
 }) {
   const cd = ref_.competitionData!;
-  const ddayReg = getDDay(cd.registrationDate);
-  const ddaySub = getDDay(cd.submissionDate);
-  const [showPicker, setShowPicker] = useState(false);
+  const dropped = isDroppedCompetition(cd);
+  const description = [
+    ref_.architect, cd.designFee && '설계비 ' + cd.designFee, cd.floorAreaText && '연면적 ' + cd.floorAreaText,
+  ].filter(Boolean).join('  ·  ');
 
   return (
-    <div className="bg-white border border-zinc-100 hover:border-zinc-200 hover:shadow-sm transition-all rounded-xl px-4 py-3 flex items-center gap-4">
-      {/* 상태 */}
-      <div className="relative shrink-0">
-        <button
-          onClick={() => setShowPicker(v => !v)}
-          aria-expanded={showPicker}
-          className="flex items-center gap-1 text-xs font-bold text-white px-2.5 py-1 rounded-full whitespace-nowrap"
-          style={{ backgroundColor: COMPETITION_STATUS_COLOR[cd.status] }}
-        >
-          {cd.status}
-          <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><polyline points="6 9 12 15 18 9"/></svg>
+    <article className="grid gap-x-5 gap-y-3 items-center md:grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_16rem_auto] bg-white border border-zinc-200 rounded-xl p-4">
+      <div className="min-w-0 md:col-start-1">
+        <Link href={`/reference/${ref_.id}`} prefetch={false} className="text-[15px] font-bold text-zinc-900 hover:underline wrap-anywhere">
+          {ref_.title}
+        </Link>
+        {description && <p className="mt-1 text-xs text-zinc-500 wrap-anywhere">{description}</p>}
+      </div>
+      <div className="space-y-1 md:col-start-1 lg:col-start-2">
+        <CompetitionDeadline label="응모등록" date={cd.registrationDate} dropped={dropped} />
+        <CompetitionDeadline label="작품제출" date={cd.submissionDate} dropped={dropped} />
+        {!cd.registrationDate && !cd.submissionDate && <span className="text-xs text-zinc-500">마감일 미등록</span>}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 border-t border-zinc-100 pt-3 md:col-start-2 md:row-start-1 md:row-span-2 lg:col-start-3 lg:row-span-1 md:border-0 md:pt-0">
+        <label className="relative">
+          <span aria-hidden className="absolute left-2.5 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full pointer-events-none" style={{ backgroundColor: COMPETITION_STATUS_COLOR[cd.status] }} />
+          <select value={cd.status} aria-label={ref_.title + ' 공모 상태'}
+            onChange={e => onStatusChange(ref_.id, e.target.value as CompetitionStatus)}
+            className="text-xs text-zinc-800 pl-6 pr-1 py-2 min-h-10 border border-zinc-200 bg-white rounded-md">
+            {COMPETITION_STATUSES.map(status => <option key={status} value={status}>{status}</option>)}
+          </select>
+        </label>
+        <Link href={projectHref(ref_.id, 'submission')} prefetch={false} aria-label={ref_.title + ' 제출물 점검'}
+          onNavigate={event => {
+            event.preventDefault();
+            window.history.pushState(null, '', projectHref(ref_.id, 'submission'));
+            window.scrollTo(0, 0);
+          }}
+          className="inline-flex items-center gap-2 min-h-10 ml-auto rounded-md bg-teal-50 text-teal-800 hover:bg-teal-100 px-3 text-xs font-semibold">
+          제출물 점검
+          <svg aria-hidden className="hidden min-[350px]:block" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+            <path d="M2 8h11m-5-5 5 5-5 5" />
+          </svg>
+        </Link>
+        <button onClick={() => onDelete(ref_.id)} aria-label={ref_.title + ' 삭제'} title="삭제"
+          className="flex items-center justify-center text-zinc-500 hover:text-red-700 w-8 h-10">
+          <svg aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+            <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
+          </svg>
         </button>
-        {showPicker && (
-          <div className="absolute left-0 top-8 z-20 bg-white rounded-xl shadow-lg border border-zinc-100 py-1 min-w-[120px]">
-            {COMPETITION_STATUSES.map(s => (
-              <button
-                key={s}
-                onClick={() => { onStatusChange(ref_.id, s); setShowPicker(false); }}
-                className="w-full flex items-center gap-2 px-3 py-1.5 text-xs hover:bg-zinc-50 text-left"
-              >
-                <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: COMPETITION_STATUS_COLOR[s] }} />
-                <span className={s === cd.status ? 'font-bold text-zinc-900' : 'text-zinc-600'}>{s}</span>
-              </button>
-            ))}
-          </div>
-        )}
       </div>
-
-      {/* D-days */}
-      {!isDroppedCompetition(cd) && <div className="shrink-0 flex flex-col items-end gap-0.5">
-        <DDayLabel label="등록" dday={ddayReg} />
-        <DDayLabel label="제출" dday={ddaySub} />
-        {ddayReg === null && ddaySub === null && <DDayBadge dday={null} />}
-      </div>}
-
-      {/* 제목 */}
-      <Link href={`/reference/${ref_.id}`} className="flex-1 min-w-0">
-        <p className="text-sm font-semibold text-zinc-900 truncate hover:underline">{ref_.title}</p>
-        {ref_.architect && <p className="text-xs text-zinc-400 truncate">{ref_.architect}</p>}
-      </Link>
-
-      {/* 날짜·비용 (넓은 화면) */}
-      <div className="hidden md:flex items-center gap-5 shrink-0 text-xs text-zinc-500">
-        {cd.registrationDate && (
-          <div className="text-right">
-            <p className="text-[10px] text-zinc-400">응모등록 마감</p>
-            <p>{deadlineLabel(cd.registrationDate)}</p>
-          </div>
-        )}
-        {cd.submissionDate && (
-          <div className="text-right">
-            <p className="text-[10px] text-zinc-400">작품접수</p>
-            <p>{deadlineLabel(cd.submissionDate)}</p>
-          </div>
-        )}
-        {cd.designFee && (
-          <div className="text-right">
-            <p className="text-[10px] text-zinc-400">설계비</p>
-            <p className="font-medium text-zinc-700">{cd.designFee}</p>
-          </div>
-        )}
-        {cd.floorAreaText && (
-          <div className="text-right">
-            <p className="text-[10px] text-zinc-400">연면적</p>
-            <p>{cd.floorAreaText}</p>
-          </div>
-        )}
-      </div>
-
-      {/* 삭제 */}
-      <button
-        onClick={() => onDelete(ref_.id)}
-        className="shrink-0 text-zinc-300 hover:text-red-400 text-lg leading-none transition-colors"
-        title="삭제"
-      >
-        ×
-      </button>
-    </div>
+    </article>
   );
 }
 
@@ -874,15 +775,18 @@ function CompetitionView({
   ] as const;
 
   return (
-    <div className="flex-1 min-w-0">
+    <main className="flex-1 min-w-0">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold tracking-tight text-zinc-900">설계공모</h1>
+        <div role="group" aria-label="공모 가져오기" className="flex gap-2 items-center flex-wrap text-xs">
+          <span className="font-semibold text-zinc-600">가져오기</span>
+          <Link href="/scorer-import" prefetch={false} className="border border-zinc-200 rounded-md bg-white px-3 py-2.5 hover:border-teal-700">스코어러</Link>
+          <Link href="/seoul-import" prefetch={false} className="border border-zinc-200 rounded-md bg-white px-3 py-2.5 hover:border-teal-700">서울시 공모전</Link>
+        </div>
+      </div>
       {/* 검색 + 상태 필터 */}
       <div className="flex flex-wrap items-center gap-2 mb-4">
-        <input
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          placeholder="공모전 검색..."
-          className="pl-3 pr-3 py-1.5 bg-zinc-100 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-zinc-300 w-48"
-        />
+        <SearchInput label="공모명, 건축가, 위치 검색" value={search} onChange={setSearch} />
         <button
           onClick={() => setStatusFilter(null)}
           aria-pressed={statusFilter === null}
@@ -938,10 +842,7 @@ function CompetitionView({
       {refs.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-24 text-center">
           <p className="text-zinc-500 font-medium">저장된 공모전이 없습니다</p>
-          <p className="text-zinc-400 text-sm mt-1">스코어러에서 공모전을 가져와 저장해 보세요</p>
-          <Link href="/scorer-import" className="mt-4 bg-zinc-900 text-white px-5 py-2 rounded-lg text-sm font-medium hover:bg-zinc-700 transition-colors">
-            스코어러 가져오기
-          </Link>
+          <p className="text-zinc-500 text-sm mt-1">공모를 가져와 저장하면 제출 조건과 파일을 점검할 수 있습니다.</p>
         </div>
       ) : filtered.length === 0 ? (
         <p className="text-zinc-400 text-sm py-12 text-center">
@@ -961,7 +862,7 @@ function CompetitionView({
           })}
         </div>
       )}
-    </div>
+    </main>
   );
 }
 
@@ -985,12 +886,6 @@ function BookmarkletHandler({ onPrefill }: { onPrefill: (data: Record<string, st
   return null;
 }
 
-const NAV_ITEMS = [
-  ['office', '사무소 홈'], ['projects', '프로젝트 관리'], ['register','업무대장'], ['schedule', '프로젝트 일정'], ['tasks', '내 업무'], ['attendance', '내 근태'],
-  ['refs', '레퍼런스'], ['competitions', '공모전'],
-  ['changwon', '경상남도 입찰정보'], ['links', '링크'],
-] as const;
-
 export default function Home() {
   return <Suspense fallback={<p className="p-6 text-sm text-zinc-500">LV LAB 불러오는 중…</p>}><WorkspacePage /></Suspense>;
 }
@@ -999,7 +894,7 @@ function WorkspacePage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const requestedTab = searchParams.get('tab');
-  const tab = NAV_ITEMS.find(([key]) => key !== 'attendance' && key !== 'register' && key === requestedTab)?.[0] ?? 'office';
+  const tab = tabFromQuery(requestedTab);
 
   useEffect(() => {
     if (requestedTab === 'bids') window.location.replace('/');
@@ -1019,7 +914,6 @@ function WorkspacePage() {
   const [showLinkForm, setShowLinkForm] = useState(false);
   const [editingLink, setEditingLink] = useState<Reference | null>(null);
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
-  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const syncingIds = useRef<Set<string>>(new Set());
   const [bids, setBids] = useState<BidItem[]>([]);
   const [bidsLoaded, setBidsLoaded] = useState(false);
@@ -1049,7 +943,10 @@ function WorkspacePage() {
     }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const start = window.setTimeout(() => { void load(); }, 0);
+    return () => window.clearTimeout(start);
+  }, [load]);
 
   useEffect(() => {
     if (!isOfficeView) return;
@@ -1351,68 +1248,7 @@ function WorkspacePage() {
         <BookmarkletHandler onPrefill={handlePrefill} />
       </Suspense>
 
-      {/* Header */}
-      <header className="sticky top-0 z-10 bg-white/90 backdrop-blur border-b border-zinc-100">
-        <div className="max-w-screen-xl mx-auto px-6 h-14 flex items-center gap-4">
-          <Link
-            href="/"
-            className="font-bold text-zinc-900 text-base tracking-tight shrink-0 hover:text-zinc-600 transition-colors"
-          >
-            LV LAB
-          </Link>
-
-          {tab === 'refs' && (
-            <div className="hidden md:block flex-1 max-w-md">
-              <SearchInput value={filters.search} onChange={v => setFilters(f => ({ ...f, search: v }))} />
-            </div>
-          )}
-          {tab === 'refs' && (
-            <button
-              onClick={() => setMobileSearchOpen(v => !v)}
-              className="md:hidden p-2 text-zinc-400 hover:text-zinc-700 shrink-0"
-              aria-label="검색"
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
-              </svg>
-            </button>
-          )}
-
-          <div className="ml-auto flex items-center gap-2 shrink-0">
-            <MobileMoreMenu />
-            <Link href="/stats" className="text-xs text-zinc-400 hover:text-zinc-700 transition-colors hidden md:block">통계</Link>
-            <Link href="/seoul-import" className="text-xs text-zinc-400 hover:text-zinc-700 transition-colors hidden md:block">서울시 공모전</Link>
-            <Link href="/scorer-import" className="text-xs text-zinc-400 hover:text-zinc-700 transition-colors hidden md:block">스코어러</Link>
-            <Link href="/bookmarklet" className="text-xs text-zinc-400 hover:text-zinc-700 transition-colors hidden md:block">북마클릿</Link>
-            <button
-              onClick={() => setShowUpload(true)}
-              className="flex items-center gap-2 bg-zinc-900 text-white px-4 py-1.5 rounded-lg text-sm font-medium hover:bg-zinc-700 transition-colors"
-            >
-              <span className="text-lg leading-none">+</span>
-              레퍼런스 추가
-            </button>
-          </div>
-        </div>
-
-        {tab === 'refs' && mobileSearchOpen && (
-          <div className="md:hidden px-6 pb-3">
-            <SearchInput value={filters.search} onChange={v => setFilters(f => ({ ...f, search: v }))} autoFocus />
-          </div>
-        )}
-
-        <nav aria-label="주 메뉴" className="max-w-screen-xl mx-auto px-4 sm:px-6 flex border-t border-zinc-100 overflow-x-auto">
-          {NAV_ITEMS.map(([key, label]) => {
-            const count = key === 'refs' ? regularRefs.length : key === 'competitions' ? competitionRefs.length : key === 'links' ? linkRefs.length : 0;
-            return (
-              <Link key={key} href={key === 'register' ? '/work-register' : key === 'attendance' ? '/attendance' : key === 'office' ? '/' : `/?tab=${key}`} scroll={key === 'attendance'}
-                aria-current={tab === key ? 'page' : undefined}
-                className={`px-3 sm:px-4 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap shrink-0 ${tab === key ? 'border-zinc-900 text-zinc-900' : 'border-transparent text-zinc-500 hover:text-zinc-800'}`}>
-                {label}{count > 0 && <span className="ml-1 text-xs text-zinc-400">{count}</span>}
-              </Link>
-            );
-          })}
-        </nav>
-      </header>
+      <SiteNav tab={tab} counts={{ refs: regularRefs.length, competitions: competitionRefs.length, links: linkRefs.length }} />
 
       {loadError && <div role="alert" className="max-w-screen-xl mx-auto w-full px-6 pt-4 text-sm text-amber-800">
         {loadError} <button onClick={() => void load()} className="underline">다시 불러오기</button>
@@ -1448,8 +1284,8 @@ function WorkspacePage() {
               />
             </div>
             <main className="flex-1 min-w-0">
-              {/* 모바일 필터 버튼 + AI 태깅 버튼 */}
-              <div className="flex items-center gap-2 mb-4">
+              <div className="flex flex-wrap items-center gap-2 mb-4">
+                <SearchInput label="제목, 건축가, 태그 검색" value={filters.search} onChange={v => setFilters(f => ({ ...f, search: v }))} />
                 <button
                   onClick={() => setFilterSheetOpen(true)}
                   className="md:hidden flex items-center gap-2 border border-zinc-200 rounded-lg px-3 py-2 text-sm text-zinc-600 bg-white"
@@ -1491,6 +1327,11 @@ function WorkspacePage() {
                     </button>
                   );
                 })()}
+                <button onClick={() => setShowUpload(true)}
+                  className="ml-auto flex items-center gap-2 bg-teal-900 text-white px-3 py-2 rounded-lg text-sm font-medium hover:bg-teal-800">
+                  <span aria-hidden className="text-lg leading-none">+</span>
+                  레퍼런스 추가
+                </button>
               </div>
               {filtered.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-24 text-center">
@@ -1503,10 +1344,7 @@ function WorkspacePage() {
                         </svg>
                       </div>
                       <p className="text-zinc-500 font-medium">레퍼런스가 없습니다</p>
-                      <p className="text-zinc-400 text-sm mt-1">우측 상단 버튼으로 첫 레퍼런스를 추가해 보세요</p>
-                      <button onClick={() => setShowUpload(true)} className="mt-4 bg-zinc-900 text-white px-5 py-2 rounded-lg text-sm font-medium hover:bg-zinc-700 transition-colors">
-                        레퍼런스 추가
-                      </button>
+                      <p className="text-zinc-500 text-sm mt-1">‘레퍼런스 추가’로 첫 자료를 등록해 보세요.</p>
                     </>
                   ) : (
                     <>

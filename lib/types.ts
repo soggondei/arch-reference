@@ -85,6 +85,7 @@ export const SCHEDULE_STATUS_LABEL: Record<ScheduleStatus, string> = {
 };
 
 export interface ScheduleItem {
+  submissionCheckId?: string;
   id: string;
   processTemplateId?: string;
   processStepId?: string;
@@ -164,6 +165,7 @@ export type ProjectActivityChange =
   | { type: 'unlinkReference'; referenceId: string; previousNote?: string; previousDecision?: string };
 
 export interface CompetitionData {
+  submissionPlan?: import('./submission-check').SubmissionPlan;
   processTemplateId?: string;
   processDrafts?: ProcessDraft[];
   processLibrary?: ProcessLibrary;

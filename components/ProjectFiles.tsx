@@ -123,6 +123,7 @@ export default function ProjectFiles({ project }: { project: Reference }) {
     && [file.name, currentTaskName(file), kinds[file.kind]].join(' ').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   return <section className={styles.panel} aria-label="프로젝트 파일">
     <div className={styles.head}><h2>프로젝트 파일</h2>{connection === 'ready' && <small>파일당 최대 {sizeText(maxBytes)}</small>}</div>
+    {!project.competitionData?.workspaceKind && <p className="text-xs text-zinc-600">최종 결과물로 분류한 파일은 <Link href={projectHref(project.id,'submission')} className="underline text-teal-800">제출물 점검</Link>에서 다시 업로드하지 않고 검사할 수 있습니다.</p>}
     {connection === 'loading' && <p role="status">파일을 불러오는 중…</p>}
     {connection === 'unpaired' && <p>연결된 기기에서 이 프로젝트의 파일을 열 수 있습니다. <Link href="/attendance">내 근태에서 기기 연결</Link></p>}
     {connection === 'error' && <button type="button" className={styles.secondary} onClick={() => { setError(''); void load(); }}>목록 다시 불러오기</button>}
