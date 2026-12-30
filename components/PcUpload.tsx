@@ -14,6 +14,7 @@ type Props={
   documents:ProjectFile[]|null|undefined; guideId:string;
   bind:(busy:boolean)=>void; saved:(ref:Reference)=>void;
 };
+type InputFile=File|ProjectFile|'pending';
 export default function PcUpload({project,plan,disabled,dirty,documents,guideId,bind,saved}:Props){
   const [pending,setPending]=useState(false);
   const [status,setStatus]=useState('');
@@ -21,6 +22,8 @@ export default function PcUpload({project,plan,disabled,dirty,documents,guideId,
   const [busy,setBusy]=useState(false);
   const [saving,setSaving]=useState(false);
   const [preview,setPreview]=useState<SubmissionPlan>();
+  const [repeat,setRepeat]=useState<{source:InputFile;version:number}>();
+  const [selected,setSelected]=useState('');
   const picker=useRef<HTMLInputElement>(null);
   const current=useRef<AbortController|null>(null);
   const existing=guideId?documents?.find(d=>d.id===guideId):undefined;
@@ -34,8 +37,17 @@ export default function PcUpload({project,plan,disabled,dirty,documents,guideId,
     return ()=>window.removeEventListener('beforeunload',onExit);
   },[busy]);
 
-  async function start(source:File|ProjectFile|'status'|'pending'){
+  function accept(files:FileList){
+    if(block||current.current)return;
+    if(files.length!==1 || !/\.pdf$/i.test(files[0].name)){
+      setStatus('');setRepeat(undefined);setPreview(undefined);setSelected('');
+      setError('지침서 PDF 한 개만 선택하세요.');return;
+    }
+    void start(files[0]);
+  }
+  async function start(source:InputFile|'status',force=false){
     if(current.current||block)return;
+    setRepeat(undefined);setSelected('');
     const controller=new AbortController();
     current.current=controller;const {signal}=controller;
     bind(true);setBusy(true);setStatus('기기 연결 중');setError('');setPreview(undefined);
@@ -56,9 +68,13 @@ export default function PcUpload({project,plan,disabled,dirty,documents,guideId,
         file=new File([blob],source.name,{type:'application/pdf'});
       }else file=source;
       signal.throwIfAborted();
-      const output=await pcAnalyze(file,project.title,plan,signal,setStatus);
+      setSelected(file.name);
+      const output=await pcAnalyze(file,project.title,plan,signal,setStatus,force);
       signal.throwIfAborted();
-      if(output.kind==='duplicate'){setStatus('이미 대조한 PDF입니다. Codex를 다시 실행하지 않았습니다.');return;}
+      if(output.kind==='duplicate'){
+        setRepeat({source,version:plan.version});
+        setStatus('이미 대조한 PDF입니다. Codex를 다시 실행하지 않았습니다.');return;
+      }
       if(output.kind==='review'){
         setStatus(output.why);setPreview(output.draft);return;
       }
@@ -79,15 +95,13 @@ export default function PcUpload({project,plan,disabled,dirty,documents,guideId,
   }
   return <section className={s.guide} aria-label="PC Codex 지침서 자동 분석"
     onDragOver={e=>e.preventDefault()} onDrop={e=>{
-      e.preventDefault();if(block)return;
-      if(e.dataTransfer.files.length!==1){setError('PDF를 한 개만 선택하세요.');return;}
-      void start(e.dataTransfer.files[0]);
+      e.preventDefault();accept(e.dataTransfer.files);
     }}>
     <div className={s.row}><h3>지침서 PDF 자동 분석</h3><span>내 PC의 Codex · 구독 한도 사용</span></div>
-    <p>PDF 한 개를 끌어 놓거나 선택하세요. 이 PC에서 추출한 본문을 로그인한 Codex에 보내고, 원문 근거를 확인한 기준만 공모에 공유합니다. 완료될 때까지 이 화면을 유지하세요.</p>
+    <p>PDF 한 개를 선택하거나 끌어 놓으세요. 추출한 본문을 로그인한 Codex에 보내고 근거를 대조한 뒤 기준을 등록합니다. 완료될 때까지 이 화면을 유지하세요.</p>
     <div className={s.buttons}>
       <input type="file" hidden ref={picker} aria-label="PC Codex 자동 분석 PDF" accept="application/pdf,.pdf" onChange={e=>{
-        const file=e.target.files?.[0]; e.target.value='';if(file)void start(file);
+        if(e.target.files?.length)accept(e.target.files);e.target.value='';
       }}/>
       <button className={s.primary} type="button" disabled={block} onClick={()=>picker.current?.click()}>지침서 PDF 올리기</button>
       {existing&&<button type="button" disabled={block} onClick={()=>void start(existing)}>선택한 PDF 자동 분석 · {existing.name}</button>}
@@ -95,8 +109,21 @@ export default function PcUpload({project,plan,disabled,dirty,documents,guideId,
       {pending&&<button type="button" disabled={block} onClick={()=>void start('pending')}>PC 대기함의 PDF 분석</button>}
       {busy&&!saving&&<button type="button" onClick={()=>current.current?.abort()}>분석 취소</button>}
     </div>
+    <div className={s.paste} role="group" aria-label="지침서 PDF 붙여넣기" tabIndex={block?-1:0}
+      onPaste={e=>{
+        e.preventDefault();
+        if(block||current.current)return;
+        accept(e.clipboardData.files);
+      }}>
+      <strong>PDF 붙여넣기</strong>　탐색기에서 PDF 한 개를 복사하고 이곳을 클릭한 뒤 Ctrl+V를 누르세요.
+    </div>
+    {selected&&<p>선택한 파일 · {selected}</p>}
     {dirty&&<p>수정 중인 기준을 저장하거나 취소한 후 분석하세요.</p>}
     {status&&<strong role="status">{status}</strong>}
+    {repeat&&repeat.version===plan.version&&!block&&<div className={s.buttons}>
+      <button type="button" onClick={()=>void start(repeat.source,true)}>같은 PDF 다시 분석</button>
+      <p>구독 한도를 사용합니다. 기존 기준과 다르면 자동 저장을 보류합니다.</p>
+    </div>}
     {error&&<p role="alert" className={s.error}>{error}</p>}
     {pc&&<p>PC 분석 기록 · PDF {pc.pages}쪽 · {new Date(pc.checkedAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})} KST</p>}
     {preview&&<div className={s.rule}>
