@@ -17,6 +17,7 @@ export default function DrawingRecordForm({project,today,member,onActivity,rows,
 }) {
   const [future,setFuture] = useState(false);
   const [identify,setIdentify] = useState(false);
+  const [shareArea,setShareArea] = useState(false);
   const [note,setNote] = useState('');
   const [taskId,setTaskId] = useState('');
   const [saved,setSaved] = useState('');
@@ -28,7 +29,9 @@ export default function DrawingRecordForm({project,today,member,onActivity,rows,
   const task = tasks.find(t=>t.id===taskId);
   const number = drawing.fields.number.value.trim(), version = drawing.fields.version.value.trim();
   const text = rows.map(row=>row.label+' '+statusName[row.status]).join(' · ');
-  const body = '[도면 검토] '+text+(planVersion?' / 공모 기준 v'+planVersion:'')+(note.trim()?'\n'+note.trim():'');
+  const area = drawing.fields.area;
+  const summary = area.details ? '\nDWG 도형 면적 산출'+(shareArea?' · '+area.value+' ㎡ · '+area.source:' · 수치 비공개') : '';
+  const body = '[도면 검토] '+text+(planVersion?' / 공모 기준 v'+planVersion:'')+summary+(note.trim()?'\n'+note.trim():'');
   const reviewedDrawing = identify && (number||version) ? {number,version,url:''} : undefined;
   const duplicate = data.feedback?.find(f=>f.taskId===taskId && f.date===today && f.body===body &&
     (f.reviewedDrawing?.number??'')===(reviewedDrawing?.number??'') && (f.reviewedDrawing?.version??'')===(reviewedDrawing?.version??''));
@@ -70,9 +73,10 @@ export default function DrawingRecordForm({project,today,member,onActivity,rows,
       </div>
       <label>검토 의견 (선택)<textarea rows={2} maxLength={500} value={note} onChange={e=>setNote(e.target.value)} placeholder="팀에 공유할 내용만 적어 주세요."/></label>
       {(number||version)&&<label className={s.check}><input type="checkbox" checked={identify} onChange={e=>setIdentify(e.target.checked)}/>검토 도면번호·개정번호도 공유</label>}
+      {area.details&&<label className={s.check}><input type="checkbox" checked={shareArea} onChange={e=>setShareArea(e.target.checked)}/>DWG 산출 면적과 단위·도형 수·조회 시각도 공유</label>}
       <div className={s.notes}><strong>업무에 저장될 내용</strong><p style={{whiteSpace:'pre-line'}}>{body}</p>
         {reviewedDrawing&&<p>검토 도면 · {[number,version].filter(Boolean).join(' · ')}</p>}
-        <p>프로젝트와 같은 공개 범위로 저장됩니다. 파일과 면적 수치는 포함하지 않습니다.</p>
+        <p>프로젝트와 같은 공개 범위로 저장됩니다. 파일과 객체별 원자료는 전송하지 않습니다.</p>
       </div>
       {!allClear&&<label className={s.check}><input type="checkbox" checked={future} onChange={e=>setFuture(e.target.checked)}/>설계작업에 보완 업무도 등록</label>}
       {future&&<>

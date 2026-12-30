@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile, writeFile, lstat } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { analyze, validJob, validAmendment, PcError } from './analysis.mjs';
+import { streamCad, validCadJob } from './cad.mjs';
 
 const origin='https://arch-reference.vercel.app';
 const port=43877;
@@ -27,6 +28,7 @@ async function paired(key){
 
 export function helperServer({run=analyze,check=paired}={}){
   let locked=false;
+  let readingCad=false;
   const rate=[];
   return createServer({headersTimeout:10000,requestTimeout:20000,maxHeaderSize:8192},async(req,res)=>{
     const h=req.headers;
@@ -36,7 +38,7 @@ export function helperServer({run=analyze,check=paired}={}){
         'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'"});
       res.end(json===undefined?'':JSON.stringify(json));
     };
-    if(h.host!==address+':'+port || h.origin!==origin || !['/v1/analyze','/v1/amend','/v1/status','/v1/pending'].includes(req.url))
+    if(h.host!==address+':'+port || h.origin!==origin || !['/v1/analyze','/v1/amend','/v1/status','/v1/pending','/v1/cad'].includes(req.url))
       return send(403,{error:'허용된 기기에서 회사 사이트로 접속하세요.'});
     res.setHeader('Access-Control-Allow-Origin',origin);
     res.setHeader('Vary','Origin');
@@ -65,11 +67,25 @@ export function helperServer({run=analyze,check=paired}={}){
       const data=[];
       for await(const chunk of req)data.push(chunk);
       job=JSON.parse(Buffer.concat(data).toString('utf8'));
+      if(req.url==='/v1/cad'&&(+h['content-length']>2048||!validCadJob(job)))return send(400,{error:'열려 있는 DWG와 검토 범위를 확인하세요.'});
       if(req.url==='/v1/analyze'&&!validJob(job))return send(400,{error:'읽을 수 있는 지침서 본문과 공모명을 확인하세요.'});
       if(req.url==='/v1/amend'&&!validAmendment(job))return send(400,{error:'추가 문서 본문과 기존 제출물 점검 기준을 확인하세요.'});
       if(!await check(key))return send(403,{error:'다른 브라우저가 이 PC와 연결되어 있습니다. 처음 연결한 브라우저를 사용하세요.'});
     }catch{return send(400,{error:'기기 연결이나 요청 형식을 확인하세요.'});}
-    if(req.url==='/v1/status')return send(200,{version:1,amendments:true,busy:locked,pending:await hasPdf()});
+    if(req.url==='/v1/status')return send(200,{version:1,amendments:true,cad:1,busy:locked,pending:await hasPdf()});
+    if(req.url==='/v1/cad'){
+      if(readingCad)return send(409,{error:'도면을 읽고 있습니다. 완료 후 다시 시도하세요.'});
+      readingCad=true;
+      const emit=record=>{if(!res.destroyed&&!res.writableEnded)res.write(JSON.stringify(record)+'\n');};
+      try{
+        res.writeHead(200,{'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store',
+          'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'"});
+        res.flushHeaders();
+        await streamCad(job,ac.signal,emit);
+      }catch{emit({kind:'error',code:'read'});}
+      finally{readingCad=false;res.end();}
+      return;
+    }
     if(req.url==='/v1/pending'){
       if(!await hasPdf())return send(404);
       const pdf=await readFile(pending).catch(()=>null);
