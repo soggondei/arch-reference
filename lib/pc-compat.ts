@@ -1,5 +1,5 @@
 import { compareAmendment, type amendmentBase } from './amendment';
-import type { PcAnalysis } from './pc-guideline';
+import { sameRequirements, type PcAnalysis } from './pc-guideline';
 import type { SubmissionPlan } from './submission-check';
 
 type Page={page:number;text:string};
@@ -50,8 +50,20 @@ export function compatibleComparison(input:unknown,pages:Page[],title:string,pla
   if(!changes.length||kind==='unknown')throw new Error('기존 연결 프로그램은 변경 전후 값이 명시된 쪽수·ZIP 용량만 처리합니다. Windows에 다시 로그인한 후 새 연결 프로그램으로 검토하세요.');
   const comparison=compareAmendment({projectTitle:title,identity:title,kind,issued:dates.length===1?dates[0]:'',
     disposition:'changes',changes},pages,title,plan,digest,origin);
-  // Older agents return full plans and cannot flag unsupported amendments reliably.
-  // Never publish a partial comparison without human review.
-  comparison.review=true;
+  // Older helpers only return full plans. Require a match on every machine
+  // condition, not just the field that changed. Complex supplements stay manual.
+  const matches=merged.rules.length===plan.rules.length && merged.rules.every(r=>
+    r && typeof r.title==='string' && typeof r.a3Landscape==='boolean' &&
+    typeof r.formats==='string' && typeof r.maxPages==='string' && typeof r.filename==='string') &&
+    merged.zip===!!plan.archive && sameRequirements(comparison.draft,{
+      ...plan,archive:merged.zip?{maxMB:merged.maxMB,pinName:merged.pinName}:undefined,
+      rules:merged.rules.map(r=>({id:'',title:r.title,formats:r.formats,filename:r.filename,maxPages:r.maxPages,
+        a3Landscape:r.a3Landscape,source:'',manual:'',drawing:'',revision:''})),
+    });
+  const statements=full.split('\n').map(compact).filter(s=>/(정정|조정|변경|삭제|완화|허용|추가제출|필수|의무|수정|예외|제외)/.test(s))
+    .filter(s=>!/(정정공고|변경공고|정정대상|변경대상|변경전변경후|변경하지않|변경없)/.test(s));
+  const simple=pages.length===1 && changes.length===1 && statements.length===1 &&
+    statements[0]===compact(changes[0].quote) && /(?:변경|정정|조정)(?:합니다|한다|함)\.?$/.test(statements[0]);
+  if(!corroborated||!matches||!simple||!origin||comparison.sample)comparison.review=true;
   return {...comparison,legacy:true,corroborated};
 }
