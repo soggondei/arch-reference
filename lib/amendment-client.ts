@@ -1,5 +1,6 @@
 import { amendmentBase, compareAmendment } from './amendment';
-import { ask, pdfDigest, pdfPages } from './pc-client';
+import { ask, pcStatus, pdfDigest, pdfPages } from './pc-client';
+import { mergedPages, compatibleComparison } from './pc-compat';
 import type { SubmissionPlan } from './submission-check';
 
 export async function analyzeSupplement(file:File,guide:File|undefined,title:string,plan:SubmissionPlan,
@@ -17,7 +18,14 @@ export async function analyzeSupplement(file:File,guide:File|undefined,title:str
   if(new TextEncoder().encode(JSON.stringify(body)).length>600000)
     throw new Error('비교할 문서가 너무 큽니다. 원본 연결을 해제하고 현재 등록된 기준과 비교하세요.');
   signal.throwIfAborted();
+  const {legacy}=await pcStatus(signal);
   progress('내 PC Codex 비교 중 · '+(original?'지침서 '+original.length+'쪽 + ':'')+'추가 문서 '+pages.length+'쪽');
+  if(legacy){
+    const job={title,pages:mergedPages(title,base,pages,original)};
+    const {result}=await (await ask('analyze',job,signal,true)).json();
+    signal.throwIfAborted();
+    return {type:'result' as const,comparison:compatibleComparison(result,pages,title,plan,digest,!!original)};
+  }
   const {result}=await (await ask('amend',body,signal)).json();
   signal.throwIfAborted();
   return {type:'result' as const,comparison:compareAmendment(result,pages,title,plan,digest,!!original)};

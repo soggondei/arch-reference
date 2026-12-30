@@ -11,6 +11,7 @@ type Change={target:string;field:keyof typeof fields;before:string;after:string;
 type Result={projectTitle:string;kind:keyof typeof kindName;issued:string;identity:string;disposition:'changes'|'unchanged'|'review';changes:Change[]};
 export type Comparison={
   record:AmendmentRecord; quotes:string[]; draft:SubmissionPlan; warnings:string[]; review:boolean; sample:boolean;
+  legacy?:boolean; corroborated?:boolean;
 };
 const compact=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/\s+/gu,'');
 const key=(s:string)=>compact(s).replace(/건립|신축|설계공모|건축설계|공사|[·()\-]/gu,'');

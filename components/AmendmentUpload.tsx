@@ -130,6 +130,7 @@ export default function AmendmentUpload({project,plan,disabled,dirty,original,se
     {error&&<p className={s.error} role="alert">{error}</p>}
     {last&&<>
       <Summary entry={last.record} quotes={last.quotes}/>
+      {last.legacy&&<p>기존 연결 프로그램 · 쪽수·용량 변경만 대조했습니다. {last.corroborated?'Codex 분석과 수치가 일치합니다.':'문서에서 직접 읽은 수치입니다. Codex가 같은 값을 확인하지 못했습니다.'} Windows에 다시 로그인하면 전체 비교 기능이 켜집니다.</p>}
       {last.warnings.length>0?<div className={s.warnings} role="alert">{last.warnings.map(w=><div key={w}>{w}</div>)}</div>
         :!test&&last.review&&!last.sample&&<div className={s.buttons}><button type="button" disabled={blocked}
           onClick={()=>{stage(last.draft);reset();}}>변경안을 편집 화면에 적용</button><p>내용을 확인한 후 공유 기준 저장을 눌러야 등록됩니다.</p></div>}
