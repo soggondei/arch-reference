@@ -42,11 +42,11 @@ export async function pendingPdf(signal:AbortSignal){
   const data=await (await ask('pending',{},signal)).blob();
   return new File([data],'guideline.pdf',{type:'application/pdf'});
 }
-export async function pcAnalyze(file:File,title:string,plan:SubmissionPlan,signal:AbortSignal,progress:(s:string)=>void){
+export async function pcAnalyze(file:File,title:string,plan:SubmissionPlan,signal:AbortSignal,progress:(s:string)=>void,force=false){
   if(!file.size||file.size>40*1024*1024)throw new Error('40MB 이하 지침서 PDF를 선택하세요.');
   const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())),v=>v.toString(16).padStart(2,'0')).join('');
   signal.throwIfAborted();
-  if(plan.codex?.pc?.digest===digest)return {kind:'duplicate' as const};
+  if(!force&&plan.codex?.pc?.digest===digest)return {kind:'duplicate' as const};
   const doc=await readGuidelinePdf(file,signal,(n,total)=>progress('PDF 읽는 중 · '+n+' / '+total+'쪽'));
   const pages=doc.pages;
   doc.close();

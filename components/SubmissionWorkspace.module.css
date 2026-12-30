@@ -3,6 +3,8 @@
 .guide {min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:.75rem;background:#f1f6f4;padding:1.1rem;border:1px solid #cbded8;border-radius:9px}
 .guide blockquote {color:#526664;border-left:3px solid #adcdc5;padding-left:.75rem;font-size:.83rem;}
 .guide .rule {background:white;}
+.paste {border:1px dashed #8eafa5;border-radius:.5rem;padding:.8rem 1rem;background:#fff;color:#405958;font-size:.82rem;cursor:text}
+.paste:focus {outline:2px solid #0f766e;outline-offset:2px;background:#f8fffd}
 .guide .check {flex-wrap:wrap}
 .guide .warnings {display:grid;gap:.35rem;padding:.75rem 1rem;border:1px solid #ead9bb;background:#fffaef;color:#74411a;font-size:.81rem;border-radius:7px}
 .importRow {display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;min-width:0}
