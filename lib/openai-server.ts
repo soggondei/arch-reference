@@ -1,4 +1,5 @@
-import { cookies, headers } from 'next/headers';
+import { cookies } from 'next/headers';
+import { getVercelOidcToken } from '@vercel/oidc';
 import { createHash } from 'node:crypto';
 import { cookieName, database, deviceKeyFormat } from '@/app/api/_personal';
 
@@ -12,6 +13,7 @@ type Params = {
   maxTokens:number;
   schema?: {name:string;schema:Record<string,unknown>};
   signal?:AbortSignal;
+  onComplete?:(receipt:{model:string;via:string;tokens:number})=>void;
 };
 const model='gpt-5.3-codex';
 const attempts = new Map<string,number[]>();
@@ -36,13 +38,12 @@ async function checkDevice() {
 // The server uses its own deployment identity. No desktop login tokens or client keys.
 async function provider() {
   const direct=process.env.OPENAI_API_KEY?.trim();
-  const gateway=process.env.AI_GATEWAY_API_KEY?.trim() || (process.env.VERCEL==='1' &&
-    ((await headers()).get('x-vercel-oidc-token') || process.env.VERCEL_OIDC_TOKEN));
-  if(direct) return {key:direct,model,url:'https://api.openai.com/v1/responses'};
-  if(gateway) return {key:gateway,model:'openai/'+model,url:'https://ai-gateway.vercel.sh/v1/responses'};
+  if(direct) return {key:direct,model,url:'https://api.openai.com/v1/responses',via:'OpenAI'};
+  const gateway=process.env.AI_GATEWAY_API_KEY?.trim() || await getVercelOidcToken().catch(()=>null);
+  if(gateway) return {key:gateway,model:'openai/'+model,url:'https://ai-gateway.vercel.sh/v1/responses',via:'Vercel AI Gateway'};
   throw new OpenAIError('Codex 연결 설정을 확인해 주세요. 서버에 OpenAI 키 또는 Vercel AI Gateway 인증이 필요합니다.');
 }
-export async function openAIText({instructions,input,maxTokens,schema,signal}:Params) {
+export async function openAIText({instructions,input,maxTokens,schema,signal,onComplete}:Params) {
   try {
     await checkDevice();
     const config=await provider();
@@ -59,9 +60,13 @@ export async function openAIText({instructions,input,maxTokens,schema,signal}:Pa
       })
     });
     if(!res.ok){
-      if(res.status===429 || res.status===402) throw new OpenAIError('Codex 사용량 또는 요청 한도에 도달했습니다. 잠시 후 다시 시도하거나 관리자에게 문의하세요.',429);
-      if([401,403,404].includes(res.status)) throw new OpenAIError('서버의 Codex 모델 사용 권한을 확인해 주세요.');
-      throw new OpenAIError('Codex 분석에 실패했습니다. 자료 형식이나 분량을 확인한 후 다시 시도하세요.',502);
+      const error=(await res.json().catch(()=>null))?.error;
+      const issue=error?.code??error?.type;
+      if(res.status===402 || ['insufficient_quota','insufficient_funds','credits_exhausted'].includes(issue))
+        throw new OpenAIError(config.via+'에서 Codex 이용 한도가 부족합니다. 관리자에게 결제 설정과 크레딧 확인을 요청하세요.',402);
+      if(res.status===429) throw new OpenAIError(config.via+' 요청 한도에 도달했습니다. 잠시 후 다시 시도하세요.',429);
+      if([401,403,404].includes(res.status)) throw new OpenAIError(config.via+' 인증 또는 Codex 모델 사용 권한을 확인해 주세요. ('+res.status+')');
+      throw new OpenAIError(config.via+'에서 Codex 분석에 실패했습니다. ('+res.status+') 자료 형식이나 분량을 확인하세요.',502);
     }
     const body=await res.json();
     if(body.status!=='completed' || !Array.isArray(body.output)) throw new OpenAIError('분석이 끝나지 않았습니다. 자료를 나눠 다시 시도하세요.',502);
@@ -70,6 +75,8 @@ export async function openAIText({instructions,input,maxTokens,schema,signal}:Pa
       for(const item of part.content) if(item.type==='output_text' && typeof item.text==='string') result.push(item.text);
     }
     if(!result.join('').trim()) throw new OpenAIError('분석 결과를 받지 못했습니다. 원문을 확인해 주세요.',502);
+    onComplete?.({via:config.via,model:typeof body.model==='string'&&/^(openai\/)?gpt-[a-z0-9.-]+$/.test(body.model)?body.model:model,
+      tokens:Number.isSafeInteger(body.usage?.total_tokens)?body.usage.total_tokens:0});
     return result.join('').trim();
   } catch(e) {
     if(e instanceof OpenAIError) throw e;

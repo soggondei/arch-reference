@@ -14,6 +14,7 @@ export async function analyzeGuide(file:File,ai:boolean,signal:AbortSignal,progr
   const total=doc.pages.length;
   const warnings=new Set(doc.warnings);
   const items:Findings['items']=[];
+  const receipts:{model:string;via:string;tokens:number}[]=[];
   let analyzed=0;
   try {
     const pages=doc.pages.map(p=>({...p,...(needsImage(p.text)?{image:'pending'}:{})}));
@@ -45,6 +46,7 @@ export async function analyzeGuide(file:File,ai:boolean,signal:AbortSignal,progr
           }
           // Reject anything outside this batch, including unexpected API responses.
           const result=validateFindings(value,readable);
+          if(typeof value.receipt?.model==='string'&&typeof value.receipt?.via==='string')receipts.push(value.receipt);
           items.push(...result.items);
           for(const w of result.warnings)warnings.add(w);
           analyzed+=readable.length;
@@ -66,6 +68,6 @@ export async function analyzeGuide(file:File,ai:boolean,signal:AbortSignal,progr
     if(analyzed<total)warnings.add((total-analyzed)+'쪽은 Codex가 분석하지 못했거나 기기 추출만 사용했습니다. 원문의 표, 스캔 이미지와 예외 조건은 직접 대조하세요.');
     const unique=consolidate(items);
     if(unique.length>80)warnings.add('후보가 많아 처음 80개만 표시합니다. 자료를 나눠서 확인하세요.');
-    return {items:unique.slice(0,80),warnings:[...warnings],total,analyzed};
+    return {items:unique.slice(0,80),warnings:[...warnings],total,analyzed,receipts};
   }finally{doc.close();}
 }
