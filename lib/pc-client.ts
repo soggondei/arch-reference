@@ -3,6 +3,7 @@ import { pcDraft, sameRequirements } from './pc-guideline';
 import { planError, type SubmissionPlan } from './submission-check';
 
 const endpoint='http://127.0.0.1:43877/v1/';
+const drawingEndpoint='http://127.0.0.1:43878/v1/';
 const previousEndpoint='http://127.0.0.1:43876/v1/';
 const pairing='lv-local-guide-browser-v1';
 
@@ -20,7 +21,7 @@ export async function ask(path:'analyze'|'amend'|'status'|'pending'|'cad',body:o
   const timeout=AbortSignal.timeout(path==='cad'?930000:path==='analyze'||path==='amend'?270000:15000);
   let response:Response;
   try{
-    response=await fetch((previous?previousEndpoint:endpoint)+path,{
+    response=await fetch((path==='cad'?drawingEndpoint:previous?previousEndpoint:endpoint)+path,{
       method:'POST',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',
       headers:{'Content-Type':'application/json','X-LV-Browser':browserId()},
       body:JSON.stringify(body),signal:AbortSignal.any([signal,timeout]),
@@ -30,6 +31,7 @@ export async function ask(path:'analyze'|'amend'|'status'|'pending'|'cad',body:o
     // A failed status probe has no side effects. Never retry analysis or send
     // the job twice after a timeout, pairing rejection or Codex error.
     if(path==='status'&&!previous&&!timeout.aborted&&e instanceof TypeError)return ask(path,body,signal,true);
+    if(path==='cad')throw new Error('이 PC에서 LV LAB DWG 연결 앱을 실행하세요. 기존에 연결한 회사 사이트와 같은 브라우저에서 로컬 연결을 확인하세요.');
     throw new Error(timeout.aborted?'PC 응답 시간이 초과됐습니다. 연결 상태를 확인하세요.':'이 PC의 연결 프로그램을 실행하고 브라우저의 로컬 네트워크 접근을 허용하세요.');
   }
   if(!response.ok){
@@ -42,7 +44,7 @@ export async function ask(path:'analyze'|'amend'|'status'|'pending'|'cad',body:o
 export async function pcStatus(signal:AbortSignal){
   const result=await (await ask('status',{},signal)).json();
   if(result.version!==1)throw new Error('연결 프로그램 버전을 확인하세요.');
-  return {busy:result.busy===true,pending:result.pending===true,legacy:result.amendments!==true,cad:result.cad===1};
+  return {busy:result.busy===true,pending:result.pending===true,legacy:result.amendments!==true};
 }
 export async function pendingPdf(signal:AbortSignal){
   const {legacy}=await pcStatus(signal);

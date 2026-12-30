@@ -1,4 +1,4 @@
-import { ask, pcStatus } from './pc-client';
+import { ask } from './pc-client';
 import { extractDrawingLabels } from './drawing-labels';
 
 type CadEntity = {handle:string;layer:string};
@@ -100,7 +100,6 @@ async function request(job:Job,signal:AbortSignal,progress?:Progress) {
 }
 
 export async function cadDocuments(signal:AbortSignal):Promise<CadListing> {
-  if(!(await pcStatus(signal)).cad) throw new Error('이전 PC 연결 프로그램이 실행 중입니다. 최신 LV LAB Codex 시작 바로가기를 실행한 뒤 목록을 다시 불러오세요.');
   return await request({op:'list'},signal) as CadListing;
 }
 export async function cadScan(name:string,scope:CadScan['scope'],signal:AbortSignal,progress:Progress):Promise<CadScan> {

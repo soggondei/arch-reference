@@ -163,6 +163,8 @@ function AreaSelection({scan, onApply, onInvalidate, applied, disabled}:Props) {
     <div>
       <strong>{scope} {scan.total.toLocaleString('ko-KR')}개 중 면적 후보 {shapes.length.toLocaleString('ko-KR')}개</strong>
       <p>{stamp} · {stats}</p>
+      {shapes.length>0&&shapes.every(o=>o.type==='hatch')&&
+        <p className={s.warn}>면적 후보가 모두 해치입니다. 표의 음영이나 강조 표시도 면적을 가지므로 도면에서 실제 경계인지 확인하세요.</p>}
       {partial&&<p className={s.warn} role="alert">일부 객체를 읽지 못했습니다. 누락된 경계를 확인하거나 필요한 도형만 선택해서 다시 읽으세요.</p>}
     </div>
     {!shapes.length ? <p>면적을 읽을 수 있는 닫힌 도형이 없습니다. 모형 공간에서 경계를 확인하세요.</p> : <>
@@ -216,6 +218,7 @@ function AreaSelection({scan, onApply, onInvalidate, applied, disabled}:Props) {
           return <div key={o.handle} className={s.row} data-sign={sign} data-focus={focus===o.handle}>
             <div>
               <strong>{showArea(o.area)}</strong> <span>{types[o.type]}</span>
+              {!!factor&&<p>CAD 원면적 {display.format(o.area)} 단위²{!scaleChecked?' · 환산값은 단위 확인 전입니다.':''}</p>}
               <p>{o.layer} · {o.bounds?<button type="button" className={s.handle}
                 aria-label={'#'+o.handle+' 위치 표시'} aria-pressed={focus===o.handle}
                 onClick={()=>locate(focus===o.handle?'':o.handle)}>#{o.handle}</button>:'#'+o.handle}</p>
