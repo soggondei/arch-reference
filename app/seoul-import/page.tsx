@@ -4,7 +4,7 @@ import { useState, useCallback, useMemo } from 'react';
 import { Reference, RefType, REF_TYPE_LABEL, REF_TYPE_COLOR } from '@/lib/types';
 import { addRef, generateId, getRefs } from '@/lib/store';
 import { SeoulImportItem } from '@/app/api/seoul-import/route';
-import { SimilarRefsResult } from '@/app/api/similar-refs/route';
+import type { SimilarRefsResult } from '@/app/api/similar-refs/route';
 import Link from 'next/link';
 
 interface ImportState { checked: boolean; saved: boolean; }
@@ -66,13 +66,16 @@ export default function SeoulImportPage() {
   async function fetchSimilar(item: SeoulImportItem) {
     setSimilar({ seq: item.cpttMstSeq, title: item.title, imageUrl: item.imageUrl, loading: true, result: null, error: '' });
     try {
-      const params = new URLSearchParams({ imageUrl: item.imageUrl, title: item.title });
-      const res = await fetch(`/api/similar-refs?${params}`);
+      const res = await fetch('/api/similar-refs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageUrl: item.imageUrl, title: item.title }),
+      });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || '분석 실패');
-      setSimilar(prev => prev ? { ...prev, loading: false, result: data } : null);
+      setSimilar(prev => prev?.seq === item.cpttMstSeq ? { ...prev, loading: false, result: data } : prev);
     } catch (err) {
-      setSimilar(prev => prev ? { ...prev, loading: false, error: err instanceof Error ? err.message : '실패' } : null);
+      setSimilar(prev => prev?.seq === item.cpttMstSeq ? { ...prev, loading: false, error: err instanceof Error ? err.message : '실패' } : prev);
     }
   }
   const PAGE_UNIT = 20;
@@ -523,7 +526,7 @@ export default function SeoulImportPage() {
                 <div className="text-center py-14">
                   <div className="w-6 h-6 border-2 border-zinc-200 border-t-zinc-700 rounded-full animate-spin mx-auto mb-3" />
                   <p className="text-sm text-zinc-500">이미지 분석 중...</p>
-                  <p className="text-xs text-zinc-400 mt-1">Claude Vision으로 건축 특성을 추출하고 있습니다</p>
+                  <p className="text-xs text-zinc-400 mt-1">Codex가 건축물의 형태와 재료를 분석하고 있습니다.</p>
                 </div>
               )}
 

@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { NextRequest, NextResponse } from 'next/server';
 
 const production = process.env.NODE_ENV === 'production';
-const cookieName = production ? '__Host-lv-attendance-device' : 'lv-attendance-device';
+export const cookieName = production ? '__Host-lv-attendance-device' : 'lv-attendance-device';
 const maxBodyBytes = 32 * 1024;
 export const deviceKeyFormat = /^[a-f0-9]{64}$/;
 

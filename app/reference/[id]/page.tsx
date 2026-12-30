@@ -93,11 +93,13 @@ export default function ReferencePage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ imageUrl: ref_.imageUrl }),
       });
-      if (!res.ok) return;
+      if (!res.ok) { window.alert((await res.json()).error || 'Codex 연결을 확인하세요.'); return; }
       const { memo } = await res.json() as { memo?: string };
       if (!memo) return;
       setNoteValue(memo);
       setEditingNote(true);
+    } catch {
+      window.alert('Codex 연결을 확인하고 다시 시도하세요.');
     } finally {
       setAiMemoLoading(false);
     }
