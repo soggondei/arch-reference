@@ -15,7 +15,7 @@ const hooks=registerHooks({
 });
 const {amendmentBase,compareAmendment}=await import('../lib/amendment.ts');
 const compatHooks=registerHooks({resolve(name,context,next){
-  if(context.parentURL?.endsWith('/lib/pc-compat.ts')&&name==='./amendment')return next(name+'.ts',context);
+  if(context.parentURL?.endsWith('/lib/pc-compat.ts')&&['./amendment','./pc-guideline'].includes(name))return next(name+'.ts',context);
   return next(name,context);
 }});
 const {mergedPages,compatibleComparison}=await import('../lib/pc-compat.ts');
@@ -185,7 +185,7 @@ test('시험 문서는 운영 공유와 분리할 수 있게 식별하고 시험
   }
 });
 
-test('이전 연결 프로그램에서 문서와 수치를 대조하고 공유 저장은 보류한다',()=>{
+test('이전 연결 프로그램에서 불완전한 분석은 공유 저장을 보류한다',()=>{
   const plan=baseline(), base=amendmentBase(plan);
   const pages=[{page:1,text:[title,'질의회신 2026-07-12','질의 설명서는 몇 쪽입니까?','회신 '+qa.quote].join('\n')}];
   assert.equal(mergedPages(title,base,pages).length,2);
@@ -197,6 +197,21 @@ test('이전 연결 프로그램에서 문서와 수치를 대조하고 공유 �
   assert.equal(compared.warnings.length,0);
   const bad=[{page:1,text:pages[0].text.replace('변경합니다','변경 가능한가요?')}];
   assert.throws(()=>compatibleComparison(model,bad,title,plan,'c'.repeat(64),true));
+});
+
+test('이전 버전은 원본과 문서, 기존 기준, 전체 분석까지 일치하는 단일 변경만 자동 반영한다',()=>{
+  const plan=baseline(),digest='e'.repeat(64);
+  const pages=[{page:1,text:[title,'정정공고 2026-07-12',correction.quote].join('\n')}];
+  const merged={projectTitle:title,rules:amendmentBase(plan).rules,zip:true,maxMB:35,pinName:true};
+  const run=(data=merged,doc=pages,origin=true)=>compatibleComparison(data,doc,title,plan,digest,origin);
+  const proposed=run();
+  assert.equal(proposed.review,false);
+  assert.equal(save(plan,proposed.draft).archive.maxMB,35);
+  assert.equal(run({...merged,maxMB:40}).review,true);
+  assert.equal(run({...merged,pinName:false}).review,true);
+  assert.equal(run(merged,pages,false).review,true);
+  assert.equal(run(merged,[{page:1,text:pages[0].text+'\n별도 파일도 추가 제출한다.'}]).review,true);
+  assert.equal(run(merged,[{page:1,text:'시험용\n'+pages[0].text}]).review,true);
 });
 
 test('숫자, 단위, 상한, 변경 방향, 질문과 답변의 구분이 맞아야 자동 반영한다',()=>{
