@@ -7,7 +7,7 @@ type Surface='wall'|'roof'|'frame'|'glass';
 type Group={floor:number;role:Storey['role'];surface:Surface;start:number;count:number};
 type Model=Mesh&{groups:Group[]};
 type Edge={a:Point;b:Point;dx:number;dy:number;width:number;cuts:Cut[]};
-type Cut={from:number;to:number;kind:Opening['kind']};
+type Cut=Pick<Opening,'kind'|'section'>&{from:number;to:number};
 type Quad=(a:Vec,b:Vec,c:Vec,d:Vec,color:Color,material?:Surface)=>void;
 const eps=1e-7;
 const colors:Record<Facade,Color>={stone:[.83,.76,.65],brick:[.69,.35,.22],metal:[.40,.49,.52],white:[.94,.93,.89]};
@@ -19,7 +19,7 @@ const next=(ring:Point[],i:number)=>ring[(i+1)%ring.length];
 
 // Retain all original CAD vertices in plan coordinates. Only remove points
 // lying on the same straight run, so a window can span a line break.
-function outline(points:Point[]){
+export function wallRing(points:Point[]){
   const ring=massRing(points);
   return ring.filter(([x,y],i)=>{
     const [a,b]=ring[(i+ring.length-1)%ring.length],[u,v]=next(ring,i);
@@ -46,7 +46,7 @@ function walls(ring:Point[],openings:Opening[]){
     }).sort((a,b)=>a.error-b.error);
     if(!matches.length||matches[1]?.error===matches[0].error)fail();
     const {edge,from,to}=matches[0];
-    edge.cuts.push({from,to,kind:o.kind});
+    edge.cuts.push({from,to,kind:o.kind,section:o.section});
   }
   for(const {cuts} of result){
     cuts.sort((a,b)=>a.from-b.from);
@@ -130,13 +130,15 @@ function facade(draw:Quad,edge:Edge,level:Storey,finish:Facade,base:Color){
     rect(l,r,Math.max(b,cap),t,0,tint(wall,1.07));
   }
   let pos=0;
-  for(const {from:l,to:r,kind} of cuts){
-    const sill=kind==='door'?0:Math.min(.9,h*.4),head=Math.min(h-.10,2.4);
+  for(const {from:l,to:r,kind,section} of cuts){
+    if(section&&(!addition||kind!=='window'||!Number.isFinite(section.sill+section.head+section.depth)||
+      section.sill<0||section.head>h||section.depth<=0||section.depth>.25))fail();
+    const sill=section?.sill??(kind==='door'?0:Math.min(.9,h*.4)),head=section?.head??Math.min(h-.10,2.4);
     if(head-sill<.2)fail();
     band(pos,l,0,h);band(l,r,0,sill);band(l,r,head,h);
     // Section dimensions and pane divisions are illustrative. Near a
     // return, limit the inset so adjoining corner windows do not cross.
-    const d=Math.max(0,Math.min(.11,(r-l)*.2,l*.75,(width-r)*.75));
+    const d=Math.max(0,Math.min(section?.depth??.11,(r-l)*.2,l*.75,(width-r)*.75));
     if(d>eps){
       const reveal=tint(wall,.71);
       draw(pt(l,sill),pt(l,sill,d),pt(l,head,d),pt(l,head),reveal);
@@ -152,7 +154,20 @@ function facade(draw:Quad,edge:Edge,level:Storey,finish:Facade,base:Color){
       const from=l+step*i,to=l+step*(i+1);
       const x=from+(i ? .5 : 1)*border,y=to-(i===panels-1?1:.5)*border;
       rect(from,x,s,t,d,frame,'frame');rect(y,to,s,t,d,frame,'frame');
-      rect(x,y,s,t,d,tint([.32,.45,.51],1-(i%3)*.04),'glass');
+      rect(x,y,s,t,d,tint(section?[.15,.245,.31]:[.32,.45,.51],1-(i%3)*.04),'glass');
+    }
+    if(section?.fins&&d>.025){
+      // Both edges of each metal fin are inside the recess. The sill and
+      // head close the ends. Keep this surface separate from wall finishes.
+      const n=Math.min(96,Math.max(1,Math.round((r-l)/.235)));
+      const front=.012,back=d-.01;
+      for(let i=0;i<n;i++){
+        const center=l+(i+.5)*(r-l)/n,x=center-.033,y=center+.033;
+        rect(x,y,sill,head,front,[.83,.72,.55],'frame');
+        draw(pt(x,sill,back),pt(x,sill,front),pt(x,head,front),pt(x,head,back),[.42,.36,.29],'frame');
+        draw(pt(y,sill,front),pt(y,sill,back),pt(y,head,back),pt(y,head,front),[.54,.44,.32],'frame');
+        draw(pt(y,sill,back),pt(x,sill,back),pt(x,head,back),pt(y,head,back),[.33,.30,.25],'frame');
+      }
     }
     pos=r;
   }
@@ -166,7 +181,7 @@ export function buildMesh(storeys:Storey[],material:Facade,existingFinish:'unkno
     if(!s||!Number.isInteger(s.floor)||!['existing','addition','stair'].includes(s.role)||
       !Array.isArray(s.openings)||s.openings.length>256||!Number.isFinite(s.bottom)||!Number.isFinite(s.top)||
       s.bottom< -1000||s.top>3000||s.top-s.bottom<.05)fail();
-    return {...s,ring:outline(s.ring)};
+    return {...s,ring:wallRing(s.ring)};
   }).sort((a,b)=>a.bottom-b.bottom);
   if(levels.reduce((n,r)=>n+r.openings.length,0)>1200)fail();
   const mesh:Model={positions:[],normals:[],colors:[],groups:[]};

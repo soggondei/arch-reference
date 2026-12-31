@@ -8,7 +8,7 @@ export type PhotoOverlayInput={
   /** Any nonzero pixel protects a foreground object, including its original alpha. */
   protect?:Uint8Array;light?:'left'|'right'|'flat';
 };
-type Triangle={i:number;left:number;right:number;top:number;bottom:number;area:number};
+type Triangle={i:number;left:number;right:number;top:number;bottom:number;area:number;surface:string};
 const clamp=(n:number)=>Math.max(0,Math.min(1,n));
 const bad=():never=>{throw new Error('증축층의 투영 범위가 올바르지 않습니다. 사진과 기준점의 순서를 확인하세요.');};
 const fract=(x:number)=>x-Math.floor(x);
@@ -33,7 +33,7 @@ function illumination(rgba:Uint8ClampedArray,w:number,h:number){
 
 function projectSurface({camera,width,height}:PhotoOverlayInput,mesh:Mesh,existing:boolean){
   const {positions:p,normals:n,colors}=mesh;
-  const groups=(mesh as Mesh&{groups?:{role:string}[]}).groups;
+  const groups=(mesh as Mesh&{groups?:{role:string;start:number;count:number;surface:string}[]}).groups;
   if(!p.length||p.length%9||p.length>1800000||n.length!==p.length||colors.length!==p.length||
       !p.every(Number.isFinite)||!n.every(Number.isFinite)||!colors.every(c=>c>=0&&c<=1)||
       groups?.some(g=>g.role!==(existing?'existing':'addition')))
@@ -51,10 +51,13 @@ function projectSurface({camera,width,height}:PhotoOverlayInput,mesh:Mesh,existi
     screen[i]=u;screen[i+1]=v;screen[i+2]=q;
   }
   if(high<=base)bad();
+  let group=0;
   for(let i=0;i<p.length;i+=9){
     // The bottom cap belongs inside the existing building. Drawing it would
     // erase the top of the photographed façade when looking up from the street.
-    if(n[i+2]<-.99)continue;
+    // Window heads also face down. Keep them to close the reveal above the glass.
+    if(n[i+2]<-.99&&p[i+2]<=base+1e-7)continue;
+    while(groups?.[group]&&i>=3*(groups[group].start+groups[group].count))group++;
     const a=screen[i],b=screen[i+1],c=screen[i+3],d=screen[i+4],e=screen[i+6],f=screen[i+7];
     const area=(c-a)*(f-b)-(d-b)*(e-a);
     if(area>=-1e-10)continue; // outward CCW in CAD, y points down in the image
@@ -63,7 +66,7 @@ function projectSurface({camera,width,height}:PhotoOverlayInput,mesh:Mesh,existi
     if(left>=right||top>=bottom)continue;
     work+=(right-left)*(bottom-top);
     if(work>90000000)throw new Error('투영 범위가 너무 큽니다. 사진 해상도를 줄이고 기준점을 확인하세요.');
-    triangles.push({i,area,left,right,top,bottom});
+    triangles.push({i,area,left,right,top,bottom,surface:groups?.[group]?.surface??'wall'});
   }
   // The horizontal gradient of the camera around the model centre gives
   // the same image-space sun direction on all the facets of a façade.
@@ -110,7 +113,7 @@ export function photoOverlay(input:PhotoOverlayInput){
       const horizontal=nx*rx+ny*ry;
       const sun=lightSide?clamp(.28+lightSide*horizontal*.91+nz*.59):.38;
       const gain=exposure*(.79+sun*.42);
-      const face=Math.abs(nz)<.01;
+      const face=t.surface==='wall'&&Math.abs(nz)<.01;
       const zinc=face&&finish==='metal';
       // Horizontal distance along this wall, in real metres. The supplied
       // mesh already has seams, reveals and coping, so keep their positions.
@@ -140,7 +143,11 @@ export function photoOverlay(input:PhotoOverlayInput){
           const height=clamp(z/(high-base));
           const distance=l*ua+m*ub+r*uc;
           let scale=1,highlight=0;
-          if(zinc){
+          if(t.surface==='glass'){
+            // Keep the rhythm of the recessed glazing readable at street scale.
+            scale=.65+.6*height;
+            highlight=height*20+Math.sin(distance*2+z)*4;
+          }else if(zinc){
             // Soft, directional sky reflection over cool satin metal.
             scale=.93+.18*height;
             highlight=5+height*11;

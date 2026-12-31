@@ -1,0 +1,43 @@
+.studio,.stage,.queue,.street,.stats{display:grid;grid-template-columns:minmax(0,1fr);gap:.75rem}
+.studio{container-type:inline-size;margin-top:1.25rem;border-top:1px solid #adc7b8;padding-top:1.45rem}
+.studio button{white-space:normal;word-break:keep-all}
+.studio button.run{justify-self:start;background:#105843;color:white;border-color:#105843}
+.studio button.run:hover{background:#083e32}
+.picks,.duo,.triplet{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.7rem}
+.studio .picks button{display:grid;grid-template-columns:1.85rem 1fr;gap:.1rem .75rem;text-align:left;align-items:center;min-width:0;padding:.85rem}
+.picks span{width:1.85rem;height:2.8rem;grid-row:span 2;border:1px solid #0002;border-radius:.2rem}
+.metal{background:repeating-linear-gradient(90deg,#85969c,#616e72 7px,#43565d 8px)}
+.brick{background:repeating-linear-gradient(#aa5945,#a95d45 5px,#daa78f 5px,#daa78f 6px)}
+.stone{background:repeating-linear-gradient(90deg,#e1ceac,#e1ceac 3px,#52473b 3px,#514f4e 6px)}
+.picks button[aria-pressed=true] small{color:#ddefe9}
+.picks strong{font-size:.95rem}
+.studio .picks small{font-weight:500;font-size:.78rem}
+.actions,.title,.street figcaption{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.actions label{display:grid;gap:.3rem;flex:1 0 8rem;font-size:.8rem;font-weight:650}
+.actions select{color:inherit;width:100%;min-width:0;box-sizing:border-box;height:2.4rem;border-radius:.4rem;background:white;font:inherit;font-size:.88rem;border:1px solid #b5cec1;padding:.15rem .4rem}
+.actions h4{margin-right:auto}
+.queue,.street{background:#f1f6f3;border:1px solid #d4e4db;border-radius:.7rem;padding:1rem;gap:.55rem}
+.queue [role=status]{font-weight:700;color:#0e6749}
+.duo{grid-template-columns:repeat(2,minmax(0,1fr))}
+.duo article,.street figure{border:1px solid #d4e4db;border-radius:.62rem;background:white;overflow:hidden;min-width:0}
+.duo img,.duo article canvas{display:block;width:100%;height:auto;aspect-ratio:8/5;object-fit:contain;background:#f1f5f7;max-height:none}
+.title,.stats,.street figcaption{padding:.8rem;justify-content:space-between}
+.stats{gap:.3rem;font-size:.86rem}
+.stats .actions{margin-top:.36rem}
+.street figcaption{font-size:.84rem;font-weight:650;padding:.6rem}
+.studio .stats button,.street figcaption button{padding:.36rem .52rem;font-size:.77rem}
+@container(max-width:710px){
+  .picks{grid-template-columns:1fr;gap:.4rem}
+  .studio .picks button{grid-template-columns:1.2rem 1fr auto;padding:.6rem .75rem}
+  .picks span{height:1.55rem;width:1.2rem;grid-row:auto}
+  .triplet{grid-template-columns:1fr 1fr}
+  .triplet figure:first-child{grid-column:1/-1}
+  .triplet figure:first-child canvas{max-height:24vh}
+}
+@container(max-width:520px){
+  .duo,.triplet{grid-template-columns:1fr}
+  .triplet figure:first-child canvas{max-height:none}
+  .studio .actions button{font-size:.78rem;padding:.45rem}
+  .studio .picks strong{font-size:.85rem}
+  .street,.queue{padding:.7rem}
+}
