@@ -91,6 +91,32 @@ function slab(draw:Quad,ring:Point[],z:number,up:boolean,other:Point[]=[]){
   }
 }
 
+// Use the same clamped recess, glazing divisions and fins for quantity
+// takeoff and mesh generation, including windows next to a short return.
+function aperture({from:l,to:r,kind,section}:Cut,width:number,h:number,addition:boolean){
+  if(section&&(!addition||kind!=='window'||!Number.isFinite(section.sill+section.head+section.depth)||
+    section.sill<0||section.head>h||section.depth<=0||section.depth>.25))fail();
+  const sill=section?.sill??(kind==='door'?0:Math.min(.9,h*.4)),head=section?.head??Math.min(h-.10,2.4);
+  if(head-sill<.2)fail();
+  const d=Math.max(0,Math.min(section?.depth??.11,(r-l)*.2,l*.75,(width-r)*.75));
+  const border=Math.min(.055,(r-l)*.12);
+  const panels=Math.max(1,Math.min(32,Math.ceil((r-l)/1.5)));
+  const fins=section?.fins&&d>.025?Math.min(96,Math.max(1,Math.round((r-l)/.235))):0;
+  return {sill,head,d,border,panels,fins};
+}
+
+export function additionWalls(level:Storey){
+  const h=level.top-level.bottom;
+  if(level.role!=='addition'||!Number.isFinite(h)||h<=0||level.openings.some(o=>o.kind!=='window'||!o.section))fail();
+  return walls(wallRing(level.ring),level.openings).map(({width,cuts})=>({
+    width,openings:cuts.map(cut=>{
+      const {head,sill,d,border,panels,fins}=aperture(cut,width,h,true);
+      const span=cut.to-cut.from,rise=head-sill;
+      return {span,rise,fins,depth:d,glass:(span-border*(panels+1))*(rise-2*border)};
+    })
+  }));
+}
+
 // Local coordinates along the façade, up from the storey, and inward.
 // Recesses are actual gaps in the wall surface, not glass over an opaque wall.
 function facade(draw:Quad,edge:Edge,level:Storey,finish:Facade,base:Color){
@@ -130,15 +156,12 @@ function facade(draw:Quad,edge:Edge,level:Storey,finish:Facade,base:Color){
     rect(l,r,Math.max(b,cap),t,0,tint(wall,1.07));
   }
   let pos=0;
-  for(const {from:l,to:r,kind,section} of cuts){
-    if(section&&(!addition||kind!=='window'||!Number.isFinite(section.sill+section.head+section.depth)||
-      section.sill<0||section.head>h||section.depth<=0||section.depth>.25))fail();
-    const sill=section?.sill??(kind==='door'?0:Math.min(.9,h*.4)),head=section?.head??Math.min(h-.10,2.4);
-    if(head-sill<.2)fail();
+  for(const cut of cuts){
+    const {from:l,to:r,section}=cut;
+    const {sill,head,d,border,panels,fins}=aperture(cut,width,h,addition);
     band(pos,l,0,h);band(l,r,0,sill);band(l,r,head,h);
     // Section dimensions and pane divisions are illustrative. Near a
     // return, limit the inset so adjoining corner windows do not cross.
-    const d=Math.max(0,Math.min(section?.depth??.11,(r-l)*.2,l*.75,(width-r)*.75));
     if(d>eps){
       const reveal=tint(wall,.71);
       draw(pt(l,sill),pt(l,sill,d),pt(l,head,d),pt(l,head),reveal);
@@ -146,9 +169,8 @@ function facade(draw:Quad,edge:Edge,level:Storey,finish:Facade,base:Color){
       draw(pt(l,sill),pt(r,sill),pt(r,sill,d),pt(l,sill,d),tint(wall,1.06));
       draw(pt(l,head,d),pt(r,head,d),pt(r,head),pt(l,head),tint(wall,.53));
     }
-    const border=Math.min(.055,(r-l)*.12),s=sill+border,t=head-border;
+    const s=sill+border,t=head-border;
     rect(l,r,sill,s,d,frame,'frame');rect(l,r,t,head,d,frame,'frame');
-    const panels=Math.max(1,Math.min(32,Math.ceil((r-l)/1.5)));
     const step=(r-l)/panels;
     for(let i=0;i<panels;i++){
       const from=l+step*i,to=l+step*(i+1);
@@ -156,10 +178,10 @@ function facade(draw:Quad,edge:Edge,level:Storey,finish:Facade,base:Color){
       rect(from,x,s,t,d,frame,'frame');rect(y,to,s,t,d,frame,'frame');
       rect(x,y,s,t,d,tint(section?[.15,.245,.31]:[.32,.45,.51],1-(i%3)*.04),'glass');
     }
-    if(section?.fins&&d>.025){
+    if(fins){
       // Both edges of each metal fin are inside the recess. The sill and
       // head close the ends. Keep this surface separate from wall finishes.
-      const n=Math.min(96,Math.max(1,Math.round((r-l)/.235)));
+      const n=fins;
       const front=.012,back=d-.01;
       for(let i=0;i<n;i++){
         const center=l+(i+.5)*(r-l)/n,x=center-.033,y=center+.033;

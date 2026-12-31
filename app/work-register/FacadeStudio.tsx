@@ -9,6 +9,7 @@ import {renderVisual} from '@/lib/visual-client';
 import {facadeSheet,perspective,streetPair,type Source} from './FacadePrint';
 import {buttonDownload,Plate} from './PhotoCanvas';
 import css from './FacadeStudio.module.css';
+import FacadeCost from './FacadeCost';
 
 type Props={study:BuildingStudy;options:PhotoOptions;source?:Source;aligned:boolean};
 const problem=(e:unknown)=>e instanceof Error?e.message:'외관을 생성하지 못했습니다.';
@@ -22,8 +23,7 @@ function blob(canvas:HTMLCanvasElement){
 const label=(d:Design)=>d.model.id+'안 · '+describe(d);
 function selected(a:Look,b:Look){return a.pattern===b.pattern&&a.finish===b.finish;}
 
-function Studio({study,source,options,aligned}:Props){
-  const [look,choose]=useState(collection[0]);
+function Studio({study,source,options,aligned,look,choose}:Props&{look:Look;choose:(v:Look)=>void}){
   const [images,put]=useState<Record<string,string>>({});
   const [progress,status]=useState(''),[error,report]=useState('');
   const [busy,working]=useState(false);
@@ -173,9 +173,14 @@ function Studio({study,source,options,aligned}:Props){
 
 export default function FacadeStudio(props:Props){
   const [open,toggle]=useState(false);
-  return <section className={css.studio} aria-label="AI 외관 디자인 대안">
+  const studio=useRef<HTMLElement>(null);
+  const [look,choose]=useState(collection[0]);
+  return <><section ref={studio} className={css.studio} aria-label="AI 외관 디자인 대안">
     <h3>05-4　AI 외관 디자인 대안</h3>
     <p>A·B안의 외곽선과 층고를 유지하고 외장재 4종과 창호 3종을 조합합니다. 조합은 05-3의 외장재 설정과 별도로 적용됩니다.</p>
-    {!open?<button type="button" className={css.run} onClick={()=>toggle(true)}>외관 대안 만들기</button>:<Studio {...props}/>}
-  </section>;
+    {!open?<button type="button" className={css.run} onClick={()=>toggle(true)}>외관 대안 만들기</button>:<Studio {...props} look={look} choose={choose}/>}
+  </section>
+  <FacadeCost study={props.study} pose={props.options.pose} look={open?look:undefined}
+    preview={item=>{choose({finish:item.finish,pattern:item.pattern});toggle(true);studio.current?.scrollIntoView({block:'start'});}}/>
+  </>;
 }
