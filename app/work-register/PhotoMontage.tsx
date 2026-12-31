@@ -74,10 +74,10 @@ function marks(el:HTMLCanvasElement,p:Point[],front:boolean,active=-1){
     ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(i+1),x,y+.06*r);
   });
 }
-function comparisonSheet(images:HTMLCanvasElement[],labels:string[],note:string){
+function comparisonSheet(images:HTMLCanvasElement[],labels:string[],note:string,roofs:HTMLCanvasElement[]){
   const w=Math.min(1050,images[0].width),h=Math.round(images[0].height*w/images[0].width);
   const gap=24;
-  const ctx=raster(w*3+4*gap,h+204);
+  const extra=Math.round(w*roofs[0].height/roofs[0].width),ctx=raster(w*3+4*gap,h+extra+242);
   ctx.fillStyle='#f5f6f3';ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
   const font=Math.min(34,Math.max(14,w*.044));
   ctx.font='bold '+font+'px sans-serif';ctx.fillStyle='#154a3d';
@@ -86,39 +86,48 @@ function comparisonSheet(images:HTMLCanvasElement[],labels:string[],note:string)
     const x=gap+(w+gap)*i;
     ctx.drawImage(c,x,86,w,h);
     ctx.font='bold '+font*.87+'px sans-serif';ctx.fillText(labels[i],x,h+136,w);
+    ctx.drawImage(roofs[i],x,h+164,w,extra);
   });
   ctx.font=font*.69+'px sans-serif';ctx.fillStyle='#465b53';
-  ctx.fillText('설계 검토용 합성  ·  지붕 경사와 증축층 창호 미반영  ·  치수는 원도면에서 확인하세요.',gap,h+181,ctx.canvas.width-gap*2);
+  ctx.fillText('아래는 동일 배율의 증축부 확대입니다. 지붕 경사와 증축층 창호는 반영하지 않았습니다. 치수는 원도면에서 확인하세요.',gap,h+extra+214,ctx.canvas.width-gap*2);
   return ctx.canvas;
 }
 
 function Results({source,study,options}:{source:Source;study:BuildingStudy;options:PhotoOptions}){
+  const [zoom,enlarge]=useState(true);
   const [right,choose]=useState(1),[left,from]=useState(0),[ratio,change]=useState(50);
   const [error,report]=useState('');
   const state=useMemo(()=>{
     try{
       const run=matchPhoto(study,source,options);
       const images=[surface(source),...run.variants.map(l=>surface({...source,rgba:l.pixels}))];
-      return {run,images};
+      const {x,y,w,h}=run.crop,k=Math.min(5,1240/w,1050/h);
+      const roofs=images.map(img=>{
+        const ctx=raster(Math.max(1,Math.round(w*k)),Math.max(1,Math.round(h*k)));
+        ctx.drawImage(img,x,y,w,h,0,0,ctx.canvas.width,ctx.canvas.height);
+        return ctx.canvas;
+      });
+      return {run,images,roofs};
     }catch(e){return {error:problem(e)};}
   },[options,source,study]);
   const split=useMemo(()=>{
     if(!state.images)return;
-    const {width:w,height:h}=source,ctx=raster(w,h);
-    ctx.drawImage(state.images[left],0,0);
+    const selected=zoom?state.roofs:state.images;
+    const {width:w,height:h}=selected[0],ctx=raster(w,h);
+    ctx.drawImage(selected[left],0,0);
     const x=Math.round(w*ratio/100);
-    if(x<w)ctx.drawImage(state.images[right],x,0,w-x,h,x,0,w-x,h);
+    if(x<w)ctx.drawImage(selected[right],x,0,w-x,h,x,0,w-x,h);
     if(x&&x<w){ctx.fillStyle='white';ctx.fillRect(x-1,0,Math.max(2,w*.002),h);}
     return ctx.canvas;
-  },[state,source,left,right,ratio]);
+  },[state,left,right,ratio,zoom]);
   if(!state.images||!split)return <p role="alert">{state.error}</p>;
-  const {images,run}=state;
+  const {images,roofs,run}=state;
   const labels=[source.sample?'모델 예시 · 증축 전':'현장사진 · 증축 전',...run.variants.map(v=>v.id+'안　+'+v.add.toFixed(3)+' ㎡')];
   const prefix=source.sample?'ModelTest':'Photo';
   function saveSheet(){
     try{
       const text=source.sample?'모델 예시 비교':'현장사진 증축 비교';
-      buttonDownload(comparisonSheet(images,labels,text+(source.credit?'   ·   '+source.credit:'')),prefix+'_Compare',report);
+      buttonDownload(comparisonSheet(images,labels,text+(source.credit?'   ·   '+source.credit:''),roofs),prefix+'_Compare',report);
     }catch(e){report(problem(e));}
   }
   return <section aria-label="증축 전후 사진 비교" className={css.results}>
@@ -133,8 +142,10 @@ function Results({source,study,options}:{source:Source;study:BuildingStudy;optio
       <button type="button" aria-pressed={left===0&&right===1} onClick={()=>{from(0);choose(1);}}>기존 ↔ A안</button>
       <button type="button" aria-pressed={left===0&&right===2} onClick={()=>{from(0);choose(2);}}>기존 ↔ B안</button>
       <button type="button" aria-pressed={left===1} onClick={()=>{from(1);choose(2);}}>A안 ↔ B안</button>
+      <button type="button" aria-pressed={zoom} onClick={()=>enlarge(!zoom)}>{zoom?'전체 사진 보기':'증축부 확대'}</button>
       <button type="button" className={css.primary} onClick={saveSheet}>비교표 PNG 저장</button>
     </div>
+    <small>{zoom?'두 안의 증축부를 같은 배율로 확대했습니다.':'사진 전체를 표시합니다.'} 아래 경계를 좌우로 움직여 비교하세요.</small>
     <div className={css.wipe}><Plate canvas={split} label="증축 시뮬레이션 겹쳐 보기"/>
       <input type="range" aria-label="전후 비교 경계" min="0" max="100" value={ratio} onChange={e=>change(+e.target.value)}/>
       <div><span>{labels[left]}</span><span>{labels[right]}</span></div>

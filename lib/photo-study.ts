@@ -65,7 +65,17 @@ export function matchPhoto(study:BuildingStudy,image:Raster,opt:PhotoOptions){
   const {roof,world}=datum(study,pose);
   const camera=fitPhotoCamera(world,points,width,height);
   const protect=protection(opt.polygons,width,height);
-  const occluder=buildMesh([{...roof,openings:[],top:roof.top+pose.parapet}],finish);
+  // In steep street views, a step on the far façade can project well below
+  // the upper storey. Extend the depth mask down the continuous façade,
+  // stopping before a setback or the lowest registered level.
+  let bottomZ=roof.bottom;
+  for(const f of study.models[0].floors.slice().reverse()){
+    if(f.role!=='existing'||f.floor>=roof.floor)continue;
+    if(f.floor<pose.lower||Math.abs(f.top-bottomZ)>.002||f.ring.length!==roof.ring.length||
+      !f.ring.every(([x,y])=>roof.ring.some(([u,v])=>Math.hypot(x-u,y-v)<.002)))break;
+    bottomZ=f.bottom;
+  }
+  const occluder=buildMesh([{...roof,bottom:bottomZ,openings:[],top:roof.top+pose.parapet}],finish);
   const variants=study.models.slice(1).map((m,i)=>{
     const addition=m.floors.at(-1);
     if(m.id!==(i?'B':'A')||addition?.role!=='addition'||Math.abs(addition.bottom-roof.top)>.002||
@@ -76,8 +86,18 @@ export function matchPhoto(study:BuildingStudy,image:Raster,opt:PhotoOptions){
     return {...layer,id:m.id,add:m.add,gross:m.gross};
   });
   if(variants.length!==2)throw new Error('A안과 B안의 외곽선을 함께 불러오세요.');
-  let different=0;
+  let different=0,left=width,right=-1,top=height,bottom=-1;
   const [a,b]=variants;
-  for(let i=0;i<a.mask.length;i++)different+=a.mask[i]^b.mask[i];
-  return {variants,error:camera.error,notes:camera.notes,different,clipped:a.clipped||b.clipped};
+  for(let i=0;i<a.mask.length;i++){
+    if(!a.mask[i]&&!b.mask[i])continue;
+    different+=a.mask[i]^b.mask[i];
+    const x=i%width,y=Math.floor(i/width);
+    left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
+  }
+  // The union of A and B fixes one common crop including the original roof.
+  const w=Math.min(width,Math.ceil(Math.max(100,(right-left+1)*1.42,(bottom-top+1)*1.75)));
+  const h=Math.min(height,Math.ceil(Math.max(w*.55,(bottom-top+1)*1.42)));
+  const crop={x:Math.max(0,Math.min(width-w,Math.round((left+right-w)/2))),
+    y:Math.max(0,Math.min(height-h,Math.round(top-(h-bottom+top)*.35))),w,h};
+  return {variants,error:camera.error,notes:camera.notes,different,clipped:a.clipped||b.clipped,crop};
 }

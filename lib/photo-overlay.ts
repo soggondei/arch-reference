@@ -3,7 +3,7 @@ import type {Camera} from './photo-camera';
 
 export type PhotoOverlayInput={
   rgba:Uint8ClampedArray;width:number;height:number;mesh:Mesh;camera:Camera;finish:Facade;
-  /** Existing top storey only. Its eaves hide recessed areas of the proposal. */
+  /** Continuous existing façade below the roof, without openings or stair. */
   occluder?:Mesh;
   /** Any nonzero pixel protects a foreground object, including its original alpha. */
   protect?:Uint8Array;light?:'left'|'right'|'flat';
