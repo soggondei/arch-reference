@@ -6,6 +6,7 @@ import {describe,type Look} from '@/lib/facade-series';
 import {costCsv,costLooks,estimate,exampleRates,measureLooks,rateKeys,rateLabels,rateUnit,sideLabel,validateRates,
   type Estimate,type Orientation,type Rates} from '@/lib/facade-cost';
 import {rateReferences} from '@/lib/facade-sources';
+import ExtensionBudget from './ExtensionBudget';
 import css from './FacadeCost.module.css';
 
 const money=(v:number)=>v.toLocaleString('ko-KR');
@@ -83,7 +84,7 @@ export default function FacadeCost({study,pose,look,preview}:Props){
       }
     }catch(e){notify(message(e));}
   }
-  return <section className={css.cost} aria-label="외관 공사비와 경제성 비교">
+  return <><section className={css.cost} aria-label="외관 공사비와 경제성 비교">
     <h3>05-5　외관 공사비와 경제성 비교</h3>
     <p>{study.count+1}층 전체 둘레의 외장재를 산출합니다. 창호는 05-4와 같은 면에만 배치합니다. 사진이나 AI 실사를 만들지 않아도 계산됩니다.</p>
     <div className={css.context}><b>창호 {placement}</b><span>총 {looks.length}종 × 수정안 A·B</span>
@@ -144,5 +145,7 @@ export default function FacadeCost({study,pose,look,preview}:Props){
       <p>증축층 외벽은 수평 상단을 가정합니다. 창의 상하좌우 마감은 실제 모델의 안쪽 깊이를 적용하며 루버는 날개 수와 길이로 계산합니다. 지붕 경사, 난간, 모서리 철물, 후레싱 및 별도 상세는 제외합니다. 물량은 소수 넷째 자리까지 표시하며 공종별 금액은 원 단위로 반올림합니다.</p>
       {rateReferences.map(ref=><p key={ref.url}><a href={ref.url} target="_blank" rel="noreferrer">{ref.name} ↗</a>　{ref.note}</p>)}
     </details>
-  </section>;
+  </section>
+    <ExtensionBudget study={study} rows={rows} rates={rates} pose={pose}/>
+  </>;
 }
