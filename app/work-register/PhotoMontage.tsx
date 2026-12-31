@@ -135,7 +135,7 @@ function Results({source,study,options}:{source:Source;study:BuildingStudy;optio
 
 export default function PhotoMontage({study,initial}:{study:BuildingStudy;initial?:Seed}){
   const [source,show]=useState<Source>(),[notice,tell]=useState(''),[error,report]=useState('');
-  const [pose,setPose]=useState<PhotoPose>(initial?.pose??{corner:0,front:false,lower:Math.min(2,study.count),parapet:0});
+  const [pose,setPose]=useState<PhotoPose>(initial?.pose??{corner:0,front:true,lower:Math.min(2,study.count),parapet:0});
   const [light,setLight]=useState<PhotoOptions['light']>(initial?.light??'left');
   const [finish,material]=useState<PhotoOptions['finish']>(initial?.finish??'metal');
   const [points,place]=useState<Point[]>(initial?.points??[]),[active,select]=useState(-1);
@@ -332,6 +332,14 @@ export default function PhotoMontage({study,initial}:{study:BuildingStudy;initia
       {drag===null&&!line&&points.length===expected&&<Results source={source} study={study} options={options}/>}
     </>}
     {notice&&<p role="status">{notice}</p>}
+    {!source&&<div className={css.controls}>
+      <label>증축 창호를 배치할 면<select value={pose.front?'one':'two'} onChange={e=>replace({...pose,front:e.target.value==='one'})}>
+        <option value="one">한 면</option><option value="two">모서리 양쪽 두 면</option>
+      </select></label>
+      <label>{pose.front?'평면 기준 창호 방향':'평면 기준 창호 모서리'}<select value={pose.corner} onChange={e=>replace({...pose,corner:+e.target.value})}>
+        {(pose.front?faceLabels:cornerLabels).map((s,i)=><option key={s} value={i}>{s}</option>)}
+      </select></label>
+    </div>}
     <FacadeStudio study={study} options={options} source={source} aligned={drag===null&&!line&&points.length===expected}/>
   </section>;
 }
