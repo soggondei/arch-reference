@@ -1,0 +1,19 @@
+.figures{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
+.figures>div{border-radius:.62rem;padding:.85rem 1rem;background:#eaf2ed;color:#163d33}
+.figures>div:first-child{background:#164a3e;color:#fff}
+.figures>div:first-child small{color:#d7eae4}
+.figures>div:nth-child(2) small{color:#305749}
+.figures b{display:block;font-size:1.06rem;margin-bottom:.26rem}
+.billTitle{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem;padding-top:.72rem}
+.billTitle span{font-weight:650;color:#215646;font-size:.86rem}
+.bill table{min-width:55rem}
+.bill tbody th small{white-space:normal;font-size:.72rem;font-weight:450;max-width:16rem;line-height:1.42}
+.bill tbody th,.bill thead th:first-child{position:sticky;left:0;box-shadow:inset -1px 0 #d6e4dc}
+.bill tfoot th,.bill tfoot td{font-weight:650;background-color:#f3f7f4}
+.bill tfoot .grand>*{background-color:#154a40;color:#fff}
+@container(max-width:620px){
+  .figures{grid-template-columns:1fr}
+  .bill tbody th small{max-width:8rem}
+  .bill td,.bill th{padding:.52rem .42rem;font-size:.8rem}
+  .bill tbody th{white-space:normal;max-width:9rem}
+}
