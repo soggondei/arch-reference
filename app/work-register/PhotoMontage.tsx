@@ -6,6 +6,8 @@ import type {Point} from '@/lib/photo-camera';
 import {matchPhoto,photoGuide,type PhotoOptions,type PhotoPose,type Raster} from '@/lib/photo-study';
 import {snapPhotoPoints} from '@/lib/photo-snap';
 import css from './PhotoMontage.module.css';
+import {raster,surface,buttonDownload,Plate} from './PhotoCanvas';
+import FacadeStudio from './FacadeStudio';
 
 type Seed={dataUrl:string;points:Point[];pose:PhotoPose;polygons?:Point[][];label?:string;finish?:PhotoOptions['finish'];light?:PhotoOptions['light'];sample?:boolean};
 type Source=Raster&{name:string;sample:boolean;credit?:string};
@@ -13,18 +15,6 @@ const problem=(e:unknown)=>e instanceof Error?e.message:'파일과 위치를 확
 const order=(front:boolean)=>front?['왼쪽','오른쪽']:['왼쪽','가까운 모서리','오른쪽'];
 const cornerLabels=['왼쪽 아래','오른쪽 아래','오른쪽 위','왼쪽 위'];
 const faceLabels=['아래','오른쪽','위','왼쪽'];
-function raster(w:number,h:number){
-  const el=document.createElement('canvas');
-  el.width=w;el.height=h;
-  const ctx=el.getContext('2d');
-  if(!ctx)throw new Error('이미지를 표시할 수 없습니다. 다른 브라우저에서 열어 주세요.');
-  return ctx;
-}
-function surface({width:w,height:h,rgba}:Raster){
-  const ctx=raster(w,h);
-  ctx.putImageData(new ImageData(new Uint8ClampedArray(rgba),w,h),0,0);
-  return ctx.canvas;
-}
 async function decode(file:File|string){
   if(typeof file!=='string'&&(!/^image\/(jpeg|png|webp)$/i.test(file.type)||file.size>32*1024*1024))
     throw new Error('32MB 이하의 JPG·PNG·WebP 사진을 선택하세요.');
@@ -41,19 +31,6 @@ async function decode(file:File|string){
     ctx.drawImage(img,0,0,width,height);
     return {width,height,rgba:ctx.getImageData(0,0,width,height).data};
   }finally{if(typeof file!=='string')URL.revokeObjectURL(url);}
-}
-function buttonDownload(c:HTMLCanvasElement,name:string,onError:(s:string)=>void){
-  c.toBlob(blob=>{
-    if(!blob){onError('파일 저장에 실패했습니다.');return;}
-    const a=document.createElement('a'),url=URL.createObjectURL(blob);
-    a.href=url;a.download='LV-LAB_'+name+'.png';a.click();
-    setTimeout(()=>URL.revokeObjectURL(url),30000);
-  },'image/png');
-}
-function Plate({canvas,label}:{canvas:HTMLCanvasElement;label:string}){
-  return <div role="img" aria-label={label} className={css.plate} ref={el=>{
-    if(el&&el.firstChild!==canvas)el.replaceChildren(canvas);
-  }}/>;
 }
 function marks(el:HTMLCanvasElement,p:Point[],front:boolean,active=-1){
   const ctx=el.getContext('2d')!,r=Math.max(6,Math.min(el.width,el.height)*.022);
@@ -355,5 +332,6 @@ export default function PhotoMontage({study,initial}:{study:BuildingStudy;initia
       {drag===null&&!line&&points.length===expected&&<Results source={source} study={study} options={options}/>}
     </>}
     {notice&&<p role="status">{notice}</p>}
+    <FacadeStudio study={study} options={options} source={source} aligned={drag===null&&!line&&points.length===expected}/>
   </section>;
 }
