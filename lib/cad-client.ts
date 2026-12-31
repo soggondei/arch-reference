@@ -5,10 +5,12 @@ type CadEntity = {handle:string;layer:string};
 type Point = [number, number];
 type CadShape = CadEntity & { type:'polyline'|'circle'|'region'|'hatch'|'ellipse';area:number; bounds?:[number,number,number,number];ring?:Point[];circle?:[number,number,number];flat?:boolean };
 type CadText = CadEntity & { text:string;position?:Point };
+type CadPath = CadEntity & { points:Point[] };
 const coord=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<1e18;
 const point=(v:unknown):v is Point=>Array.isArray(v)&&v.length===2&&v.every(coord);
 export type CadScan = {
   name:string;scope:'selection'|'model';total:number;units:number|null;shapes:CadShape[];texts:CadText[];
+  openPaths?:CadPath[];openPathSkipped?:number;
   skippedOpen:number;failed:number;omitted:number;readAt:string;
 };
 export type CadChoice = {value:string;source:string;text:string;details:string[]};
@@ -70,7 +72,26 @@ function result(data:Record<string,unknown>,job:Extract<Job,{op:'scan'}>,expecte
     if(!dict(t)||typeof t.text!=='string'||t.text.length>512)invalid();
     return {...entity(t),text:t.text,position:point(t.position)?t.position:undefined};
   });
-  return {name,scope:job.scope,total,units,shapes:areas,texts:labels,skippedOpen,failed,omitted,readAt};
+  const scan:CadScan={name,scope:job.scope,total,units,shapes:areas,texts:labels,skippedOpen,failed,omitted,readAt};
+  // Old connectors provide no evidence about open wall lines. An empty
+  // array from a new connector means it found no supported linework.
+  const {openPaths,openPathSkipped}=data;
+  if(openPaths!==undefined){
+    if(!Array.isArray(openPaths)||openPaths.length>3500||shapes.length+texts.length+openPaths.length>total||
+      (openPathSkipped!==undefined&&(!count(openPathSkipped,total)||openPathSkipped>omitted)))invalid();
+    let vertices=0;
+    scan.openPaths=openPaths.map((v:unknown):CadPath=>{
+      if(!dict(v)||!Array.isArray(v.points)||v.points.length<2||v.points.length>96||!v.points.every(point))invalid();
+      vertices+=v.points.length;
+      const id=entity(v);
+      if(vertices>16000||!id.layer.trim()||/[\x00-\x1f]/.test(id.layer))invalid();
+      const points=v.points;
+      if(points.some(([x,y],i)=>i>0&&x===points[i-1][0]&&y===points[i-1][1]))invalid();
+      return {...id,points};
+    });
+    scan.openPathSkipped=openPathSkipped;
+  }else if(openPathSkipped!==undefined)invalid();
+  return scan;
 }
 
 async function request(job:Job,signal:AbortSignal,progress?:Progress) {

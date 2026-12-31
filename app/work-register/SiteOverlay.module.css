@@ -1,0 +1,31 @@
+.stack,.panel,.read {display:grid;min-width:0;grid-template-columns:minmax(0,1fr);gap:.76rem}
+.panel {container-type:inline-size;margin-top:.6rem;border-block:1px solid #c9dbd1;padding-block:1.3rem 1.6rem;font-variant-numeric:tabular-nums}
+.panel .line h3 {margin:0;letter-spacing:-.025em;color:#143f32;font-weight:750;font-size:1.12rem}
+.panel small {font-size:.76rem;color:#496257;line-height:1.6}
+.line,.buttons,.controls {display:flex;align-items:center;flex-wrap:wrap;gap:.45rem .85rem;justify-content:space-between}
+.controls {align-items:end}
+.controls label {flex:1 1 12rem;min-width:0}
+.controls label:first-child {flex:2 1 21rem}
+.buttons {justify-content:flex-start}
+.panel button {font-size:.84rem;font-weight:650;min-height:2.72rem}
+.panel label.confirm {display:flex;gap:.48rem;align-items:center}
+.panel .note {background:#f9f4e9;color:#794115;border-radius:6px;padding:.62rem .8rem}
+.panel .summary,.source {padding:.9rem 1rem;border-radius:7px;background:#edf5f1;color:#204b3d}
+.summary strong {display:block;font-size:1.12rem;letter-spacing:-.02em;margin-bottom:.18rem}
+.panel .summary[data-risk=true] {background:#fff1eb;color:#852913;border-left:4px solid #bc452a}
+.compare {display:grid;grid-template-columns:minmax(0,1.44fr) minmax(18rem,1fr);gap:1.2rem;align-items:start}
+.graph {min-width:0;background:white;border:1px solid #c7d5ce;border-radius:6px;overflow:hidden}
+.panel .read {gap:0}
+.read h4 {font-weight:700;font-size:.98rem;margin:0;padding:.4rem 0 .7rem;border-bottom:2px solid #285440}
+.row {padding:.67rem 0;border-bottom:1px solid #dde6e1}
+.panel .row p {font-size:.86rem}
+.row .line {margin-bottom:.35rem}
+.row span {color:#356451;font-size:.78rem;font-weight:650}
+.row [data-red=true] {font-weight:750;color:#ad3719}
+.source {font-size:.83rem;line-height:1.7}
+.panel a {font-weight:600;color:#195944;text-decoration:underline;text-underline-offset:3px}
+@container(max-width:740px){
+  .compare {grid-template-columns:minmax(0,1fr);gap:.68rem}
+  .graph {width:100%;max-width:590px;margin:auto}
+  .panel .buttons button {flex:1 1 10rem}
+}

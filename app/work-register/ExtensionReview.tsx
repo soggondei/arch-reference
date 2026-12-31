@@ -1,14 +1,15 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import type { CadListing } from '@/lib/cad-client';
+import type { CadListing, CadScan } from '@/lib/cad-client';
+import SiteOverlay from './SiteOverlay';
 import { extensionPlans, type ExtensionPlan } from '@/lib/extension-cad';
-import { authorities, categories, evaluateExtension, format, planningScope, revision, type Context, type Scenario } from '@/lib/extension-review';
+import { authorities, categories, discrepancies, evaluateExtension, format, planningScope, revision, type Context, type Scenario } from '@/lib/extension-review';
 import { retrieved, siteReport } from '@/lib/site-report';
 import s from './ExtensionReview.module.css';
 
 type Props=Omit<Context,'plan'> & {addNote?:(note:string)=>void;disabled?:boolean};
-type Source={name:string;readAt:string;plans:ExtensionPlan[];total:number};
+type Source={name:string;readAt:string;plans:ExtensionPlan[];total:number;scan:CadScan};
 const fields={
   area:'산정 대지면적 (㎡)',footprint:'계획 건축면적 (㎡)',gross:'계획 연면적 (㎡)',far:'용적률 산정용 (㎡)',
   above:'계획 지상층수',height:'계획 높이 (m)',carried:'주차 미반영 누계 (대)',
@@ -160,8 +161,7 @@ export default function ExtensionReview(props:Props){
         const data=await cadScan(name,'model',signal,(n,t)=>{if(!signal.aborted)setProgress('모형 읽는 중 · '+n+' / '+t);});
         signal.throwIfAborted();
         const plans=extensionPlans(data);
-        if(!plans.length)throw new Error('명시적인 변경 후 면적표를 찾지 못했습니다. 다른 도면을 선택하거나 계획값을 직접 입력하세요.');
-        setSource({name:data.name,readAt:data.readAt,total:data.total,plans});
+        setSource({name:data.name,readAt:data.readAt,total:data.total,plans,scan:data});
         setIndex(plans.length===1?0:-1);
       }
     }catch(e){
@@ -172,13 +172,13 @@ export default function ExtensionReview(props:Props){
   }
   const plan=source?.plans[index];
   return <section className={s.panel} aria-label="건축법규 자동 검토">
-    <div className={s.bar}><div><small>04-2　/　증축</small><h3>건축법규 자동 검토</h3></div>
+    <div className={s.bar}><div><small>04-2 · 04-3　/　증축과 배치</small><h3>건축법규 자동 검토</h3></div>
       <div className={s.buttons}>
         <button type="button" className="primary" onClick={()=>void start(false)} disabled={!!progress}>{docs?'DWG 목록 새로고침':'ZYXCAD 연결'}</button>
         <button type="button" onClick={()=>{clear();setManual(!manual);}} disabled={!!progress}>{manual?'입력 닫기':'계획값 직접 입력'}</button>
       </div>
     </div>
-    <p>조회한 대장과 DWG 증축 전후 면적표를 대조합니다. PC의 LV LAB DWG 연결 앱이 필요하며 도면은 브라우저 안에서만 처리합니다.</p>
+    <p>증축 전후 면적표를 대장과 대조하고 서울시 연속지적도에 배치도를 겹칩니다. PC의 LV LAB DWG 연결 앱이 필요합니다. 지도 조회에는 필지 번호만 쓰며 도면은 브라우저 안에서 처리합니다.</p>
     {docs&&<div className={s.buttons}>
       <label>열린 DWG 선택
         <select value={name} onChange={e=>{clear();setName(e.target.value);}} disabled={!!progress}>
@@ -193,6 +193,10 @@ export default function ExtensionReview(props:Props){
       <select value={index} onChange={e=>setIndex(Number(e.target.value))}><option value={-1}>검토할 면적표 선택</option>
         {source.plans.map((p,i)=><option key={i} value={i}>{p.title} · {format(p.after.gross)}㎡</option>)}</select>
     </label>}
+    {source&&!source.plans.length&&<p>변경 후 면적표가 없어 배치도만 검토합니다. 면적 검토는 계획값을 직접 입력할 수 있습니다.</p>}
+    {docs&&source&&(plan||!source.plans.length)&&<SiteOverlay key={source.readAt+index} scan={source.scan} docs={docs} site={props.site}
+      title={plan?plan.title+' · '+(plan.floor?plan.floor+'층 ':'')+(plan.use??''):'면적표 미확인'}
+      conflict={!!plan&&discrepancies({...props,plan}).length>0} matched={!!plan?.address}/>}
     {(manual||plan)&&<Worksheet key={(source?.readAt??'manual')+index} {...props} plan={plan} source={source}/>}
   </section>;
 }

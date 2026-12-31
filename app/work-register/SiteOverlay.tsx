@@ -1,0 +1,272 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import type { SiteResult } from '@/lib/site-types';
+import type { CadScan, CadListing } from '@/lib/cad-client';
+import type { CadastralMap, XY } from '@/lib/overlay-provider';
+import { overlayCandidates, type CadSite } from '@/lib/overlay-cad';
+import { evidence, reviewOverlay, ringArea, statusOf, type OverlayResult } from '@/lib/overlay-geometry';
+import css from './SiteOverlay.module.css';
+
+const mapUrl='https://urban.seoul.go.kr/view/m/map/main.html';
+const civil='https://www.law.go.kr/lsLinkCommonInfo.do?lsJoLnkSeq=1029319907';
+const city='https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2171799#J22802287';
+const guide='https://www.data.go.kr/data/15123899/openapi.do';
+const n=(x?:number)=>x===undefined?'—':x.toFixed(3);
+const stamp=(iso:string)=>new Date(iso).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' KST';
+const tag=(v:{layer:string;handle:string})=>v.layer+' #'+v.handle;
+const save=(content:string,name:string,type:string)=>{
+  const link=document.createElement('a');link.download=name;
+  link.href=URL.createObjectURL(new Blob([content],{type:type+';charset=utf-8'}));
+  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+};
+type Props={site:SiteResult;scan:CadScan;docs:CadListing;matched:boolean;conflict:boolean;title:string};
+type CanvasProps={result:OverlayResult;map:CadastralMap;refEl:RefObject<SVGSVGElement|null>;title:string;handle:string};
+function Diagram({map,result:r,refEl,title,handle}:CanvasProps){
+  const xs=map.ring.map(p=>p[0]),ys=map.ring.map(p=>p[1]);
+  const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+  const k=Math.min(384/(maxX-minX),330/(maxY-minY));
+  const x=(p:XY)=>+(276+(p[0]-(minX+maxX)/2)*k).toFixed(2);
+  const y=(p:XY)=>+(230-(p[1]-(minY+maxY)/2)*k).toFixed(2);
+  const pts=(ps:XY[])=>ps.map(p=>x(p)+','+y(p)).join(' ');
+  const path=(ps:XY[])=>'M'+pts(ps)+'Z';
+  const size=[.05,.1,.25,.5,1,2,5,10,20,50].filter(size=>size*k<90).pop()??.01;
+  const codes=['#135747','#3262bb','#223746','#c42d25'];
+  return <svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="서울시 지적도와 CAD 배치도 중첩도" ref={refEl}
+    viewBox="0 0 552 546" fontFamily="Malgun Gothic, sans-serif" width="100%" style={{display:'block',background:'white'}}>
+    <title>{title} · {handle} · 지적도와 배치도 중첩</title>
+    <defs><clipPath id="lv-overlay-window"><rect x="1" y="1" width="550" height="454"/></clipPath></defs>
+    <g clipPath="url(#lv-overlay-window)">
+      <rect width="552" height="455" fill="#f0f3ef"/>
+      {Array.from(new Set(map.near.map(v=>v.pnu))).map(id=>{
+        const rows=map.near.filter(v=>v.pnu===id);
+        return <path key={id} d={rows.map(v=>path(v.ring)).join(' ')} fillRule="evenodd"
+          fill={/도$/.test(rows[0].label)?'#e0e6eb':'#f4f5ef'} stroke="#c3cbc6" strokeWidth="1"/>;})}
+      <polygon points={pts(map.ring)} fill="#ffffff" stroke={codes[0]} strokeWidth="2.3"/>
+      {r.rows.map(({side,limit},i)=>limit&&<polygon key={i} points={pts([side.a,side.b].concat(
+        [limit.start,limit.end].sort((a,b)=>Math.hypot(a[0]-side.b[0],a[1]-side.b[1])-Math.hypot(b[0]-side.b[0],b[1]-side.b[1]))))}
+        fill="#f7b8a5" opacity=".45"/>)}
+      <polygon points={pts(r.base)} fill="none" stroke={codes[1]} strokeWidth="2" strokeDasharray="6 4"/>
+      {r.mapped.map((m,i)=><polyline key={i} points={pts(m.points)} fill={m.kind==='기둥'?codes[2]:'none'}
+        stroke={codes[2]} strokeWidth={m.kind==='외곽'?2.2:1.12} strokeLinejoin="round"><title>{tag(m)}</title></polyline>)}
+      {map.limits.map((l,i)=><polyline key={i} points={pts(l.points)} fill="none"
+        stroke={r.rows.some(v=>v.limit?.id===l.id)?codes[3]:'#a76660'} strokeDasharray="9 3 2 3" strokeWidth="2.4"><title>건축한계선 {l.id}</title></polyline>)}
+      {r.rows.map(({actual,clear,direction,side,neighbor},i)=>{
+        const p:XY=[(side.a[0]+side.b[0])/2,(side.a[1]+side.b[1])/2];
+        const tx=Math.max(60,Math.min(492,x(p)-side.normal[0]*64));
+        const ty=Math.max(26,Math.min(428,y(p)+side.normal[1]*48));
+        return <g key={i}>
+          {actual&&<line x1={x(actual.point)} y1={y(actual.point)} x2={x(actual.foot)} y2={y(actual.foot)} stroke="#24725f" strokeWidth="1.7"/>}
+          {clear&&clear.value<0&&<g><line x1={x(clear.point)} y1={y(clear.point)} x2={x(clear.foot)} y2={y(clear.foot)} stroke={codes[3]} strokeWidth="3.7"/>
+            <circle cx={x(clear.point)} cy={y(clear.point)} r="4.2" fill={codes[3]}/></g>}
+          <g transform={'translate('+tx+' '+ty+')'} textAnchor="middle">
+            <rect x="-56" y="-21" width="112" height="42" rx="5" fill="white" stroke="#ced6d4"/>
+            <text y="-4" fontSize="11.8" fill="#475b53">{direction} · {neighbor||'경계 확인'}</text>
+            <text y="13" fontSize="14" fontWeight="700" fill="#1a3931">{n(actual?.value)} m</text>
+          </g>
+        </g>;
+      })}
+      <g transform="translate(512 37)" textAnchor="middle" fill="#113b32"><text y="-10" fontSize="14" fontWeight="700">N</text><path d="M0,-5 L8,18 L0,13 L-8,18 Z"/></g>
+      <g transform="translate(20 431)"><path d={'M0,-5 V0 H'+(size*k)+' v-5'} stroke="#163634" strokeWidth="2" fill="none"/>
+        <text x="1" y="-9" fontSize="12" fontWeight="700" fill="#163634">{size} m</text></g>
+    </g>
+    {['연속지적도','CAD 대지','검토 객체','건축한계선'].map((l,i)=><g key={i} transform={'translate('+(16+134*i)+' 477)'}>
+      <line x2="24" y1="-4" y2="-4" stroke={codes[i]} strokeDasharray={i===1?'6 3':i===3?'8 2 2 2':undefined} strokeWidth="2.5"/>
+      <text x="30" fontSize="13" fontWeight="600" fill="#203734">{l}</text></g>)}
+    <text x="16" y="505" fontWeight="700" fontSize="13" fill="#1a3931">{title.slice(0,40)} · {handle}</text>
+    <text x="16" y="529" fontSize="12" fill="#496056">서울도시계획포털 · EPSG:5186 · 경계까지의 참고 거리 · 측량용 사용 불가</text>
+  </svg>;
+}
+
+function Measurement({site,map,primary,cad,scan,detail,description,warnings,scale}:{
+  site:SiteResult;map:CadastralMap;primary:CadSite;cad:CadSite;scan:CadScan;detail?:CadScan;description:string;warnings:string[];scale:number;
+}){
+  const [group,setGroup]=useState('');
+  const [orientation,setOrientation]=useState<number>();
+  const svg=useRef<SVGSVGElement>(null);
+  const all=useMemo(()=>evidence(cad),[cad]);
+  const options=Array.from(new Set(all.map(v=>v.layer)));
+  const items=useMemo(()=>group?all.filter(e=>e.layer===group):all,[group,all]);
+  const {message,choices,output:r}=useMemo(()=>reviewOverlay(map,primary,items,orientation),[map,primary,items,orientation]);
+  const concerns=r?.rows.filter(t=>statusOf(t,r.fit.max)==='침범 의심')??[];
+  const title=site.lot.address;
+  const file='대지중첩_'+title+(detail?'_상세도':'_주도면');
+  const sc=detail||scan;
+  const guard='연속지적도는 측량 성과가 아닙니다. CAD 외벽·기둥 등 선택된 선분의 거리만 비교했습니다. 경계복원측량과 허가도서로 최종 확인하세요.';
+  const notices=[...warnings,...map.warnings,...cad.warnings];
+  if(r?.boundaryAlert)notices.push('일부 선이 지적 경계에 닿거나 바깥에 있습니다. 선분 용도와 투영 범위를 확인하세요.');
+  const fitText=r?'회전 '+r.fit.angle.toFixed(2)+'° · 모서리 '+r.rows.length+'점 · 평균제곱근 오차 '+n(r.fit.rms)+'m · 최대 '+n(r.fit.max)+'m':'';
+  const areaText='대장 '+n(site.land?.area)+'㎡ · 연속지적도 '+n(ringArea(map.ring))+'㎡ · CAD 대지 '+n(primary.area)+'㎡';
+  const layers='계산 범위 · '+(group||'전체 후보')+' '+items.length+'개';
+  const conclusion=concerns.length?concerns.map(v=>v.direction+'측 '+n(Math.abs(v.clear!.value))+'m').join(' / ')+' 침범 의심':'건축한계선 및 인접 경계 확인 필요';
+  function table(){
+    if(!r)return;
+    const lines=['LV LAB   /   지적도·배치도 중첩 검토',title,'필지 고유번호  '+site.lot.pnu,
+      '지도 기준  서울도시계획포털 · EPSG:5186 · '+stamp(map.checkedAt),'주 도면  '+scan.name+' · '+stamp(scan.readAt),
+      description,'대지 원본  '+tag(primary)+' · 1단위 = '+scale+'m',...(detail?['상세도  '+detail.name+' · '+stamp(detail.readAt)]:[]),
+      layers,areaText,fitText+' · 회전·이동만 적용',conclusion,guard,'',
+      '01    경계별 결과   /   m   /   지적도와 CAD 각 경계에서 같은 검토 객체까지의 최단거리',
+      ...r.rows.flatMap(row=>[row.direction+'측 · '+(row.neighbor??'인접 미확인')+' · '+statusOf(row,r.fit.max),
+        '지적도 '+n(row.actual?.value)+' · CAD '+n(row.drawing?.value)+' · 최근접 '+(row.actual?tag(row.actual.source):'미확인'),
+        ...(row.limit?['한계선 ID '+row.limit.id+' · 경계에서 '+n(row.limit.offset)+' · 여유(음수는 침범 방향) '+n(row.clear?.value)+
+          ' · 근거 '+(row.clear?tag(row.clear.source):'미확인')]:['자동 대응 한계선 미확인']),'']),
+      '02    검토 조건','도로는 지목 기준입니다. 접도와 건축법상 건축선은 따로 확인하세요. 인접대지 0.5m는 특별한 관습이 없을 때의 민법상 참고 기준입니다.',
+      '건축한계선은 지적변 대부분을 따라 평행한 지정선만 자동 비교합니다. 최대 오차는 정렬 잔차이며 측량 허용오차가 아닙니다.',
+      ...notices,'','03    추적 자료','원본  '+sc.name,'좌표 단위 m · 평면 직각좌표 X,Y · EPSG:5186',
+      '지적도  '+JSON.stringify(map.ring),'정렬된 CAD 대지  '+JSON.stringify(r.base),
+      ...r.rows.flatMap(v=>v.limit?['건축한계선 '+v.limit.id+'  '+JSON.stringify([v.limit.start,v.limit.end])]:[]),
+      ...r.mapped.map(x=>tag(x)+'  '+JSON.stringify(x.points.map(p=>p.map(v=>Number(v.toFixed(5)))))),
+      '','04    원문','서울도시계획포털  '+mapUrl,'연속지적도 안내  '+guide,'민법 제242조  '+civil,'서울시 건축 조례 별표 4  '+city];
+    save('\uFEFF'+lines.join('\n'),file+'.txt','text/plain');
+  }
+  return <div className={css.stack}>
+    <div className={css.controls}>
+      <label>검토 객체 레이어
+        <select value={group} onChange={e=>setGroup(e.target.value)}><option value="">전체 후보 · {all.length}개</option>
+          {options.map(l=><option key={l} value={l}>{l} · {all.filter(x=>x.layer===l).length}개</option>)}
+        </select></label>
+      {choices.filter(c=>c.max<=.30&&c.rms<=.20).length>1&&<label>CAD 회전 방향
+        <select value={orientation??''} onChange={e=>setOrientation(e.target.value===''?undefined:Number(e.target.value))}>
+          <option value="">자동 정렬</option>{choices.filter(c=>c.max<=.30&&c.rms<=.20).map(c=>
+            <option key={c.shift} value={c.shift}>{c.angle.toFixed(2)}° · 최대 오차 {n(c.max)}m</option>)}
+        </select></label>}
+    </div>
+    {message&&<p role="alert" className={css.note}>{message}</p>}
+    {r&&<section aria-label="지적도 중첩 검토 결과" className={css.stack}>
+      <div className={css.summary} data-risk={!!concerns.length} aria-live="polite">
+        <strong>{conclusion}</strong><p>{layers} · {sc.name}</p>
+        {r.boundaryAlert&&<p>경계 접촉이나 이탈이 있습니다. 검토 객체와 투영 범위를 확인하세요.</p>}
+        {!cad.outlines.length&&<p>닫힌 건물 외곽선이 없어 선택된 선과 기호만 비교합니다. 마감면과 돌출부를 확인하세요.</p>}
+      </div>
+      <div className={css.compare}>
+        <div className={css.graph}><Diagram map={map} result={r} refEl={svg} title={title} handle={'#'+primary.handle}/></div>
+        <div className={css.read}>
+          <h4>경계별 최단거리</h4>
+          {r.rows.map((row,i)=>{
+            const risk=statusOf(row,r.fit.max);
+            return <div key={i} className={css.row}>
+              <div className={css.line}><b>{row.direction}측 · {row.neighbor||'인접 미확인'}</b><span data-red={risk==='침범 의심'||row.crosses}>{risk}</span></div>
+              <p>지적도 <b>{n(row.actual?.value)}m</b>　CAD {n(row.drawing?.value)}m</p>
+              {row.limit&&<p>한계선 {n(row.limit.offset)}m · {row.clear?'여유 '+n(row.clear.value)+'m':'투영 확인'}</p>}
+              <small>{row.actual&&tag(row.actual.source)} {row.limit&&' · 지정선 '+row.limit.id}</small>
+            </div>;
+          })}
+        </div>
+      </div>
+      <div className={css.source}><b>{areaText}</b><p>{fitText} · 축척 유지</p>
+        <p>음수 여유는 한계선 바깥입니다. 최대 오차는 도면 모서리를 맞춘 뒤 남은 차이입니다. 선분의 원래 위치와 측량 오차는 포함하지 않습니다.</p>
+      </div>
+      <p>{guard}</p>
+      <p>지목이 도로인 변은 도로대장과 건축선을 따로 확인합니다. 그 밖의 인접대지는 특별한 관습이 없는 경우의 <a href={civil} target="_blank" rel="noreferrer">민법 제242조</a> 0.5m를 참고해 비교합니다. <a href={city} target="_blank" rel="noreferrer">서울시 건축 조례 별표 4</a>와 개별 계획도 확인하세요.</p>
+      <div className={css.buttons}>
+        <button type="button" className="primary" onClick={table}>중첩 검토표 내려받기</button>
+        <button type="button" onClick={()=>{if(svg.current)save(svg.current.outerHTML,file+'.svg','image/svg+xml');}}>중첩도 SVG 저장</button>
+      </div>
+    </section>}
+    <details><summary>출처·정렬 조건 및 제외 항목</summary>
+      <p>{description} · 대지 {tag(primary)} · 1단위 {scale}m</p><p>지도 조회 {stamp(map.checkedAt)} · EPSG:5186</p>
+      <p>대지의 대응 모서리로 회전과 이동만 적용합니다. 평행하게 한 변의 95% 이상을 덮는 가까운 안쪽 지정선만 비교합니다. 미표시는 규제 없음을 뜻하지 않습니다.</p>
+      {notices.map((m,i)=><p key={i}>{m}</p>)}
+      <p><a href={mapUrl} target="_blank" rel="noreferrer">서울도시계획포털 지도 ↗</a>　<a href={guide} target="_blank" rel="noreferrer">연속지적도 안내 ↗</a></p>
+    </details>
+  </div>;
+}
+
+function Compare({map,primary,baseWarnings,scale,...props}:Props&{map:CadastralMap;primary:CadSite;baseWarnings:string[];scale:number}){
+  const [detail,setDetail]=useState<CadScan>();
+  const [other,setOther]=useState('');
+  const [wait,setWait]=useState('');
+  const [error,setError]=useState('');
+  const request=useRef<AbortController|undefined>(undefined);
+  useEffect(()=>()=>request.current?.abort(),[]);
+  const aux=useMemo(()=>detail&&overlayCandidates(detail,props.site.land?.area,undefined,primary),[detail,props.site.land?.area,primary]);
+  const cad=aux?.sites[0]??primary;
+  function reset(){request.current?.abort();request.current=undefined;setError('');setWait('');setDetail(undefined);}
+  async function read(){
+    reset();
+    const token=new AbortController();request.current=token;
+    setWait('상세도 대조 중…');
+    try{
+      const {cadScan}=await import('@/lib/cad-client');
+      token.signal.throwIfAborted();
+      const data=await cadScan(other,'model',token.signal,(n,t)=>{if(!token.signal.aborted)setWait('상세도 읽는 중 · '+n+' / '+t);});
+      if(!token.signal.aborted)setDetail(data);
+    }catch(e){if(!token.signal.aborted)setError(e instanceof Error?e.message:'상세도를 확인하지 못했습니다.');}
+    finally{if(request.current===token){request.current=undefined;setWait('');}}
+  }
+  return <>
+    <p>배치도와 같은 좌표를 쓰는 상세도는 기둥 중심 3점 이상이 일치할 때 따로 비교할 수 있습니다. 두 도면의 객체를 합산하지 않습니다.</p>
+    <div className={css.controls}>
+      <label>추가 대조할 상세도
+        <select value={other} disabled={!!wait} onChange={e=>{reset();setOther(e.target.value);}}>
+          <option value="">주 도면만 검토</option>
+          {props.docs.documents.filter(d=>d.name!==props.scan.name).map((d,i)=><option value={d.name} key={i}>{d.name}</option>)}
+        </select>
+      </label>
+      {wait?<button type="button" onClick={reset}>취소</button>:<button type="button" disabled={!other} onClick={()=>void read()}>상세도 대조</button>}
+      {detail&&<button type="button" onClick={()=>{reset();setOther('');}}>주 도면 복귀</button>}
+    </div>
+    {wait&&<p role="status">{wait}</p>}
+    {error&&<p role="alert" className={css.note}>{error}</p>}
+    {aux&&<p className={css.note}>{aux.warnings.join(' ')}</p>}
+    {!wait&&(!aux||!!aux.sites.length)&&<Measurement key={detail?.readAt??props.scan.readAt}
+      site={props.site} map={map} primary={primary} cad={cad} scan={props.scan} detail={detail}
+      warnings={[...baseWarnings,...(aux?.warnings??[])]} scale={scale} description={props.title}/>}
+  </>;
+}
+
+export default function SiteOverlay(props:Props){
+  const {site,scan,matched,conflict}=props;
+  const [units,setUnits]=useState('');
+  const [index,setIndex]=useState(0);
+  const [confirmed,setConfirmed]=useState(false);
+  const [retry,setRetry]=useState(0);
+  const [error,setError]=useState('');
+  const [map,setMap]=useState<CadastralMap>();
+  const base=useMemo(()=>overlayCandidates(scan,site.land?.area,units?Number(units):undefined),[scan,site.land?.area,units]);
+  const primary=base.sites[index];
+  const {pnu}=site.lot;
+  const enabled=pnu.startsWith('11')&&!conflict&&(matched||confirmed);
+  useEffect(()=>{
+    if(!enabled)return;
+    const c=new AbortController();
+    void (async()=>{
+      try{
+        const response=await fetch('/api/work-register/overlay',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({pnu}),signal:AbortSignal.any([c.signal,AbortSignal.timeout(42500)])});
+        const body=await response.json();
+        if(!response.ok||!body.map||body.map.pnu!==pnu)throw new Error(body.error||'필지 번호가 맞지 않습니다.');
+        if(!c.signal.aborted)setMap(body.map);
+      }catch(e){if(!c.signal.aborted)setError(e instanceof Error&&/^[가-힣]/.test(e.message)?e.message:'지적도 조회가 지연되거나 중단됐습니다.');}
+    })();
+    return ()=>c.abort();
+  },[enabled,pnu,retry]);
+  return <section className={css.panel} aria-label="지적도와 배치도 자동 중첩">
+    <div className={css.line}><h3>지적도와 배치도 중첩</h3><small>04-3　/　서울시</small></div>
+    {!pnu.startsWith('11')?<p>서울시 연속지적도에 연결된 필지에서 지원합니다.</p>:
+      conflict?<p role="alert" className={css.note}>조회한 필지와 도면의 주소 또는 기존 건축물 정보가 다릅니다. 도면을 다시 선택하세요.</p>:<>
+        {!matched&&<label className={css.confirm}><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>
+          도면의 대지와 조회한 주소가 같음을 확인했습니다.</label>}
+        {enabled&&<>
+          <div className={css.controls}>
+            <label>도면 대지경계
+              <select value={index} disabled={!base.sites.length} onChange={e=>setIndex(Number(e.target.value))}>
+                {!base.sites.length&&<option value={0}>후보 없음</option>}
+                {base.sites.map((p,i)=><option value={i} key={p.handle}>{tag(p)} · {n(p.area)}㎡ · 기둥 {p.supports.length} · 선 {p.walls.length}</option>)}
+              </select>
+            </label>
+            <label>도면 길이 단위
+              <select value={units} onChange={e=>{setUnits(e.target.value);setIndex(0);}}>
+                <option value="">자동 · {scan.units===4?'mm':scan.units===6?'m':'코드 '+(scan.units??'미확인')}</option>
+                <option value=".001">mm</option><option value=".01">cm</option><option value="1">m</option>
+              </select></label>
+          </div>
+          {base.sites.length>1&&<p className={css.note}>대지경계 후보 {base.sites.length}개입니다. 첫 후보는 면적과 구조 기호로 정렬했습니다. 대상 층과 변경 전후를 확인하세요.</p>}
+          {!primary&&<p>{base.warnings.join(' ')}</p>}
+          {error?<p role="alert">{error} <button type="button" onClick={()=>{setError('');setRetry(v=>v+1);}}>지도 재조회</button></p>:
+            !map?<p role="status">서울시에서 연속지적도와 건축한계선을 조회하고 있습니다…</p>:
+            primary&&base.scale&&<Compare {...props} key={pnu+primary.handle+units+index} map={map} primary={primary} scale={base.scale} baseWarnings={base.warnings}/>}
+        </>}
+      </>}
+  </section>;
+}

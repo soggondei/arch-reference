@@ -19,7 +19,13 @@ namespace LvLab
             @"^(?:Ac|Zc|Zx|Od)Db", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         // Only a sampling priority. Layer names alone never prove a match.
         private static readonly Regex BoundaryLayer = new Regex(
-            @"면적|구적|건폐|용적|산정|산출|외곽|경계|공제|산입|대지|area|footprint|boundary|(?:^|[^a-z])(?:gfa|far|bcr)(?:$|[^a-z])",
+            @"면적|구적|건폐|용적|산정|산출|외곽|경계|공제|산입|대지|area|footprint|boundary|(?:^|[^a-z])(?:gfa|far|bcr|site|lot|parcel)(?:$|[^a-z])",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex WallLayer = new Regex(
+            @"기존[-_.]?rc|rc[-_.]?벽|신설벽|외벽|벽체|외곽|외부부속|외장|마감|돌출부|기둥|구조기호|철골기호|건축면적|수평투영|(?:^|[^a-z])(?:wal|walls?|ewall|awall|exwall|extwall|fin|clad(?:ding)?|facade|outline|footprint|bcr|col(?:umn)?|pillar|stl[-_.]gir)(?:$|[^a-z])",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex AnnotationLayer = new Regex(
+            @"문자|치수|인출|축선|중심|보조선|해치|철거|한계선|지정선|건축선|후퇴|이격|(?:^|[^a-z])(?:dim|defpoints?|hatch|text|center|grid|axis|frame|note|setback|demo|limit)(?:$|[^a-z])",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         private static bool ValidName(string name)
@@ -133,6 +139,7 @@ namespace LvLab
             {
                 switch (Prefix.Replace(cls, "").ToLowerInvariant())
                 {
+                    case "line": return "line";
                     case "circle": return "circle";
                     case "ellipse": return "ellipse";
                     case "hatch": return "hatch";
@@ -149,6 +156,7 @@ namespace LvLab
                 case 8: return "circle";
                 case 16: return "ellipse";
                 case 17: return "hatch";
+                case 19: return "line";
                 case 21: case 32: return "text";
                 case 23: stride = 3; return "polyline";
                 case 24: stride = 2; return "polyline";
@@ -294,6 +302,41 @@ namespace LvLab
             catch (Exception) { return basic; }
         }
 
+        // Open linework is separate evidence. Never close a path, bridge a
+        // gap, approximate a bulge by its chord, or include it in CAD areas.
+        private static double[][] OpenPath(dynamic entity, int stride, ref int calls)
+        {
+            if (calls < 4) return null;
+            calls -= 4;
+            double[] normal = Numbers((object)entity.Normal, 3, 3);
+            if (normal == null || normal[0] != 0 || normal[1] != 0 || normal[2] != 1) return null;
+            if (stride == 0)
+            {
+                double[] start = Numbers((object)entity.StartPoint, 3, 3);
+                double[] end = Numbers((object)entity.EndPoint, 3, 3);
+                if (start == null || end == null || start[2] != 0 || end[2] != 0 ||
+                    (start[0] == end[0] && start[1] == end[1])) return null;
+                return new[] { new[] { start[0], start[1] }, new[] { end[0], end[1] } };
+            }
+            if ((stride != 2 && stride != 3) || (double)entity.Elevation != 0 ||
+                (stride == 3 && (int)entity.Type != 0)) return null;
+            double[] coords = Numbers((object)entity.Coordinates, 2 * stride, 96 * stride);
+            if (coords == null || coords.Length % stride != 0) return null;
+            int count = coords.Length / stride;
+            if (calls < count - 1) return null;
+            calls -= count - 1;
+            var result = new double[count][];
+            for (int i = 0; i < count; i++)
+            {
+                int j = i * stride;
+                if (stride == 3 && coords[j + 2] != 0) return null;
+                if (i > 0 && (coords[j] == coords[j - stride] && coords[j + 1] == coords[j - stride + 1] ||
+                    (double)entity.GetBulge(i - 1) != 0)) return null;
+                result[i] = new[] { coords[j], coords[j + 1] };
+            }
+            return result;
+        }
+
         private static object Scan(object document, string name, string scope, Action<object> progress)
         {
             dynamic doc = document, model = doc.ModelSpace, objects = model;
@@ -314,6 +357,9 @@ namespace LvLab
             progress(new { kind = "begin", name, scope, total, units });
             var shapes = new List<object>();
             var texts = new List<object>();
+            var openPaths = new List<object>();
+            int openPathSkipped = 0, pathVertices = 0, pathCalls = 18000;
+            var pathTime = new Stopwatch();
             var selected = new List<string>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             int failed = 0, omitted = 0, skippedOpen = 0, chars = 0;
@@ -341,12 +387,40 @@ namespace LvLab
                     handle = (string)entity.Handle;
                     selected.Add(handle);
                 }
+                bool readingPath = false;
                 try
                 {
                     int stride;
                     string type = EntityKind((object)entity, out stride);
                     if (type == null) continue;
-                    if (type == "polyline" && !(bool)entity.Closed) { skippedOpen++; continue; }
+                    if (type == "line" || (type == "polyline" && !(bool)entity.Closed))
+                    {
+                        if (type == "polyline") skippedOpen++;
+                        readingPath = true;
+                        // Do not spend the closed-geometry budget on wall or
+                        // annotation layers. Leave time for the main scan.
+                        if (pathCalls < 6 || pathTime.ElapsedMilliseconds >= 210000 ||
+                            openPaths.Count >= 3500 || pathVertices >= 16000)
+                        { openPathSkipped++; omitted++; continue; }
+                        pathTime.Start();
+                        pathCalls--;
+                        string pathLayer = (string)entity.Layer;
+                        if (String.IsNullOrEmpty(pathLayer) || pathLayer.Length > 255)
+                        { openPathSkipped++; omitted++; continue; }
+                        string key = Regex.Replace(pathLayer, @"\s", "");
+                        if (!WallLayer.IsMatch(key) || AnnotationLayer.IsMatch(key)) continue;
+                        pathCalls--;
+                        handle = handle ?? (string)entity.Handle;
+                        if (handle == null || !Handle.IsMatch(handle))
+                        { openPathSkipped++; omitted++; continue; }
+                        if (!seen.Add(handle)) return Error("changed");
+                        double[][] points = OpenPath((object)entity, stride, ref pathCalls);
+                        if (points == null || pathVertices + points.Length > 16000)
+                        { openPathSkipped++; omitted++; continue; }
+                        pathVertices += points.Length;
+                        openPaths.Add(new { handle, layer = pathLayer, points });
+                        continue;
+                    }
                     if (type == "ellipse")
                     {
                         double delta = (double)entity.EndParameter - (double)entity.StartParameter;
@@ -394,8 +468,10 @@ namespace LvLab
                 catch (Exception e)
                 {
                     if (Busy(e)) return Error("busy");
-                    failed++;
+                    if (readingPath) { openPathSkipped++; omitted++; }
+                    else failed++;
                 }
+                finally { if (readingPath) pathTime.Stop(); }
             }
             if (!stamp.Current(document, (object)objects, name, total, selection)) return Error("changed");
             if (selection)
@@ -413,7 +489,7 @@ namespace LvLab
                 }
                 if (!stamp.Current(document, (object)objects, name, total, selection)) return Error("changed");
             }
-            return new { kind = "result", name, scope, total, units, shapes, texts, skippedOpen, failed, omitted,
+            return new { kind = "result", name, scope, total, units, shapes, texts, openPaths, openPathSkipped, skippedOpen, failed, omitted,
                 readAt = DateTime.UtcNow.ToString("o", Invariant) };
         }
     }
