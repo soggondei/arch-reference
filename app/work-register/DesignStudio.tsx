@@ -38,6 +38,7 @@ function initialRise(g?:DesignSource){return g?.lower===undefined?'':String(Numb
 const assessment=(a:PhotoAssessment)=>(Object.keys(fields) as (keyof PhotoAssessment)[]).map(k=>fields[k]+'  '+(a[k]||'미확인')).join('\n');
 export default function DesignStudio({live}:{live?:DesignSource}){
   const [sources,setSources]=useState<Entry[]>([]),[index,setIndex]=useState(0);
+  const [pasted,setPasted]=useState('');
   const [angle,setAngle]=useState<MassInput['view']>(0),[heights,setHeights]=useState<Record<string,string>>({});
   const [spec,setSpec]=useState<RenderSpec>({style:'model',material:'brick',light:'day'});
   const [error,setError]=useState(''),[busy,setBusy]=useState('');
@@ -57,12 +58,17 @@ export default function DesignStudio({live}:{live?:DesignSource}){
   },[]);
   useEffect(()=>()=>work.current?.abort(),[key]);
   function choose(i:number){setIndex(i);setPhoto(undefined);setError('');}
-  async function open(files:File[]){
+  function release(){
+    for(const u of urls.current)URL.revokeObjectURL(u);
+    urls.current.clear();
+  }
+  async function open(files:File[],append=false){
     if(!files.length||busy)return;
     setBusy('선택한 자료를 확인하고 있습니다.');setError('');
     const next:Entry[]=[];
     try{
-      if(files.length>4)throw new Error('한 번에 자료를 최대 4개까지 선택하세요.');
+      const keep=append&&sources.every(x=>x.geometry!==sample)?sources:[];
+      if(files.length+keep.length>4)throw new Error('자료를 최대 4개까지 비교할 수 있습니다. 목록을 비운 뒤 다시 추가하세요.');
       for(const f of files){
         if(/\.txt$/i.test(f.name)){
           if(f.size>MAX_DESIGN_BYTES)throw new Error('1MB 이하의 수정안 검토표를 선택하세요.');
@@ -75,9 +81,9 @@ export default function DesignStudio({live}:{live?:DesignSource}){
           const img=new window.Image();img.src=url;await img.decode().catch(()=>{throw new Error('이미지 파일을 열 수 없습니다.');});
         }
       }
-      for(const u of urls.current)URL.revokeObjectURL(u);
-      urls.current.clear();next.forEach(x=>{if(x.url)urls.current.add(x.url);});
-      setSources(next);choose(0);setHeights({});
+      if(!keep.length){release();setHeights({});}
+      next.forEach(x=>{if(x.url)urls.current.add(x.url);});
+      setSources([...keep,...next]);choose(keep.length);setPasted('');
     }catch(e){next.forEach(x=>{if(x.url)URL.revokeObjectURL(x.url);});setError((e as Error).message);}
     finally{setBusy('');}
   }
@@ -104,16 +110,30 @@ export default function DesignStudio({live}:{live?:DesignSource}){
   }
   return <section className={css.studio} aria-label="건축 시안 작업실">
     {!live&&<>
-      <div className={css.open}>
+      <div className={css.open} onDragOver={e=>e.preventDefault()} onDrop={e=>{
+        e.preventDefault();if(!busy)void open(Array.from(e.dataTransfer.files),true);
+      }}>
         <div><b>04-5 검토표 또는 이미지 불러오기</b>
-          <p>수정안 검토표 TXT, 모델 캡처 또는 현장사진을 최대 4개까지 선택하세요. 원본 이미지는 이 화면에서만 사용합니다.</p>
+          <p>수정안 검토표 TXT, 모델 캡처 또는 현장사진을 최대 4개까지 선택하거나 이곳에 끌어 놓으세요.</p>
           <input aria-label="수정안 검토표 또는 사진" type="file" multiple accept=".txt,.jpg,.jpeg,.png,.webp" disabled={!!busy}
-            onChange={e=>{const list=Array.from(e.currentTarget.files??[]);e.currentTarget.value='';void open(list);}}/>
+            onChange={e=>{const list=Array.from(e.currentTarget.files??[]);e.currentTarget.value='';void open(list,true);}}/>
         </div>
-        <button type="button" disabled={!!busy} onClick={()=>{setSources([entry(sample)]);choose(0);setHeights({});}}>가상 예제로 보기</button>
+        {!sources.length?<button type="button" disabled={!!busy} onClick={()=>{setSources([entry(sample)]);choose(0);setHeights({});}}>가상 예제로 보기</button>:
+          <button type="button" disabled={!!busy} onClick={()=>{release();setSources([]);setHeights({});setPasted('');choose(0);}}>입력 목록 비우기</button>}
       </div>
+      <details className={css.paste}>
+        <summary>검토표 본문 또는 이미지 붙여넣기</summary>
+        <p>검토표 원문을 붙여넣고 추가하세요. 캡처한 이미지는 이 칸에 붙여넣으면 바로 목록에 들어갑니다. PC Codex는 별도 버튼으로 실행합니다.</p>
+        <textarea aria-label="검토표 본문 또는 캡처 이미지" placeholder="여기에 붙여넣기 (Ctrl+V)" value={pasted} disabled={!!busy}
+          onChange={e=>setPasted(e.target.value)} onPaste={e=>{
+            const files=Array.from(e.clipboardData.files);
+            if(files.length){e.preventDefault();void open(files,true);}
+          }}/>
+        <button type="button" disabled={!pasted.trim()||!!busy}
+          onClick={()=>void open([new File([pasted],'검토표.txt',{type:'text/plain'})],true)}>검토표 추가</button>
+      </details>
       {sources.length>1&&<div className={css.tabs}>{sources.map((s,i)=><button type="button" key={i} disabled={!!busy} aria-pressed={index===i}
-        onClick={()=>choose(i)}>{s.geometry?.variant||s.name}</button>)}</div>}
+        onClick={()=>choose(i)}>{i+1} · {s.geometry?.variant||s.name}</button>)}</div>}
     </>}
     {source&&<>
       <div className={css.layout}>
@@ -140,6 +160,20 @@ export default function DesignStudio({live}:{live?:DesignSource}){
           {source.file&&<button type="button" disabled={!!busy} onClick={()=>void run('photo')}>PC Codex 현장사진 분석</button>}
         </div>
       </div>
+      {g&&sources.filter(s=>s.geometry).length>1&&<details className={css.paste}>
+        <summary>같은 시점과 외장재로 입체도 비교</summary>
+        <p>각 입체도는 화면에 맞춰 표시합니다. 크기는 치수와 면적으로 비교하세요.</p>
+        <div className={css.gallery}>{sources.map(({geometry:m,name},i)=>{
+          if(!m)return null;
+          const h=heights[JSON.stringify(m)]??initialRise(m);
+          const result=shape(m,h,angle,spec);
+          return <figure key={i} className={css.figure}>
+            {result.svg?preview(svgURL(result.svg),name+' 입체 비교'):<p>{result.issue}</p>}
+            <figcaption><strong>{i+1} · {name}</strong>
+              <span>{m.area?.toFixed(3)}㎡ 추정{result.svg?' · 높이 '+h+'m':''}</span></figcaption>
+          </figure>;
+        })}</div>
+      </details>}
       <div className={css.info}>
         <b>{g?'입체도는 이 기기에서 만듭니다. ':'전송할 사진에서 개인정보와 기밀을 먼저 가려 주세요. '}</b>
         PC Codex 버튼을 누르면 화면의 {g?'입체도':'이미지'} 한 장을 축소해 연결된 ChatGPT 구독 계정으로 전송합니다. 구독 사용량이 차감될 수 있습니다.
