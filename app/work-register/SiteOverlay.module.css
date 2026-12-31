@@ -23,6 +23,16 @@
 .row span {color:#356451;font-size:.78rem;font-weight:650}
 .row [data-red=true] {font-weight:750;color:#ad3719}
 .source {font-size:.83rem;line-height:1.7}
+.proposal {border-top:1px solid #c9dbd1;margin-top:.55rem;padding-top:1.35rem;display:grid;grid-template-columns:minmax(0,1fr);gap:.88rem;overflow-wrap:anywhere}
+.variants {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.7rem}
+.panel .variants button {display:grid;gap:.25rem;text-align:left;padding:.9rem 1rem;height:auto;white-space:normal;border-radius:7px;color:#234f41;background:white;border:1px solid #bacfc5}
+.panel .variants button[aria-pressed=true] {background:#174435;color:white;border-color:#174435}
+.variants b {font-size:.99rem}
+.variants span {font-weight:450;font-size:.82rem}
+.panel .proposal .note p {color:inherit;line-height:1.68}
+.proposal .clearance {display:block;margin:.25rem 0;font-size:.88rem;color:#11604b}
+.proposal .row small {display:block;margin-top:.25rem}
+.proposal details {max-height:23rem;overflow:auto}
 .panel a {font-weight:600;color:#195944;text-decoration:underline;text-underline-offset:3px}
 @container(max-width:740px){
   .compare {grid-template-columns:minmax(0,1fr);gap:.68rem}
