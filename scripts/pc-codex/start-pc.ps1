@@ -93,7 +93,7 @@ if ($CheckOnly) {
 }
 if (-not $codexExe) { throw 'Codex Desktop CLI was not found.' }
 if (-not $nodeExe) { throw 'Node.js 22 or newer was not found.' }
-foreach ($requiredFile in @('helper.mjs','analysis.mjs','analysis.schema.json','amendment.schema.json','cad.mjs','zyxcad.ps1')) {
+foreach ($requiredFile in @('helper.mjs','visual.mjs','analysis.mjs','analysis.schema.json','amendment.schema.json','cad.mjs','zyxcad.ps1')) {
     if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $requiredFile) -PathType Leaf)) {
         throw "$requiredFile is missing beside this launcher."
     }

@@ -6,6 +6,7 @@ import {applies,publishedGuidance,journey,workStates,workLabels,routeName,docume
 import UseReview from './UseReview';
 import HubLookup from './HubLookup';
 import SiteLookup from './SiteLookup';
+import DesignStudio from './DesignStudio';
 import './register.css';
 type Fields=Record<string,unknown>;
 async function request(action:string,id?:string,args:Fields={},revision?:number){
@@ -64,7 +65,7 @@ export default function Register(){
    const q=new URLSearchParams(location.search), id=q.get('case');
    return Promise.all([readRegister(),id?request('get',id):undefined]).then(([{cat,all},data])=>{
      if(!current())return;
-     setError('');setProject(q.get('project')||'');setCatalog(cat);setRows(all);setItem(data);setPart('기본정보');setTab(!id&&q.get('tab')==='forms'?'양성화 법령·서식':!id&&q.get('tab')==='site'?'대지·건축물대장':'목록');setMode('');
+     setError('');setProject(q.get('project')||'');setCatalog(cat);setRows(all);setItem(data);setPart('기본정보');setTab(!id&&q.get('tab')==='forms'?'양성화 법령·서식':!id&&q.get('tab')==='site'?'대지·건축물대장':!id&&q.get('tab')==='visual'?'AI 시안·사진':'목록');setMode('');
    }).catch(e=>{if(current())setError((e as Error).message);});
  },[requests]);
  useEffect(()=>{
@@ -130,11 +131,12 @@ export default function Register(){
  const path=item?journey(item.blueprint,item.data.details):undefined;
  return <div className="workreg"><header><Link href="/">LV LAB</Link><nav><Link href="/">사무소 홈</Link><Link href="/?tab=projects">프로젝트 관리</Link><Link href="/?tab=schedule">프로젝트 일정</Link><Link href="/work-register" aria-current="page">업무대장</Link></nav></header><main><h1>{item?.data.title||'사무소 업무대장'}</h1>{error&&<div role="alert" className="alert">{error} <Link href="/attendance">내 근태 · 기기 연결</Link> {btn('다시 불러오기',()=>void navigate())}</div>}{message&&<p role="status">{message}</p>}
  {!catalog&&!error&&<p>업무대장을 불러오는 중입니다.</p>}
- {catalog&&!item&&<><div className="regtabs">{['목록','대지·건축물대장','업무 일정','업무 유형','양성화 법령·서식'].map(s=><button key={s} aria-pressed={tab===s} onClick={()=>{const q=new URLSearchParams(location.search);
-   if(s==='양성화 법령·서식')q.set('tab','forms');else if(s==='대지·건축물대장')q.set('tab','site');else q.delete('tab');
+ {catalog&&!item&&<><div className="regtabs">{['목록','대지·건축물대장','AI 시안·사진','업무 일정','업무 유형','양성화 법령·서식'].map(s=><button key={s} aria-pressed={tab===s} onClick={()=>{const q=new URLSearchParams(location.search);
+   if(s==='양성화 법령·서식')q.set('tab','forms');else if(s==='대지·건축물대장')q.set('tab','site');else if(s==='AI 시안·사진')q.set('tab','visual');else q.delete('tab');
    history.replaceState(null,'','/work-register'+(q.size?'?'+q:''));setTab(s);setMode('');}}>{s}</button>)}</div>
  {tab==='업무 유형'&&box(mode==='template'?'업무 유형 편집':'업무 유형',mode==='template'?templateForm():templates())}
  {tab==='양성화 법령·서식'&&box('특정건축물 · 전국 공통 실무자료',<FormResources/>)}
+ {tab==='AI 시안·사진'&&box('건축 시안과 현장사진',<DesignStudio/>)}
  {tab==='대지·건축물대장'&&box('대지·건축물대장 조회',<><p>소재지를 조회한 뒤 ZYXCAD를 연결하면 서울시 지적도와 대조해 배치 수정안을 만들고, 외곽선·면적·법규를 재검토한 뒤 DXF로 받을 수 있습니다.</p><SiteLookup/></>)}
  {(tab==='목록'||tab==='업무 일정')&&<>{tab==='목록'&&btn('＋ 의뢰 등록',()=>{setCreateType(type);setMode('create');})}{mode==='create'&&box('새 의뢰',<form className="regform" onSubmit={e=>form(e,async a=>{const c=await request('create',crypto.randomUUID(),a);open(c.id);})}>
    <label className="wide">업무 유형 *<select name="templateId" value={createType} required onChange={e=>setCreateType(e.target.value)}>

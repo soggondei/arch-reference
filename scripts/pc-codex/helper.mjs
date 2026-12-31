@@ -4,11 +4,11 @@ import { readFile, writeFile, lstat } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { analyze, validJob, validAmendment, PcError } from './analysis.mjs';
 import { streamCad, validCadJob } from './cad.mjs';
+import { visualJob, visual } from './visual.mjs';
 
 const origin='https://arch-reference.vercel.app';
 const port=43877;
 const address='127.0.0.1';
-const limit=600000;
 const localPairing=new URL('paired-browser',import.meta.url);
 // An optional file deliberately placed next to the program by its Windows user.
 // Never accept a path, URL or executable name from a web page.
@@ -26,7 +26,7 @@ async function paired(key){
   return (await readFile(localPairing,'utf8'))===key;
 }
 
-export function helperServer({run=analyze,check=paired}={}){
+export function helperServer({run=analyze,check=paired,runVisual=visual}={}){
   let locked=false;
   let readingCad=false;
   const rate=[];
@@ -38,7 +38,9 @@ export function helperServer({run=analyze,check=paired}={}){
         'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'"});
       res.end(json===undefined?'':JSON.stringify(json));
     };
-    if(h.host!==address+':'+port || h.origin!==origin || !['/v1/analyze','/v1/amend','/v1/status','/v1/pending','/v1/cad'].includes(req.url))
+    const media=req.url==='/v1/visual';
+    const limit=media?2401024:600000;
+    if(h.host!==address+':'+port || h.origin!==origin || !media&&!['/v1/analyze','/v1/amend','/v1/status','/v1/pending','/v1/cad'].includes(req.url))
       return send(403,{error:'허용된 기기에서 회사 사이트로 접속하세요.'});
     res.setHeader('Access-Control-Allow-Origin',origin);
     res.setHeader('Vary','Origin');
@@ -67,12 +69,13 @@ export function helperServer({run=analyze,check=paired}={}){
       const data=[];
       for await(const chunk of req)data.push(chunk);
       job=JSON.parse(Buffer.concat(data).toString('utf8'));
+      if(media&&!visualJob(job))return send(400,{error:'사진 크기 또는 렌더링 조건을 확인하세요.'});
       if(req.url==='/v1/cad'&&(+h['content-length']>2048||!validCadJob(job)))return send(400,{error:'열려 있는 DWG와 검토 범위를 확인하세요.'});
       if(req.url==='/v1/analyze'&&!validJob(job))return send(400,{error:'읽을 수 있는 지침서 본문과 공모명을 확인하세요.'});
       if(req.url==='/v1/amend'&&!validAmendment(job))return send(400,{error:'추가 문서 본문과 기존 제출물 점검 기준을 확인하세요.'});
       if(!await check(key))return send(403,{error:'다른 브라우저가 이 PC와 연결되어 있습니다. 처음 연결한 브라우저를 사용하세요.'});
     }catch{return send(400,{error:'기기 연결이나 요청 형식을 확인하세요.'});}
-    if(req.url==='/v1/status')return send(200,{version:1,amendments:true,cad:1,busy:locked,pending:await hasPdf()});
+    if(req.url==='/v1/status')return send(200,{version:1,amendments:true,cad:1,visual:1,busy:locked,pending:await hasPdf()});
     if(req.url==='/v1/cad'){
       if(readingCad)return send(409,{error:'도면을 읽고 있습니다. 완료 후 다시 시도하세요.'});
       readingCad=true;
@@ -99,7 +102,7 @@ export function helperServer({run=analyze,check=paired}={}){
     if(rate.length>=20)return send(429,{error:'이 PC의 시간당 분석 보호 한도에 도달했습니다. 잠시 후 다시 시도하세요.'});
     locked=true;rate.push(now);
     try{
-      const result=await run(job,ac.signal,req.url==='/v1/amend'?'amend':'analyze');
+      const result=media?await runVisual(job,ac.signal):await run(job,ac.signal,req.url==='/v1/amend'?'amend':'analyze');
       return send(200,{id:randomUUID(),result});
     }catch(e){
       const safe=e instanceof PcError;

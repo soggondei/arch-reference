@@ -15,10 +15,11 @@ function browserId(){
   }
   return id;
 }
-export async function ask(path:'analyze'|'amend'|'status'|'pending'|'cad',body:object,signal:AbortSignal,previous=false):Promise<Response> {
+export async function ask(path:'analyze'|'amend'|'status'|'pending'|'cad'|'visual',body:object,signal:AbortSignal,previous=false):Promise<Response> {
+  if(previous&&path==='visual')throw new Error('이미지 작업을 지원하는 최신 PC 연결 프로그램을 실행하세요.');
   if(previous&&path==='cad')throw new Error('DWG 연결 기능을 지원하는 PC 프로그램이 필요합니다.');
   if(previous&&path==='amend')throw new Error('추가 문서 전용 연결 프로그램이 필요합니다.');
-  const timeout=AbortSignal.timeout(path==='cad'?930000:path==='analyze'||path==='amend'?270000:15000);
+  const timeout=AbortSignal.timeout(path==='cad'?930000:path==='visual'?510000:path==='analyze'||path==='amend'?270000:15000);
   let response:Response;
   try{
     response=await fetch((path==='cad'?drawingEndpoint:previous?previousEndpoint:endpoint)+path,{

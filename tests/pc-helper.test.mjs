@@ -20,6 +20,7 @@ async function fixture(t, {check = async key => key === browser, run = async () 
   const calls = {checks:0, runs:0};
   const server = helperServer({
     check(key) { calls.checks++; return check(key); },
+    runVisual(body,signal) { calls.runs++; return run(body,signal,'visual'); },
     run(body,signal,mode) { calls.runs++; return run(body,signal,mode); },
   });
   server.listen(0,'127.0.0.1');
@@ -47,6 +48,33 @@ async function fixture(t, {check = async key => key === browser, run = async () 
     });
   }
   return {send,calls};
+}
+
+test('이미지 요청은 동일 기기와 구독 실행 대기열을 사용하고 도구·경로·URL을 받지 않는다',async t=>{
+  const job={mode:'photo',image:testImage()};
+  const path='/v1/visual';
+  const {send,calls}=await fixture(t,{run:async(body,signal,mode)=>{
+    assert.equal(mode,'visual');assert.ok(signal instanceof AbortSignal);
+    return {received:body.mode};
+  }});
+  const render={...job,mode:'render',style:'model',material:'brick',light:'day'};
+  for(const body of [null,{...render,extra:'xyz'},{...job,image:'file:///xyz'},{...job,command:'run'},
+    {...render,style:'__proto__'},{...render,material:'wood'},{...job,mode:'generate'}])
+    assert.equal((await send({path,body})).status,400);
+  for(const headers of [{'X-LV-Browser':'c'.repeat(64)},{Origin:origin+'.other'}])
+    assert.equal((await send({path,headers,body:job})).status,403);
+  assert.equal(calls.runs,0);
+  for(const body of [job,render]){
+    const reply=await send({path,body});assert.equal(reply.status,200);
+    assert.deepEqual(JSON.parse(reply.raw).result,{received:body.mode});
+  }
+  assert.equal(calls.runs,2);
+});
+
+function testImage(){
+  // Minimum JPEG framing for transport checks only. No real photos.
+  return Buffer.from([255,216,255,219,0,67,...Array(65).fill(1),255,192,0,11,8,0,1,0,1,1,1,17,0,
+    255,218,0,8,1,1,0,0,63,0,12,255,217]).toString('base64');
 }
 
 test('validJob은 공모명·쪽 순서·본문 유무와 각 분량 제한을 검증한다', () => {
