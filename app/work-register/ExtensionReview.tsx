@@ -172,13 +172,13 @@ export default function ExtensionReview(props:Props){
   }
   const plan=source?.plans[index];
   return <section className={s.panel} aria-label="건축법규 자동 검토">
-    <div className={s.bar}><div><small>04-2 · 04-3　/　증축과 배치</small><h3>건축법규 자동 검토</h3></div>
+    <div className={s.bar}><div><small>04-2 ~ 04-4　/　증축과 배치</small><h3>건축법규 자동 검토</h3></div>
       <div className={s.buttons}>
         <button type="button" className="primary" onClick={()=>void start(false)} disabled={!!progress}>{docs?'DWG 목록 새로고침':'ZYXCAD 연결'}</button>
         <button type="button" onClick={()=>{clear();setManual(!manual);}} disabled={!!progress}>{manual?'입력 닫기':'계획값 직접 입력'}</button>
       </div>
     </div>
-    <p>증축 전후 면적표를 대장과 대조하고 서울시 연속지적도에 배치도를 겹칩니다. PC의 LV LAB DWG 연결 앱이 필요합니다. 지도 조회에는 필지 번호만 쓰며 도면은 브라우저 안에서 처리합니다.</p>
+    <p>증축 전후 면적표를 대장과 대조하고, 서울시 지적도에 겹쳐 건축한계선과 이격거리 수정안을 만듭니다. PC의 LV LAB DWG 연결 앱이 필요합니다. 지도 조회에는 필지 번호만 쓰며 도면은 브라우저 안에서 처리합니다.</p>
     {docs&&<div className={s.buttons}>
       <label>열린 DWG 선택
         <select value={name} onChange={e=>{clear();setName(e.target.value);}} disabled={!!progress}>

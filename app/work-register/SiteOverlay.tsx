@@ -6,6 +6,8 @@ import type { CadScan, CadListing } from '@/lib/cad-client';
 import type { CadastralMap, XY } from '@/lib/overlay-provider';
 import { overlayCandidates, type CadSite } from '@/lib/overlay-cad';
 import { evidence, reviewOverlay, ringArea, statusOf, type OverlayResult } from '@/lib/overlay-geometry';
+import { label, planRevision, type Variant, type Revision } from '@/lib/overlay-revision';
+import { revisionDxf } from '@/lib/overlay-dxf';
 import css from './SiteOverlay.module.css';
 
 const mapUrl='https://urban.seoul.go.kr/view/m/map/main.html';
@@ -21,8 +23,8 @@ const save=(content:string,name:string,type:string)=>{
   link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
 };
 type Props={site:SiteResult;scan:CadScan;docs:CadListing;matched:boolean;conflict:boolean;title:string};
-type CanvasProps={result:OverlayResult;map:CadastralMap;refEl:RefObject<SVGSVGElement|null>;title:string;handle:string};
-function Diagram({map,result:r,refEl,title,handle}:CanvasProps){
+type CanvasProps={result:OverlayResult;map:CadastralMap;refEl:RefObject<SVGSVGElement|null>;title:string;handle:string;prior?:OverlayResult};
+function Diagram({map,result:r,refEl,title,handle,prior}:CanvasProps){
   const xs=map.ring.map(p=>p[0]),ys=map.ring.map(p=>p[1]);
   const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
   const k=Math.min(384/(maxX-minX),330/(maxY-minY));
@@ -31,12 +33,14 @@ function Diagram({map,result:r,refEl,title,handle}:CanvasProps){
   const pts=(ps:XY[])=>ps.map(p=>x(p)+','+y(p)).join(' ');
   const path=(ps:XY[])=>'M'+pts(ps)+'Z';
   const size=[.05,.1,.25,.5,1,2,5,10,20,50].filter(size=>size*k<90).pop()??.01;
-  const codes=['#135747','#3262bb','#223746','#c42d25'];
-  return <svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="서울시 지적도와 CAD 배치도 중첩도" ref={refEl}
+  const codes=prior?['#135747','#7b8394','#027464','#c42d25']:['#135747','#3262bb','#223746','#c42d25'];
+  const clip=prior?'lv-revision-window':'lv-overlay-window';
+  return <svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label={prior?'원안과 수정안 비교도':'서울시 지적도와 CAD 배치도 중첩도'} ref={refEl}
     viewBox="0 0 552 546" fontFamily="Malgun Gothic, sans-serif" width="100%" style={{display:'block',background:'white'}}>
     <title>{title} · {handle} · 지적도와 배치도 중첩</title>
-    <defs><clipPath id="lv-overlay-window"><rect x="1" y="1" width="550" height="454"/></clipPath></defs>
-    <g clipPath="url(#lv-overlay-window)">
+    <defs><clipPath id={clip}><rect x="1" y="1" width="550" height="454"/></clipPath></defs>
+    <rect width="552" height="546" fill="white"/>
+    <g clipPath={'url(#'+clip+')'}>
       <rect width="552" height="455" fill="#f0f3ef"/>
       {Array.from(new Set(map.near.map(v=>v.pnu))).map(id=>{
         const rows=map.near.filter(v=>v.pnu===id);
@@ -46,7 +50,8 @@ function Diagram({map,result:r,refEl,title,handle}:CanvasProps){
       {r.rows.map(({side,limit},i)=>limit&&<polygon key={i} points={pts([side.a,side.b].concat(
         [limit.start,limit.end].sort((a,b)=>Math.hypot(a[0]-side.b[0],a[1]-side.b[1])-Math.hypot(b[0]-side.b[0],b[1]-side.b[1]))))}
         fill="#f7b8a5" opacity=".45"/>)}
-      <polygon points={pts(r.base)} fill="none" stroke={codes[1]} strokeWidth="2" strokeDasharray="6 4"/>
+      {prior?prior.mapped.map((m,i)=><polyline key={i} points={pts(m.points)} fill="none" stroke={codes[1]} strokeWidth="1.35" strokeDasharray="4 3"/>):
+        <polygon points={pts(r.base)} fill="none" stroke={codes[1]} strokeWidth="2" strokeDasharray="6 4"/>}
       {r.mapped.map((m,i)=><polyline key={i} points={pts(m.points)} fill={m.kind==='기둥'?codes[2]:'none'}
         stroke={codes[2]} strokeWidth={m.kind==='외곽'?2.2:1.12} strokeLinejoin="round"><title>{tag(m)}</title></polyline>)}
       {map.limits.map((l,i)=><polyline key={i} points={pts(l.points)} fill="none"
@@ -70,12 +75,121 @@ function Diagram({map,result:r,refEl,title,handle}:CanvasProps){
       <g transform="translate(20 431)"><path d={'M0,-5 V0 H'+(size*k)+' v-5'} stroke="#163634" strokeWidth="2" fill="none"/>
         <text x="1" y="-9" fontSize="12" fontWeight="700" fill="#163634">{size} m</text></g>
     </g>
-    {['연속지적도','CAD 대지','검토 객체','건축한계선'].map((l,i)=><g key={i} transform={'translate('+(16+134*i)+' 477)'}>
+    {['연속지적도',prior?'원안':'CAD 대지',prior?'수정안':'검토 객체','건축한계선'].map((l,i)=><g key={i} transform={'translate('+(16+134*i)+' 477)'}>
       <line x2="24" y1="-4" y2="-4" stroke={codes[i]} strokeDasharray={i===1?'6 3':i===3?'8 2 2 2':undefined} strokeWidth="2.5"/>
       <text x="30" fontSize="13" fontWeight="600" fill="#203734">{l}</text></g>)}
     <text x="16" y="505" fontWeight="700" fontSize="13" fill="#1a3931">{title.slice(0,40)} · {handle}</text>
     <text x="16" y="529" fontSize="12" fill="#496056">서울도시계획포털 · EPSG:5186 · 경계까지의 참고 거리 · 측량용 사용 불가</text>
   </svg>;
+}
+
+const mm=(value:number)=>Math.round(value*1000)+'mm';
+const sign=(x:number)=>x>=0?'+'+n(x):n(x);
+const axes=['X','Y'];
+const changeLabel=(r:Revision,a:Revision['adjustments'][number])=>
+  r.before.rows[a.index].direction+'측 외곽 '+mm(a.move)+' 안쪽 이동'+
+  (a.depth!==undefined?' · 마감 '+mm(a.finishMove)+' 조정':'');
+const caution='선택한 층의 후보 선분으로 만든 배치 검토안입니다. 실측 경계와 구조·방수·단열·피난·도로 건축선을 확인하세요. 면적표와 다른 법규 검토는 원안 기준입니다.';
+function Proposal({map,primary,all,before,title,details,file,scale,notices}:{
+  map:CadastralMap;primary:CadSite;all:ReturnType<typeof evidence>;before:OverlayResult;
+  title:string;details:string;file:string;scale:number;notices:string[];
+}){
+  const [mode,choose]=useState<Variant>('buffer');
+  const [error,setError]=useState('');
+  const svg=useRef<SVGSVGElement>(null);
+  const attempts=useMemo(()=>{
+    const calc=(which:Variant)=>planRevision(before,all,which,next=>reviewOverlay(map,primary,next,before.fit.shift).output);
+    return {buffer:calc('buffer'),compact:calc('compact')};
+  },[map,primary,all,before]);
+  const choice=attempts[mode].result?mode:attempts.buffer.result?'buffer':'compact';
+  const result=attempts[choice].result;
+  const head=<div className={css.line}><h3>설계 수정안 자동 생성</h3><small>04-4　/　건축한계선·이격거리</small></div>;
+  if(!result)return <section className={css.proposal} aria-label="설계 수정안 검토">{head}
+    <p>{Array.from(new Set([attempts.buffer.reason,attempts.compact.reason])).join(' ')}</p></section>;
+  const r=result,after=r.after;
+  const axis=axes[r.axis],variant=label(choice),prefix='설계수정_'+file.replace('대지중첩_','')+'_'+variant;
+  const targets=r.adjustments.map(a=>changeLabel(r,a));
+  const columns=r.changes.filter(t=>t.kind==='기둥').length;
+  const warnings=[caution,
+    '지목이 도로가 아닌 인접 경계의 0.5m는 특별한 관습이 없는 경우의 민법상 참고값입니다. 측량과 허가 기준은 별도 확인하세요.',
+    ...(r.margin<before.fit.max?['선택한 여유가 최대 정렬 잔차보다 작습니다. 경계가 달라지면 기준을 벗어날 수 있습니다.']:[]),
+    r.hasCore?'기존·존치로 인식된 선은 고정했습니다.': '고정 구조체가 식별되지 않았습니다. 기존 구조체가 표시된 상세도를 추가 대조하세요.',
+    ...r.adjustments.flatMap(a=>a.depth!==undefined?['고정선까지 마감 공간 '+mm(a.depth)+' → '+mm(a.depth-a.finishMove)+' · 외피 상세의 시공 가능성 확인 필요']:[]),
+    ...(columns?['기둥 '+columns+'개가 이동합니다. 하부 지지점과 접합부를 구조기술자와 재검토하세요.']:[]),
+    ...notices];
+  function table(){
+    const lines=['LV LAB   /   배치 수정 검토   /   '+variant,title,details,'필지 '+map.pnu+' · 지도 기준 '+stamp(map.checkedAt),
+      '대지 #'+primary.handle+' · CAD 1단위 '+scale+'m · 정렬 최대 잔차 '+n(before.fit.max)+'m',
+      '추가 목표 여유 '+n(r.margin)+'m · 해당 경계에서 지적도와 도면 양쪽을 재계산했습니다.',
+      '전체 후보 '+all.length+'개 중 '+r.changes.length+'개 수정 · 도면 '+axis+'축 방향 전체 폭 '+n(r.width)+' → '+n(r.nextWidth)+'m',
+      ...targets,'','01    경계별 재검토  /  원안 → 수정안  /  m',
+      ...after.rows.flatMap((v,i)=>{
+        const b=before.rows[i];
+        return [v.direction+'측 '+v.neighbor+' · 지적도 '+n(b.actual?.value)+' → '+n(v.actual?.value)+' · CAD '+n(b.drawing?.value)+' → '+n(v.drawing?.value),
+          v.limit?'지정선 '+v.limit.id+' · 후퇴 '+n(v.limit.offset)+' · 한계선 여유 '+n(b.clear?.value)+' → '+n(v.clear?.value):v.road?'도로 건축선 별도 확인':'인접대지 0.5m 참고',
+          '수정 후 지적도 최근접 '+(v.actual?tag(v.actual.source):'미확인')];
+      }),'','02    검토 조건',...warnings,'',
+      '03    객체별 이동  /  CAD '+axis+'축  /  꼭짓점별 최소~최대 변화량(m)',
+      ...r.changes.map(v=>tag(v)+'  '+sign(v.min)+' ~ '+sign(v.max)),'',
+      '04    수정 도형  /  원본 CAD 좌표  /  단위 m',
+      ...r.items.map(e=>tag(e)+'  '+JSON.stringify(e.points.map(p=>p.map(z=>+z.toFixed(6))))),
+      '',mapUrl,civil,city,guide];
+    save('\uFEFF'+lines.join('\n'),prefix+'.txt','text/plain');
+  }
+  function exportCad(){
+    setError('');
+    try{save(revisionDxf({before,after,scale,label:choice==='buffer'?'A - BUFFER':'B - COMPACT'}),prefix+'.dxf','application/dxf');}
+    catch{setError('수정안 좌표나 단위를 확인할 수 없어 DXF 저장을 중단했습니다.');}
+  }
+  return <section className={css.proposal} aria-label="설계 수정안 검토">
+    {head}
+    <p>전체 후보 {all.length}개를 기준으로 배치를 조정하고 지적도와 CAD 경계에서 다시 측정했습니다. 원본은 바뀌지 않습니다.</p>
+    <div className={css.variants}>
+      {(['buffer','compact'] as const).map(v=>{
+        const {result:z,reason}=attempts[v];
+        return <button type="button" key={v} aria-pressed={choice===v} disabled={!z} onClick={()=>{choose(v);setError('');}}>
+          <b>{v==='buffer'?'A':'B'}　{label(v)}</b>
+          <span>{z?'목표 여유 '+n(z.margin)+'m · 도면 폭 '+n(z.nextWidth)+'m':reason}</span>
+        </button>;
+      })}
+    </div>
+    <div className={css.compare}>
+      <div className={css.graph}><Diagram result={after} prior={before} map={map} refEl={svg} title={title} handle={variant}/></div>
+      <div className={css.read} aria-live="polite">
+        <h4>{variant}　/　원안 → 수정안</h4>
+        {after.rows.map((v,i)=>{
+          const b=before.rows[i],a=r.adjustments.find(a=>a.index===i);
+          return <div key={i} className={css.row}>
+            <div className={css.line}><b>{v.direction}측 · {v.neighbor}</b><span>{a?'외곽 '+mm(a.move)+' 조정':v.road?'도로 확인':'거리 재계산'}</span></div>
+            <p>지적도 {n(b.actual?.value)} → <b>{n(v.actual?.value)}m</b></p>
+            <p>CAD {n(b.drawing?.value)} → {n(v.drawing?.value)}m</p>
+            {v.clear&&b.clear&&<strong className={css.clearance}>한계선 여유 {sign(b.clear.value)} → {sign(v.clear.value)}m</strong>}
+            {v.actual&&<small>최근접 {tag(v.actual.source)}</small>}
+          </div>;
+        })}
+      </div>
+    </div>
+    <div className={css.source}><b>{targets.join('　/　')}</b>
+      <p>도면 {axis}축 폭 {n(r.width)} → {n(r.nextWidth)}m · 변경 {r.changes.length}개 · 최대 정렬 잔차 {n(before.fit.max)}m</p>
+      <p>인접대지 0.5m와 확인된 지정선에 {n(r.margin)}m의 설계 여유를 더했습니다. 도로 건축선은 별도 검토 대상입니다.</p>
+    </div>
+    <div className={css.note}>{warnings.slice(0,warnings.length-notices.length).filter((_,i)=>i!==1).map((w,i)=><p key={i}>{w}</p>)}</div>
+    <details><summary>변경된 객체 {r.changes.length}개와 검토 조건</summary>
+      <p>{details}</p>
+      <p>{warnings[1]} <a href={civil} target="_blank" rel="noreferrer">민법 제242조</a></p>
+      <p>오차 반영안은 정렬 최대 잔차와 0.10m 중 큰 값, 최소 조정안은 0.05m를 추가합니다. 법정 가산값이 아닙니다.</p>
+      {notices.map((w,i)=><p key={i}>{w}</p>)}
+      <p>원본 CAD {axis}축 기준 꼭짓점 이동량입니다. 부호는 해당 축의 방향을 나타냅니다.</p>
+      {r.changes.map((e,i)=><div className={css.line} key={i}><small>{tag(e)}</small><small>{sign(e.min)} ~ {sign(e.max)}m</small></div>)}
+    </details>
+    <div className={css.buttons}>
+      <button type="button" className="primary" onClick={exportCad}>ZYXCAD 수정안 DXF 저장</button>
+      <button type="button" onClick={table}>수정안 검토표 내려받기</button>
+      <button type="button" onClick={()=>{if(svg.current)save(svg.current.outerHTML,prefix+'.svg','image/svg+xml');}}>수정 전후 비교도 저장</button>
+    </div>
+    {error&&<p role="alert">{error}</p>}
+    <small>ZYXCAD에서 DXF를 새 도면으로 여세요. LV-OLD는 원안, LV-NEW는 수정안, LV-LIMIT는 지정선입니다. 도면의 원점과 단위를 유지한 검토용 파일입니다.</small>
+  </section>;
 }
 
 function Measurement({site,map,primary,cad,scan,detail,description,warnings,scale}:{
@@ -169,6 +283,9 @@ function Measurement({site,map,primary,cad,scan,detail,description,warnings,scal
       {notices.map((m,i)=><p key={i}>{m}</p>)}
       <p><a href={mapUrl} target="_blank" rel="noreferrer">서울도시계획포털 지도 ↗</a>　<a href={guide} target="_blank" rel="noreferrer">연속지적도 안내 ↗</a></p>
     </details>
+    {r&&(group?<p className={css.note}>설계 수정안을 보려면 검토 객체 레이어를 전체 후보로 변경하세요.</p>:
+      <Proposal key={r.fit.shift} map={map} primary={primary} all={all} before={r} title={title} file={file} scale={scale} notices={notices}
+        details={description+' · '+scan.name+(detail?' · '+detail.name:'')+' · '+stamp(sc.readAt)}/>)}
   </div>;
 }
 
@@ -209,9 +326,9 @@ function Compare({map,primary,baseWarnings,scale,...props}:Props&{map:CadastralM
     {wait&&<p role="status">{wait}</p>}
     {error&&<p role="alert" className={css.note}>{error}</p>}
     {aux&&<p className={css.note}>{aux.warnings.join(' ')}</p>}
-    {!wait&&(!aux||!!aux.sites.length)&&<Measurement key={detail?.readAt??props.scan.readAt}
+    {!wait&&!error&&(!aux||!!aux.sites.length)&&<Measurement key={detail?.readAt??props.scan.readAt}
       site={props.site} map={map} primary={primary} cad={cad} scan={props.scan} detail={detail}
-      warnings={[...baseWarnings,...(aux?.warnings??[])]} scale={scale} description={props.title}/>}
+      warnings={[...baseWarnings,...(aux?.warnings??[])]} scale={aux?.scale??scale} description={props.title}/>}
   </>;
 }
 
