@@ -8,7 +8,7 @@ import {snapPhotoPoints} from '@/lib/photo-snap';
 import css from './PhotoMontage.module.css';
 
 type Seed={dataUrl:string;points:Point[];pose:PhotoPose;polygons?:Point[][];label?:string;finish?:PhotoOptions['finish'];light?:PhotoOptions['light'];sample?:boolean};
-type Source=Raster&{name:string;sample:boolean};
+type Source=Raster&{name:string;sample:boolean;credit?:string};
 const problem=(e:unknown)=>e instanceof Error?e.message:'파일과 위치를 확인하세요.';
 const order=(front:boolean)=>front?['왼쪽','오른쪽']:['왼쪽','가까운 모서리','오른쪽'];
 const cornerLabels=['왼쪽 아래','오른쪽 아래','오른쪽 위','왼쪽 위'];
@@ -118,7 +118,7 @@ function Results({source,study,options}:{source:Source;study:BuildingStudy;optio
   function saveSheet(){
     try{
       const text=source.sample?'모델 예시 비교':'현장사진 증축 비교';
-      buttonDownload(comparisonSheet(images,labels,text),prefix+'_Compare',report);
+      buttonDownload(comparisonSheet(images,labels,text+(source.credit?'   ·   '+source.credit:'')),prefix+'_Compare',report);
     }catch(e){report(problem(e));}
   }
   return <section aria-label="증축 전후 사진 비교" className={css.results}>
@@ -168,7 +168,7 @@ export default function PhotoMontage({study,initial}:{study:BuildingStudy;initia
     const id=++ticket.current;
     let cancelled=false;
     decode(initial.dataUrl).then(v=>{
-      if(!cancelled&&ticket.current===id)show({...v,name:initial.label??'참고 이미지',sample:!!initial.sample});
+      if(!cancelled&&ticket.current===id)show({...v,name:initial.label??'참고 이미지',sample:!!initial.sample,credit:initial.label});
     }).catch(e=>{if(!cancelled&&ticket.current===id)report(problem(e));});
     return ()=>{cancelled=true;};
   },[initial]);
@@ -187,13 +187,13 @@ export default function PhotoMontage({study,initial}:{study:BuildingStudy;initia
       }catch(e){report(problem(e));}
     }
   }
-  async function loadFile(file:File){
+  async function loadFile(file:File|string){
     const id=++ticket.current;
     tell('사진 여는 중…');report('');
     try{
       const raster=await decode(file);
       if(id!==ticket.current)return;
-      reset();protect([]);show({...raster,name:file.name,sample:false});
+      reset();protect([]);show({...raster,name:typeof file==='string'?'붙여넣은 사진':file.name,sample:false});
     }catch(e){if(id===ticket.current){tell('');report(problem(e));}}
   }
   function sample(){
@@ -255,7 +255,15 @@ export default function PhotoMontage({study,initial}:{study:BuildingStudy;initia
     tell(out.adjusted?'기준점 '+out.adjusted+'곳을 주변 외벽선에 맞췄습니다.':'뚜렷한 외벽선을 찾지 못해 기준점을 유지했습니다.');
   }
   return <section className={css.montage} aria-label="현장사진 증축 시뮬레이션"
-    onPaste={e=>{const f=e.clipboardData.files[0];if(f){e.preventDefault();void loadFile(f);}}}
+    onPaste={e=>{
+      const f=e.clipboardData.files[0];
+      if(f){e.preventDefault();void loadFile(f);return;}
+      if(e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement)return;
+      const s=e.clipboardData.getData('text/plain').trim();
+      if(s.length<44000000&&/^data:image\/(jpeg|png|webp);base64,[a-zA-Z0-9+/]+=*$/.test(s)){
+        e.preventDefault();void loadFile(s);
+      }
+    }}
     onDrop={e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)void loadFile(f);}}
     onDragOver={e=>e.preventDefault()}>
     <h3>05-3　현장사진 증축 시뮬레이션</h3>
@@ -296,6 +304,20 @@ export default function PhotoMontage({study,initial}:{study:BuildingStudy;initia
         </div>
       </div>
       <small>번호 순서로 클릭하세요. 선택한 점은 드래그하거나 방향키로 1px씩 옮길 수 있습니다. Shift와 함께 누르면 5px씩 이동합니다.</small>
+      <details className={css.coordinateBox}>
+        <summary>기준점 좌표 직접 입력</summary>
+        <small>사진 왼쪽 위가 원점입니다. 위쪽부터 왼쪽 순서로 각 점의 X, Y를 한 줄씩 입력하세요. 단위는 현재 사진의 픽셀입니다.</small>
+        <textarea key={JSON.stringify(points)} aria-label="기준점 좌표" rows={expected} autoComplete="off"
+          defaultValue={points.map(p=>p.map(v=>Number(v.toFixed(2))).join(', ')).join('\n')}/>
+        <button type="button" onClick={e=>{
+          const s=e.currentTarget.parentElement?.querySelector('textarea')?.value??'';
+          const rows=s.trim().split(/\r?\n/).map(row=>row.trim().split(/[,\s]+/).map(Number));
+          if(rows.length!==expected||rows.some(p=>p.length!==2||!p.every(Number.isFinite)||p[0]<0||p[0]>source.width||p[1]<0||p[1]>source.height)){
+            report('사진 범위 안의 좌표를 '+expected+'줄 입력하세요.');return;
+          }
+          reset(rows as Point[]);
+        }}>좌표 적용</button>
+      </details>
       <div className={css.actions}>
         {line?<>
           <button type="button" onClick={()=>trace(line.slice(0,-1))} disabled={!line.length}>꼭짓점 취소</button>
@@ -316,6 +338,9 @@ export default function PhotoMontage({study,initial}:{study:BuildingStudy;initia
         <label>사진 속 햇빛<select value={light} onChange={e=>setLight(e.target.value as PhotoOptions['light'])}>
           <option value="left">왼쪽</option><option value="right">오른쪽</option><option value="flat">흐림</option></select></label>
       </div>
+      {!source.sample&&<label className={css.credit}>촬영 정보 또는 출처
+        <input type="text" value={source.credit??''} maxLength={100} placeholder="비교표에 함께 표시할 내용"
+          onChange={e=>show({...source,credit:e.target.value})}/></label>}
       {drag===null&&!line&&points.length===expected&&<Results source={source} study={study} options={options}/>}
     </>}
     {notice&&<p role="status">{notice}</p>}
