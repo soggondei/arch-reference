@@ -135,7 +135,7 @@ export default function Register(){
    history.replaceState(null,'','/work-register'+(q.size?'?'+q:''));setTab(s);setMode('');}}>{s}</button>)}</div>
  {tab==='업무 유형'&&box(mode==='template'?'업무 유형 편집':'업무 유형',mode==='template'?templateForm():templates())}
  {tab==='양성화 법령·서식'&&box('특정건축물 · 전국 공통 실무자료',<FormResources/>)}
- {tab==='대지·건축물대장'&&box('대지·건축물대장 조회',<SiteLookup/>)}
+ {tab==='대지·건축물대장'&&box('대지·건축물대장 조회',<><p>소재지를 조회한 뒤 건축법규 자동 검토에서 ZYXCAD 증축 도면을 연결하거나 계획값을 입력하세요.</p><SiteLookup/></>)}
  {(tab==='목록'||tab==='업무 일정')&&<>{tab==='목록'&&btn('＋ 의뢰 등록',()=>{setCreateType(type);setMode('create');})}{mode==='create'&&box('새 의뢰',<form className="regform" onSubmit={e=>form(e,async a=>{const c=await request('create',crypto.randomUUID(),a);open(c.id);})}>
    <label className="wide">업무 유형 *<select name="templateId" value={createType} required onChange={e=>setCreateType(e.target.value)}>
      <option value="">업무 유형 선택</option>{catalog.templates.map(t=><option key={t.id} value={t.id}>{t.body.name}</option>)}</select></label>

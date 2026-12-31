@@ -1,0 +1,47 @@
+.panel,.stack {display:grid;gap:.9rem;grid-template-columns:minmax(0,1fr);min-width:0}
+.panel {border-radius:9px;border:1px solid #c1d8cb;border-top:3px solid #245842;padding:clamp(.78rem,2.2cqi,1.5rem);background:#fff;margin-bottom:.45rem;container-type:inline-size}
+.panel small {font-size:.75rem;letter-spacing:.04em;color:#245842;font-weight:700}
+.panel .bar h3 {font-weight:750;font-size:1.18rem;letter-spacing:-.03em;color:#1b4031;margin:.2rem 0 0}
+.panel .bar strong {font-size:.98rem}
+.bar,.buttons {display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;justify-content:space-between}
+.buttons {align-items:flex-end;justify-content:flex-start}
+.buttons label {flex:1 1 19rem}
+.panel .buttons button,.panel .bar button {font-size:.85rem;min-height:2.4rem;font-weight:620}
+.panel .buttons :is(select,button) {min-height:2.72rem}
+.panel .grid input,.panel .grid select {font-weight:450;min-width:0;width:100%;height:2.7rem;font-size:.92rem;font-variant-numeric:tabular-nums}
+.panel .grid label {font-size:.79rem}
+.grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.8rem}
+.wide {grid-column:span 2}
+.source {padding:.75rem 1rem;color:#3e584b;background:#f4f7f4;font-size:.82rem;border-radius:6px;line-height:1.7}
+.panel .source details {padding:.3rem 0 0;background:none}
+.panel .limits p {margin:.75rem 0}
+.panel label.confirm {display:flex;align-items:center;gap:.4rem}
+.panel .changed {color:#864f24}
+.error {background:#fff1e7;padding:.7rem .9rem;color:#823411;border-left:3px solid #ac481e}
+.summary {border-radius:7px;background:#174435;padding:1.2rem;color:white}
+.summary small {color:#bfe2cd;font-weight:500;letter-spacing:0;line-height:1.7}
+.summary h4 {font-size:1.15rem;font-weight:750;margin:.35rem 0 1rem}
+.summary dl {display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;margin:0;border-top:1px solid #427765;padding-top:.9rem}
+.summary dt {font-size:.8rem;color:#cee8db}
+.summary dd {font-weight:700;font-variant-numeric:tabular-nums;margin:.35rem 0 0;letter-spacing:-.02em;font-size:1.24rem}
+.list {border-top:2px solid #36654f}
+.finding {display:grid;grid-template-columns:minmax(9rem,21%) 1fr;gap:1rem;border-bottom:1px solid #d6e3db;padding:.92rem .1rem;line-height:1.55}
+.finding b {display:block;font-size:.89rem}
+.finding span {background:#f1f3f6;color:#435564;padding:.14rem .45rem;font-weight:650;font-size:.75rem;border-radius:4px;display:inline-block;margin-top:.3rem}
+.finding [data-state='수치 이내'] {background:#def1e4;color:#14533b}
+.finding [data-state='기준 초과'] {background:#ffebe8;color:#992816}
+.finding [data-state='절차 확인'],.finding [data-state='추가 확인'] {background:#fff2de;color:#814312}
+.refs {display:flex;gap:.2rem .9rem;flex-wrap:wrap;margin-top:.37rem}
+.panel .refs a {color:#256249;font-size:.76rem;text-decoration:underline;text-underline-offset:3px}
+@container(max-width:720px){
+  .grid,.summary dl {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .finding {grid-template-columns:minmax(0,1fr);gap:.42rem}
+  .finding>div:first-child {display:flex;align-items:center;gap:.6rem;justify-content:space-between}
+  .finding span {margin:0}
+  .summary dd {font-size:1.08rem}
+}
+@container(max-width:360px){
+  .grid {grid-template-columns:minmax(0,1fr)}
+  .wide {grid-column:auto}
+  .buttons button {flex:1 1 9rem}
+}
