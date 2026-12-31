@@ -11,6 +11,7 @@ import { revisionDxf } from '@/lib/overlay-dxf';
 import { studyArea, type AreaContext } from '@/lib/overlay-area';
 import AreaReview, { areaReport } from './AreaReview';
 import DesignStudio from './DesignStudio';
+import BuildingReview from './BuildingReview';
 import css from './SiteOverlay.module.css';
 
 const mapUrl='https://urban.seoul.go.kr/view/m/map/main.html';
@@ -93,8 +94,9 @@ const changeLabel=(r:Revision,a:Revision['adjustments'][number])=>
   r.before.rows[a.index].direction+'측 외곽 '+mm(a.move)+' 안쪽 이동'+
   (a.depth!==undefined?' · 마감 '+mm(a.finishMove)+' 조정':'');
 const caution='선택한 층의 후보 선분으로 만든 배치 검토안입니다. 실측 경계와 구조·방수·단열·피난·도로 건축선을 확인하세요. 수정 후 면적과 법규는 아래 04-5에서 확인하세요.';
-function Proposal({map,primary,all,before,title,details,file,scale,notices,areaContext}:{
+function Proposal({scan,detail,mainScale,map,primary,all,before,title,details,file,scale,notices,areaContext}:{
   map:CadastralMap;primary:CadSite;all:ReturnType<typeof evidence>;before:OverlayResult;
+  scan:CadScan;detail?:CadScan;mainScale:number;
   title:string;details:string;file:string;scale:number;notices:string[];areaContext?:AreaContext;
 }){
   const [mode,choose]=useState<Variant>('buffer');
@@ -202,15 +204,16 @@ function Proposal({map,primary,all,before,title,details,file,scale,notices,areaC
     {error&&<p role="alert">{error}</p>}
     <small>ZYXCAD에서 DXF를 새 도면으로 여세요. LV-OLD는 원안, LV-NEW는 수정안, LV-LIMIT는 지정선입니다. 도면의 원점과 단위를 유지한 검토용 파일입니다.</small>
     {study?.outer&&height!==undefined&&height>0&&<details className={css.studio}>
-      <summary>05　증축부 입체도와 AI 시안 비교</summary>
+      <summary>05-1　증축부 입체도와 AI 시안 비교</summary>
       <DesignStudio live={{title,variant:(choice==='buffer'?'A안':'B안')+' · '+variant,outer:study.outer,
         area:study.floor?.area,height,lower:lower!==undefined&&lower>0&&height>lower?lower:undefined}}/>
     </details>}
+    <BuildingReview scan={scan} detail={detail} scale={mainScale} context={areaContext} studies={studies}/>
   </section>;
 }
 
-function Measurement({site,map,primary,cad,scan,detail,description,warnings,scale,areaContext}:{
-  site:SiteResult;map:CadastralMap;primary:CadSite;cad:CadSite;scan:CadScan;detail?:CadScan;description:string;warnings:string[];scale:number;areaContext?:AreaContext;
+function Measurement({mainScale,site,map,primary,cad,scan,detail,description,warnings,scale,areaContext}:{
+  mainScale:number;site:SiteResult;map:CadastralMap;primary:CadSite;cad:CadSite;scan:CadScan;detail?:CadScan;description:string;warnings:string[];scale:number;areaContext?:AreaContext;
 }){
   const [group,setGroup]=useState('');
   const [orientation,setOrientation]=useState<number>();
@@ -301,7 +304,7 @@ function Measurement({site,map,primary,cad,scan,detail,description,warnings,scal
       <p><a href={mapUrl} target="_blank" rel="noreferrer">서울도시계획포털 지도 ↗</a>　<a href={guide} target="_blank" rel="noreferrer">연속지적도 안내 ↗</a></p>
     </details>
     {r&&(group?<p className={css.note}>설계 수정안을 보려면 검토 객체 레이어를 전체 후보로 변경하세요.</p>:
-      <Proposal key={r.fit.shift} map={map} primary={primary} all={all} before={r} title={title} file={file} scale={scale} notices={notices} areaContext={areaContext}
+      <Proposal scan={scan} detail={detail} mainScale={mainScale} key={r.fit.shift} map={map} primary={primary} all={all} before={r} title={title} file={file} scale={scale} notices={notices} areaContext={areaContext}
         details={description+' · '+scan.name+(detail?' · '+detail.name:'')+' · '+stamp(sc.readAt)}/>)}
   </div>;
 }
@@ -343,7 +346,7 @@ function Compare({map,primary,baseWarnings,scale,...props}:Props&{map:CadastralM
     {wait&&<p role="status">{wait}</p>}
     {error&&<p role="alert" className={css.note}>{error}</p>}
     {aux&&<p className={css.note}>{aux.warnings.join(' ')}</p>}
-    {!wait&&!error&&(!aux||!!aux.sites.length)&&<Measurement key={detail?.readAt??props.scan.readAt}
+    {!wait&&!error&&(!aux||!!aux.sites.length)&&<Measurement mainScale={scale} key={detail?.readAt??props.scan.readAt}
         site={props.site} map={map} primary={primary} cad={cad} scan={props.scan} detail={detail} areaContext={props.areaContext}
       warnings={[...baseWarnings,...(aux?.warnings??[])]} scale={aux?.scale??scale} description={props.title}/>}
   </>;
