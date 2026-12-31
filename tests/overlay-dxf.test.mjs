@@ -120,3 +120,40 @@ test('untrusted names, handles, CAD control sequences and invalid coordinates ca
   assert.throws(()=>produce({after:bad}));
   assert.throws(()=>produce({after:{...after,base:[[0,0]]}}));
 });
+
+test('measured outlines lead the model as closed CAD-unit polylines with separate layers and m2 legends',()=>{
+  const outer=[[2,1],[10.7,1],[10.7,8],[2,8]].map(toCad);
+  const floor=[[2.3,1.3],[10.4,1.3],[10.4,7.6],[7,7.6],[7,7.7],[2.3,7.7]].map(toCad);
+  for(const [scale,basis,desc] of [[.001,'columns','COL AXES'],[1,'walls','WALL AXES'],[.01,undefined,'CHECK BASIS']]){
+    const src=produce({scale,measurement:{outer,floor,basis}});
+    const {paths,get,field,records}=read(src);
+    const layers=records.filter(r=>r.type==='LAYER'&&field(r,2).startsWith('LV-MEAS-'));
+    assert.equal(layers.length,2);
+    assert.notEqual(field(layers[0],62),field(layers[1],62));
+    for (const [i,expected] of [outer,floor].entries()){
+      const layer=['LV-MEAS-OUTER','LV-MEAS-FLOOR'][i];
+      assert.equal(field(paths[i],8),layer);
+      assert.equal(field(paths[i],70),'1');
+      assert.equal(Number(field(paths[i],90)),expected.length);
+      assert.equal(paths.filter(p=>field(p,8)===layer).length,1);
+      same(get(layer),expected.map(([x,y])=>[x/scale,y/scale]));
+      const area=ringArea(get(layer))*scale*scale;
+      assert.ok(Math.abs(area-ringArea(expected))<1e-7);
+      assert.ok(src.includes(area.toFixed(4)+' m2'));
+    }
+    assert.ok(src.includes(desc));
+    assert.equal(paths.filter(r=>field(r,8)==='LV-OLD-RING').length,1);
+    assert.equal(paths.filter(r=>field(r,8)==='LV-NEW-FOOTPRINT').length,0);
+  }
+});
+
+test('unavailable floor stays absent and no extra measurement layers are emitted in legacy exports',()=>{
+  const outer=[[2,1],[10.7,1],[10.7,8],[2,8]].map(toCad);
+  const src=produce({measurement:{outer}});
+  assert.match(src,/LV-MEAS-OUTER/);
+  assert.doesNotMatch(src,/LV-MEAS-FLOOR|FLOOR EST/);
+  assert.doesNotMatch(produce(),/LV-MEAS-/);
+  for(const floor of [[],outer.slice(0,2),[...outer,outer[0]],[[0,0],[1,1],[2,2]],[[0,0],[1,1],[NaN,1]],[[0,0],[100,0],[0,100]]]){
+    assert.throws(()=>produce({measurement:{outer,floor}}));
+  }
+});

@@ -8,6 +8,8 @@ import { overlayCandidates, type CadSite } from '@/lib/overlay-cad';
 import { evidence, reviewOverlay, ringArea, statusOf, type OverlayResult } from '@/lib/overlay-geometry';
 import { label, planRevision, type Variant, type Revision } from '@/lib/overlay-revision';
 import { revisionDxf } from '@/lib/overlay-dxf';
+import { studyArea, type AreaContext } from '@/lib/overlay-area';
+import AreaReview, { areaReport } from './AreaReview';
 import css from './SiteOverlay.module.css';
 
 const mapUrl='https://urban.seoul.go.kr/view/m/map/main.html';
@@ -22,7 +24,7 @@ const save=(content:string,name:string,type:string)=>{
   link.href=URL.createObjectURL(new Blob([content],{type:type+';charset=utf-8'}));
   link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
 };
-type Props={site:SiteResult;scan:CadScan;docs:CadListing;matched:boolean;conflict:boolean;title:string};
+type Props={site:SiteResult;scan:CadScan;docs:CadListing;matched:boolean;conflict:boolean;title:string;areaContext?:AreaContext};
 type CanvasProps={result:OverlayResult;map:CadastralMap;refEl:RefObject<SVGSVGElement|null>;title:string;handle:string;prior?:OverlayResult};
 function Diagram({map,result:r,refEl,title,handle,prior}:CanvasProps){
   const xs=map.ring.map(p=>p[0]),ys=map.ring.map(p=>p[1]);
@@ -89,10 +91,10 @@ const axes=['X','Y'];
 const changeLabel=(r:Revision,a:Revision['adjustments'][number])=>
   r.before.rows[a.index].direction+'측 외곽 '+mm(a.move)+' 안쪽 이동'+
   (a.depth!==undefined?' · 마감 '+mm(a.finishMove)+' 조정':'');
-const caution='선택한 층의 후보 선분으로 만든 배치 검토안입니다. 실측 경계와 구조·방수·단열·피난·도로 건축선을 확인하세요. 면적표와 다른 법규 검토는 원안 기준입니다.';
-function Proposal({map,primary,all,before,title,details,file,scale,notices}:{
+const caution='선택한 층의 후보 선분으로 만든 배치 검토안입니다. 실측 경계와 구조·방수·단열·피난·도로 건축선을 확인하세요. 수정 후 면적과 법규는 아래 04-5에서 확인하세요.';
+function Proposal({map,primary,all,before,title,details,file,scale,notices,areaContext}:{
   map:CadastralMap;primary:CadSite;all:ReturnType<typeof evidence>;before:OverlayResult;
-  title:string;details:string;file:string;scale:number;notices:string[];
+  title:string;details:string;file:string;scale:number;notices:string[];areaContext?:AreaContext;
 }){
   const [mode,choose]=useState<Variant>('buffer');
   const [error,setError]=useState('');
@@ -103,6 +105,11 @@ function Proposal({map,primary,all,before,title,details,file,scale,notices}:{
   },[map,primary,all,before]);
   const choice=attempts[mode].result?mode:attempts.buffer.result?'buffer':'compact';
   const result=attempts[choice].result;
+  const studies=useMemo(()=>{
+    const get=(v:Variant)=>{const z=attempts[v].result;return z?studyArea(all,z,areaContext):undefined;};
+    return {buffer:get('buffer'),compact:get('compact')};
+  },[attempts,all,areaContext]);
+  const study=studies[choice];
   const head=<div className={css.line}><h3>설계 수정안 자동 생성</h3><small>04-4　/　건축한계선·이격거리</small></div>;
   if(!result)return <section className={css.proposal} aria-label="설계 수정안 검토">{head}
     <p>{Array.from(new Set([attempts.buffer.reason,attempts.compact.reason])).join(' ')}</p></section>;
@@ -133,12 +140,13 @@ function Proposal({map,primary,all,before,title,details,file,scale,notices}:{
       ...r.changes.map(v=>tag(v)+'  '+sign(v.min)+' ~ '+sign(v.max)),'',
       '04    수정 도형  /  원본 CAD 좌표  /  단위 m',
       ...r.items.map(e=>tag(e)+'  '+JSON.stringify(e.points.map(p=>p.map(z=>+z.toFixed(6))))),
-      '',mapUrl,civil,city,guide];
+      '',mapUrl,civil,city,guide,'',...(study?areaReport(study):[])];
     save('\uFEFF'+lines.join('\n'),prefix+'.txt','text/plain');
   }
   function exportCad(){
     setError('');
-    try{save(revisionDxf({before,after,scale,label:choice==='buffer'?'A - BUFFER':'B - COMPACT'}),prefix+'.dxf','application/dxf');}
+    const measurement=study?.outer?{outer:study.outer,floor:study.floor?.ring,basis:'columns' as const}:undefined;
+    try{save(revisionDxf({before,after,scale,measurement,label:choice==='buffer'?'A - BUFFER':'B - COMPACT'}),prefix+(measurement?'_면적선':'')+'.dxf','application/dxf');}
     catch{setError('수정안 좌표나 단위를 확인할 수 없어 DXF 저장을 중단했습니다.');}
   }
   return <section className={css.proposal} aria-label="설계 수정안 검토">
@@ -182,6 +190,8 @@ function Proposal({map,primary,all,before,title,details,file,scale,notices}:{
       <p>원본 CAD {axis}축 기준 꼭짓점 이동량입니다. 부호는 해당 축의 방향을 나타냅니다.</p>
       {r.changes.map((e,i)=><div className={css.line} key={i}><small>{tag(e)}</small><small>{sign(e.min)} ~ {sign(e.max)}m</small></div>)}
     </details>
+    {study&&<AreaReview current={study} studies={studies} choice={choice} select={choose} title={title} source={details}
+      items={r.items} onSave={svg=>save(svg,prefix+'_면적선.svg','image/svg+xml')}/>}
     <div className={css.buttons}>
       <button type="button" className="primary" onClick={exportCad}>ZYXCAD 수정안 DXF 저장</button>
       <button type="button" onClick={table}>수정안 검토표 내려받기</button>
@@ -192,8 +202,8 @@ function Proposal({map,primary,all,before,title,details,file,scale,notices}:{
   </section>;
 }
 
-function Measurement({site,map,primary,cad,scan,detail,description,warnings,scale}:{
-  site:SiteResult;map:CadastralMap;primary:CadSite;cad:CadSite;scan:CadScan;detail?:CadScan;description:string;warnings:string[];scale:number;
+function Measurement({site,map,primary,cad,scan,detail,description,warnings,scale,areaContext}:{
+  site:SiteResult;map:CadastralMap;primary:CadSite;cad:CadSite;scan:CadScan;detail?:CadScan;description:string;warnings:string[];scale:number;areaContext?:AreaContext;
 }){
   const [group,setGroup]=useState('');
   const [orientation,setOrientation]=useState<number>();
@@ -284,7 +294,7 @@ function Measurement({site,map,primary,cad,scan,detail,description,warnings,scal
       <p><a href={mapUrl} target="_blank" rel="noreferrer">서울도시계획포털 지도 ↗</a>　<a href={guide} target="_blank" rel="noreferrer">연속지적도 안내 ↗</a></p>
     </details>
     {r&&(group?<p className={css.note}>설계 수정안을 보려면 검토 객체 레이어를 전체 후보로 변경하세요.</p>:
-      <Proposal key={r.fit.shift} map={map} primary={primary} all={all} before={r} title={title} file={file} scale={scale} notices={notices}
+      <Proposal key={r.fit.shift} map={map} primary={primary} all={all} before={r} title={title} file={file} scale={scale} notices={notices} areaContext={areaContext}
         details={description+' · '+scan.name+(detail?' · '+detail.name:'')+' · '+stamp(sc.readAt)}/>)}
   </div>;
 }
@@ -327,7 +337,7 @@ function Compare({map,primary,baseWarnings,scale,...props}:Props&{map:CadastralM
     {error&&<p role="alert" className={css.note}>{error}</p>}
     {aux&&<p className={css.note}>{aux.warnings.join(' ')}</p>}
     {!wait&&!error&&(!aux||!!aux.sites.length)&&<Measurement key={detail?.readAt??props.scan.readAt}
-      site={props.site} map={map} primary={primary} cad={cad} scan={props.scan} detail={detail}
+        site={props.site} map={map} primary={primary} cad={cad} scan={props.scan} detail={detail} areaContext={props.areaContext}
       warnings={[...baseWarnings,...(aux?.warnings??[])]} scale={aux?.scale??scale} description={props.title}/>}
   </>;
 }

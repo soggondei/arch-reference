@@ -25,7 +25,7 @@ function seed({site,building:b,plan:p}:Context):Values{
     height:val(x.height),carried:'',coverageLimit:'',farLimit:'',heightLimit:''};
 }
 const kst=(d:string)=>new Date(d).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' KST';
-function Worksheet({site,building,plan,source,disabled,addNote}:Props & {plan?:ExtensionPlan;source?:Source}){
+function Worksheet({site,building,plan,source,docs,disabled,addNote}:Props & {plan?:ExtensionPlan;source?:Source;docs?:CadListing}){
   const ctx={site,building,plan};
   const {local,quasi,seoul,special}=planningScope(ctx);
   const initial=seed(ctx);
@@ -76,6 +76,10 @@ function Worksheet({site,building,plan,source,disabled,addNote}:Props & {plan?:E
     setValues(initial);setCategory('unknown');setZone(undefined);setConfirmed(false);
   }
   return <div className={s.stack}>
+    {docs&&source&&plan&&<SiteOverlay scan={source.scan} docs={docs} site={site} areaContext={{ctx,scenario}}
+      title={plan.title+' · '+(plan.floor?plan.floor+'층 ':'')+(plan.use??'')}
+      conflict={discrepancies(ctx).length>0} matched={!!plan.address}/>}
+    {plan&&<div className={s.bar}><h3>원안 면적표와 법규 검토</h3><small>04-2　/　수정 전</small></div>}
     <div className={s.source}>{info}<br/>대장 기준 · {building.above??'—'}층 / 연면적 {format(building.gross)}㎡ / 높이 {building.height??'—'}m
       {plan&&<details><summary>도면 원문 대조 · {plan.floor&&plan.floor+'층 '}{plan.use} {plan.added!==undefined&&'+'+format(plan.added)+'㎡'}</summary>
         {plan.notes.map((line,i)=><p key={i}>{line}</p>)}</details>}
@@ -172,13 +176,13 @@ export default function ExtensionReview(props:Props){
   }
   const plan=source?.plans[index];
   return <section className={s.panel} aria-label="건축법규 자동 검토">
-    <div className={s.bar}><div><small>04-2 ~ 04-4　/　증축과 배치</small><h3>건축법규 자동 검토</h3></div>
+    <div className={s.bar}><div><small>04-2 ~ 04-5　/　증축과 배치</small><h3>건축법규 자동 검토</h3></div>
       <div className={s.buttons}>
         <button type="button" className="primary" onClick={()=>void start(false)} disabled={!!progress}>{docs?'DWG 목록 새로고침':'ZYXCAD 연결'}</button>
         <button type="button" onClick={()=>{clear();setManual(!manual);}} disabled={!!progress}>{manual?'입력 닫기':'계획값 직접 입력'}</button>
       </div>
     </div>
-    <p>증축 전후 면적표를 대장과 대조하고, 서울시 지적도에 겹쳐 건축한계선과 이격거리 수정안을 만듭니다. PC의 LV LAB DWG 연결 앱이 필요합니다. 지도 조회에는 필지 번호만 쓰며 도면은 브라우저 안에서 처리합니다.</p>
+    <p>서울시 지적도와 배치도를 겹쳐 수정안을 만들고 외곽선과 면적을 다시 계산합니다. 면적표가 있는 주 도면을 먼저 읽고, 기둥과 기존 벽체가 있는 상세도를 대조하세요. PC의 LV LAB DWG 연결 앱이 필요합니다. 지도 조회에는 필지 번호만 쓰며 도면은 브라우저 안에서 처리합니다.</p>
     {docs&&<div className={s.buttons}>
       <label>열린 DWG 선택
         <select value={name} onChange={e=>{clear();setName(e.target.value);}} disabled={!!progress}>
@@ -194,9 +198,8 @@ export default function ExtensionReview(props:Props){
         {source.plans.map((p,i)=><option key={i} value={i}>{p.title} · {format(p.after.gross)}㎡</option>)}</select>
     </label>}
     {source&&!source.plans.length&&<p>변경 후 면적표가 없어 배치도만 검토합니다. 면적 검토는 계획값을 직접 입력할 수 있습니다.</p>}
-    {docs&&source&&(plan||!source.plans.length)&&<SiteOverlay key={source.readAt+index} scan={source.scan} docs={docs} site={props.site}
-      title={plan?plan.title+' · '+(plan.floor?plan.floor+'층 ':'')+(plan.use??''):'면적표 미확인'}
-      conflict={!!plan&&discrepancies({...props,plan}).length>0} matched={!!plan?.address}/>}
-    {(manual||plan)&&<Worksheet key={(source?.readAt??'manual')+index} {...props} plan={plan} source={source}/>}
+    {docs&&source&&!source.plans.length&&<SiteOverlay key={source.readAt+index} scan={source.scan} docs={docs} site={props.site}
+      title="면적표 미확인" conflict={false} matched={false}/>}
+    {(manual||plan)&&<Worksheet key={(source?.readAt??'manual')+index} {...props} plan={plan} source={source} docs={docs}/>}
   </section>;
 }
