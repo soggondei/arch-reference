@@ -5,6 +5,7 @@ import type { SiteResponse, SiteResult } from '@/lib/site-types';
 import type { Lot } from '@/lib/korea-lots';
 import { amount, buildingInfo, floorCheck, retrieved, siteReport, sourceLinks } from '@/lib/site-report';
 import s from './SiteLookup.module.css';
+import ExtensionReview from './ExtensionReview';
 
 type Props = {
   initial?:string; field?:boolean; disabled?:boolean;
@@ -44,6 +45,7 @@ function Result({data,addNote,disabled}:Props & {data:SiteResult}){
         <div><dt>연면적</dt><dd>{amount(b?.gross)}</dd></div>
         <div><dt>용적률 산정용 연면적</dt><dd>{amount(b?.farArea)}</dd></div>
       </dl>
+      {b&&<ExtensionReview key={lot.pnu+':'+index+':'+data.checkedAt} site={data} building={b} disabled={disabled} addNote={addNote}/>}
       <div className={s.title}><strong>토지 정보</strong><span>{!land?'미확인':sources.includes('토지이음')?'국토교통부 토지이음':'서울시 S-Map'}</span></div>
       {land?<><dl className={s.spec}>
         <div><dt>지목</dt><dd>{land.category||'미확인'}</dd></div>
