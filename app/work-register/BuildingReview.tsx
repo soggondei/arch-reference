@@ -8,6 +8,7 @@ import {viewFrame,renderView,type Angle} from '@/lib/building-view';
 import type {Facade,Storey} from '@/lib/building-types';
 import {renderVisual} from '@/lib/visual-client';
 import css from './BuildingReview.module.css';
+import PhotoMontage from './PhotoMontage';
 
 type Light='day'|'evening';
 const fmt=(n:number)=>n.toLocaleString('ko-KR',{maximumFractionDigits:3});
@@ -192,5 +193,6 @@ export default function BuildingReview({scan,detail,scale,context,studies}:Build
   return <section className={css.wrap} aria-label="건물 전체 3D 비교">
     <h3>05-2　건물 전체 3D 비교</h3>
     {result.study?<Viewer study={result.study} key={JSON.stringify([scan.readAt,detail?.readAt,result.study])}/>:<p>{result.error}</p>}
+    {result.study&&<PhotoMontage study={result.study} key={'photo'+JSON.stringify([scan.readAt,detail?.readAt,result.study])}/>}
   </section>;
 }
