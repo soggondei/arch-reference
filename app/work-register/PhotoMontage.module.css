@@ -1,3 +1,7 @@
+.montage .coordinateBox{max-height:none;overflow:visible;padding:.55rem .75rem;background:#f1f6f2;border-radius:.55rem;font-size:.85rem}
+.coordinateBox summary{cursor:pointer;font-weight:650}
+.coordinateBox textarea,.credit input{display:block;box-sizing:border-box;padding:.6rem;margin:.45rem 0;border:1px solid #a3bdb0;border-radius:.32rem;width:100%;font-size:.92rem;background:white;color:#163c35}
+.credit{font-weight:600;font-size:.85rem}
 .montage{container-type:inline-size;display:grid;grid-template-columns:minmax(0,1fr);gap:.75rem;border-top:1px solid #adc7b8;margin-top:1.4rem;padding-top:1.35rem;font-size:.93rem;line-height:1.55;color:#183e34;word-break:keep-all;overflow-wrap:anywhere}
 .montage h3,.montage h4,.montage p,.montage figure{margin:0}
 .montage h3{font-size:1.23rem;letter-spacing:-.035em}
