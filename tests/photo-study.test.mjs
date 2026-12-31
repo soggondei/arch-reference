@@ -28,6 +28,29 @@ function scene(front=false,corner=0,parapet=0){
   return {study,image,opt};
 }
 
+test('steep street views hide a rear wall return behind the continuous existing façade',()=>{
+  const study=fictional(),width=760,height=570;
+  for(const m of study.models.slice(1)){
+    const f=m.floors.at(-1);
+    f.ring=[[12.2,9.45],[19.8,9.45],[19.8,14.5],[15,14.5],[15,14.95],[12.2,14.95]];
+  }
+  const angle=.68,c=Math.cos(angle),s=Math.sin(angle);
+  const anchors=[9,3].flatMap(z=>[12,20].map(x=>{
+    const d=5*c+(z-1.6)*s;
+    return [width/2+360*(x-15.2)/d,height/2-360*((z-1.6)*c-5*s)/d];
+  }));
+  const image={width,height,rgba:new Uint8ClampedArray(width*height*4).fill(200)};
+  const opt={pose:{lower:2,corner:0,parapet:0,front:true},points:anchors,finish:'metal',light:'flat',polygons:[]};
+  const run=matchPhoto(study,image,opt);
+  const {x,y,w,h}=run.crop;
+  assert.ok(x>=0&&y>=0&&x+w<=width&&y+h<=height);
+  for(const v of run.variants){
+    assert.ok(v.count>300);
+    assert.equal(v.mask.slice(Math.ceil(anchors[0][1]+2)*width).some(Boolean),false);
+    assert.ok(v.mask.every((b,i)=>!b||(i%width>=x&&i%width<x+w&&Math.floor(i/width)>=y&&Math.floor(i/width)<y+h)));
+  }
+});
+
 test('guide clicks register both alternatives together from all four sides and corners',()=>{
   for(const front of [true,false])for(let i=0;i<4;i++){
     const {study,image,opt}=scene(front,i,i===2?.35:0);
