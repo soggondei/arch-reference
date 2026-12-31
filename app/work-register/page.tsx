@@ -5,6 +5,7 @@ import {WorkflowFields,TemplatePreview} from './workflow-fields';
 import {applies,publishedGuidance,journey,workStates,workLabels,routeName,documentStates,buildingTypes,violations,dayKorea,resources,lawLinks,serialLabel,MAX_FILE_BYTES,type Catalog,type Summary,type WorkCase,type WorkTemplate,type Blueprint,type Definition} from '@/lib/work-register';
 import UseReview from './UseReview';
 import HubLookup from './HubLookup';
+import SiteLookup from './SiteLookup';
 import './register.css';
 type Fields=Record<string,unknown>;
 async function request(action:string,id?:string,args:Fields={},revision?:number){
@@ -63,7 +64,7 @@ export default function Register(){
    const q=new URLSearchParams(location.search), id=q.get('case');
    return Promise.all([readRegister(),id?request('get',id):undefined]).then(([{cat,all},data])=>{
      if(!current())return;
-     setError('');setProject(q.get('project')||'');setCatalog(cat);setRows(all);setItem(data);setPart('기본정보');setTab(!id&&q.get('tab')==='forms'?'양성화 법령·서식':'목록');setMode('');
+     setError('');setProject(q.get('project')||'');setCatalog(cat);setRows(all);setItem(data);setPart('기본정보');setTab(!id&&q.get('tab')==='forms'?'양성화 법령·서식':!id&&q.get('tab')==='site'?'대지·건축물대장':'목록');setMode('');
    }).catch(e=>{if(current())setError((e as Error).message);});
  },[requests]);
  useEffect(()=>{
@@ -93,7 +94,8 @@ export default function Register(){
        {field('접수번호','refNo',d?.refNo)}{field('전체 연면적 (㎡)','totalArea',d?.totalArea)}
        {field('주거 연면적 (㎡)','resArea',d?.resArea)}{field('세대 전용면적 (㎡)','unitArea',d?.unitArea)}</div></div>}
      <WorkflowFields key={b.name} blueprint={b} record={d}/>
-     {field('의뢰인','client',d?.client)}{field('연락처','contact',d?.contact)}{field('소재지','address',d?.address)}
+     {field('의뢰인','client',d?.client)}{field('연락처','contact',d?.contact)}
+     <SiteLookup field initial={d?.address} key={item?.id||b.name}/>
      {field(workLabels(b).authority,'authority',d?.authority)}{field('사무소 담당자','assignee',d?.assignee)}
      {field('다음 업무','nextAction',d?.nextAction)}{field('처리 기한','due',d?.due,'date')}{area('메모','summary',d?.summary)}
    </>;
@@ -128,11 +130,12 @@ export default function Register(){
  const path=item?journey(item.blueprint,item.data.details):undefined;
  return <div className="workreg"><header><Link href="/">LV LAB</Link><nav><Link href="/">사무소 홈</Link><Link href="/?tab=projects">프로젝트 관리</Link><Link href="/?tab=schedule">프로젝트 일정</Link><Link href="/work-register" aria-current="page">업무대장</Link></nav></header><main><h1>{item?.data.title||'사무소 업무대장'}</h1>{error&&<div role="alert" className="alert">{error} <Link href="/attendance">내 근태 · 기기 연결</Link> {btn('다시 불러오기',()=>void navigate())}</div>}{message&&<p role="status">{message}</p>}
  {!catalog&&!error&&<p>업무대장을 불러오는 중입니다.</p>}
- {catalog&&!item&&<><div className="regtabs">{['목록','업무 일정','업무 유형','양성화 법령·서식'].map(s=><button key={s} aria-pressed={tab===s} onClick={()=>{const q=new URLSearchParams(location.search);
-   if(s==='양성화 법령·서식')q.set('tab','forms');else q.delete('tab');
+ {catalog&&!item&&<><div className="regtabs">{['목록','대지·건축물대장','업무 일정','업무 유형','양성화 법령·서식'].map(s=><button key={s} aria-pressed={tab===s} onClick={()=>{const q=new URLSearchParams(location.search);
+   if(s==='양성화 법령·서식')q.set('tab','forms');else if(s==='대지·건축물대장')q.set('tab','site');else q.delete('tab');
    history.replaceState(null,'','/work-register'+(q.size?'?'+q:''));setTab(s);setMode('');}}>{s}</button>)}</div>
  {tab==='업무 유형'&&box(mode==='template'?'업무 유형 편집':'업무 유형',mode==='template'?templateForm():templates())}
  {tab==='양성화 법령·서식'&&box('특정건축물 · 전국 공통 실무자료',<FormResources/>)}
+ {tab==='대지·건축물대장'&&box('대지·건축물대장 조회',<SiteLookup/>)}
  {(tab==='목록'||tab==='업무 일정')&&<>{tab==='목록'&&btn('＋ 의뢰 등록',()=>{setCreateType(type);setMode('create');})}{mode==='create'&&box('새 의뢰',<form className="regform" onSubmit={e=>form(e,async a=>{const c=await request('create',crypto.randomUUID(),a);open(c.id);})}>
    <label className="wide">업무 유형 *<select name="templateId" value={createType} required onChange={e=>setCreateType(e.target.value)}>
      <option value="">업무 유형 선택</option>{catalog.templates.map(t=><option key={t.id} value={t.id}>{t.body.name}</option>)}</select></label>

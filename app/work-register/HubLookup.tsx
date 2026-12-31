@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { applies, dayKorea, workStates, type WorkCase } from '@/lib/work-register';
 import { appendHubRows, hubCheckKey, hubKinds, maxLedgerBytes, parseHubFile, type HubResult } from '@/lib/hub-ledger';
 import styles from './HubLookup.module.css';
+import SiteLookup from './SiteLookup';
 
 type Props = {
   item: WorkCase;
@@ -77,7 +78,23 @@ export default function HubLookup({ item, busy, onCheck }: Props) {
     } catch (e) { setError((e as Error).message); }
   }
   return <details className={styles.hub} onToggle={e => setOpen(e.currentTarget.open)}>
-    <summary>건축물대장 불러오기</summary>
+    <summary>대지·건축물대장 조회 및 근거 가져오기</summary>
+    {open&&!archived&&<SiteLookup initial={item.data.address} disabled={blocked} addNote={value=>{
+      const key=hubCheckKey('층별개요');
+      const current=item.data.checks[key];
+      const prior=current?.note||'';
+      if(!item.blueprint.checks.some(c=>c.id===key&&applies(c,item.blueprint,item.data.details))){
+        setError('현재 의뢰의 층별 대조 항목이 없습니다. 조회표를 내려받으세요.');return;
+      }
+      const block=value.replace(/\r/g,'');
+      const note=[prior,block].filter(Boolean).join('\n\n');
+      if(prior.includes(block)){setError('이미 같은 조회표가 있습니다.');return;}
+      if(note.length>2000){setError('기존 메모와 합쳐 2,000자를 넘습니다. 조회표를 내려받으세요.');return;}
+      if(!window.confirm('조회한 필지와 대상 건물을 확인했나요? 저장한 층별 대조 메모 뒤에 조회표를 추가합니다. 작성 중인 메모는 먼저 저장하세요.'))return;
+      setError('');
+      onCheck({key,status:current?.status||workStates(item.blueprint)[0],date:current?.date||'',note});
+    }}/>}
+    <h3>건축HUB 파일 및 상세 조회</h3>
     <p><a href="https://www.data.go.kr/data/15134735/openapi.do" target="_blank" rel="noreferrer">국토교통부 건축HUB</a>의 표제부·층별개요·오수정화시설 응답 파일을 선택하세요. 원본은 이 기기에서만 읽고 선택한 행만 메모에 저장합니다.</p>
     <div className={styles.controls}>
       <label>JSON 또는 XML · 최대 2MB
