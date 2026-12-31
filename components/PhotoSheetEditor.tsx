@@ -5,6 +5,9 @@ import { fileRequest, privateBlob, sendProjectFile } from '@/lib/project-file-cl
 import { checkSheet, fileBase, isSheet, isSitePhoto, localDay, MAX_SHEET_BYTES, newFinding, newSheet,
   photoSlots, readSheet, sheetExtension, type PhotoCell, type PhotoSheet, type PhotoSlot, type SiteFinding } from '@/lib/photo-sheet';
 import { printPhotos, toPhoto, type PhotoImage } from '@/lib/photo-render';
+import { blockedField, photoDraft, selectedSuggestions, sortFindings, suggestionFields, suggestionLabels,
+  type PhotoDraft, type SuggestedField } from '@/lib/photo-suggestions';
+import { SCHEDULE_STATUS_LABEL } from '@/lib/types';
 import { projectHref } from '@/lib/workspace-navigation';
 import SiteRequest from './SiteRequest';
 import styles from './PhotoSheetEditor.module.css';
@@ -68,6 +71,71 @@ function PhotoPicker({ projectId, files, cell, phase, onChange, upload }: {
   </div>;
 }
 
+function PhotoAnalysis({row, file, busy, inspect, apply}: {
+  row: SiteFinding; file?: ProjectFile; busy: boolean;
+  inspect: (file: ProjectFile, signal: AbortSignal) => Promise<PhotoDraft>;
+  apply: (values: Partial<PhotoDraft['values']>) => void;
+}) {
+  const request = useRef<AbortController | null>(null);
+  const [reading, setReading] = useState(false);
+  const [draft, setDraft] = useState<PhotoDraft>();
+  const [checked, setChecked] = useState<SuggestedField[]>([]);
+  const [error, setError] = useState('');
+  useEffect(() => () => request.current?.abort(), []);
+
+  async function analyze() {
+    if (!file || busy || request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setError(''); setReading(true);
+    try {
+      const result = await inspect(file, controller.signal);
+      if (!controller.signal.aborted) setDraft(result);
+    } catch (e) {
+      if (!controller.signal.aborted) setError(message(e));
+    } finally {
+      request.current = null;
+      setReading(false);
+    }
+  }
+  function dismiss() { setChecked([]); setDraft(undefined); }
+  const patch = draft && selectedSuggestions(row, draft, checked);
+  const count = patch ? Object.keys(patch).length : 0;
+  return <section aria-label="현장사진 분석" className={styles.review}>
+    {!draft && <div className={styles.scan}>
+      {reading ? <div className={styles.actions}>
+        <span role="status">현황 사진 분석 중…</span>
+        <button type="button" onClick={() => request.current?.abort()}>분석 취소</button>
+      </div> : <button type="button" disabled={!file || busy} onClick={() => void analyze()}>PC Codex 사진 분석</button>}
+      <p className={styles.guide}>{!file ? '현황 · 조치 전 사진을 선택하세요.' :
+        '분석을 누르면 이 현황 사진 한 장을 축소해 PC Codex를 통해 OpenAI로 보냅니다. ChatGPT 구독 한도를 사용합니다. 얼굴·차량번호 등 민감한 정보는 먼저 가려 주세요.'}</p>
+    </div>}
+    {error && <p className={styles.error} role="alert">{error}</p>}
+    {draft && <>
+      <div className={styles.toolbar}>
+        <strong role="status">현장 기록 초안{draft.trade && ' · ' + draft.trade}</strong>
+        <button type="button" onClick={dismiss}>초안 닫기</button>
+      </div>
+      <p className={styles.guide}>사진과 대조한 항목만 선택하세요. 빈칸에만 반영합니다. 하자 여부와 보완 방법은 현장에서 확인하세요.</p>
+      {suggestionFields.map(key => {
+        const reason = blockedField(row, draft, key);
+        return <label key={key} className={styles.suggestion}>
+          <input type="checkbox" disabled={!!reason} checked={!reason && checked.includes(key)}
+            onChange={e => setChecked(e.target.checked ? [...checked,key] : checked.filter(k=>k!==key))}/>
+          <span>{suggestionLabels[key]}{reason && <small>{reason}</small>}</span>
+          <span>{draft.values[key] || '사진만으로 확인하기 어렵습니다.'}</span>
+        </label>;
+      })}
+      {draft.uncertain && <p className={styles.uncertain}>추가 확인 · {draft.uncertain}</p>}
+      <div className={styles.actions}>
+        <button type="button" disabled={!count} className={styles.primary}
+          onClick={() => { if (patch && count) { apply(patch); dismiss(); } }}>선택한 {count}개 반영</button>
+        <small>초안은 사진대지에 반영한 뒤 새 판으로 저장하세요.</small>
+      </div>
+    </>}
+  </section>;
+}
+
 export default function PhotoSheetEditor({project, files, maxBytes, fileBusy, syncFiles, start, finish}: Props) {
   const projectId = project.id;
   const tasks = project.competitionData?.schedules ?? [];
@@ -75,6 +143,8 @@ export default function PhotoSheetEditor({project, files, maxBytes, fileBusy, sy
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState('');
   const [requestId, setRequestId] = useState('');
+  const [analyzing, setAnalyzing] = useState(false);
+  const [edition, setEdition] = useState(0);
   const finding = sheet.rows.find(row => row.id === requestId);
   const [dirty, setDirty] = useState(false);
   const [progress, setProgress] = useState('');
@@ -83,6 +153,13 @@ export default function PhotoSheetEditor({project, files, maxBytes, fileBusy, sy
   const active = useRef<AbortController | null>(null);
   const drafts = files.filter(f => isSheet(f, projectId));
   const photos = files.filter(f => isSitePhoto(f, projectId));
+  const available = new Map(photos.map(f => [f.id, f]));
+  const linked = new Map(tasks.map(t => [t.id, t]));
+  const unpaired = sheet.rows.filter(row => available.has(row.before.fileId) && !available.has(row.after.fileId)).length;
+  const pending = sheet.rows.filter(row => {
+    const status = linked.get(row.taskId)?.status;
+    return status === 'planned' || status === 'in-progress';
+  }).length;
 
   useEffect(() => () => active.current?.abort(), []);
   useEffect(() => {
@@ -123,6 +200,21 @@ export default function PhotoSheetEditor({project, files, maxBytes, fileBusy, sy
     syncFiles(listing.files);
     return listing.files;
   }
+  async function inspect(file: ProjectFile, signal: AbortSignal) {
+    setAnalyzing(true);
+    try {
+      const fresh = await fileRequest<{files?:ProjectFile[]}>(projectId);
+      signal.throwIfAborted();
+      if (!fresh.files?.some(f => f.id === file.id && f.version === file.version && isSitePhoto(f, projectId)))
+        throw new Error('현재 프로젝트의 사진이 변경되었거나 사용할 수 없습니다. 파일 목록을 확인해 주세요.');
+      const image = await privateBlob(projectId, file.id, signal);
+      const { inspectPhoto } = await import('@/lib/visual-client');
+      signal.throwIfAborted();
+      return photoDraft(file.id, await inspectPhoto(image, signal));
+    } finally {
+      setAnalyzing(false);
+    }
+  }
   async function store(file: File, kind: 'image' | 'document', taskId: string | null, signal: AbortSignal) {
     if (file.size < 1 || file.size > maxBytes) throw new Error('프로젝트 파일 업로드 용량을 확인해 주세요.');
     const id = crypto.randomUUID();
@@ -159,6 +251,7 @@ export default function PhotoSheetEditor({project, files, maxBytes, fileBusy, sy
       let json: unknown;
       try { json = JSON.parse(content); } catch { throw new Error('사진대지 파일을 읽을 수 없습니다.'); }
       setSheet(readSheet(json, projectId)); setDirty(false); setNotice('저장한 사진대지를 열었습니다.');
+      setEdition(n=>n+1);
     });
   }
   function saveDraft() {
@@ -207,7 +300,7 @@ export default function PhotoSheetEditor({project, files, maxBytes, fileBusy, sy
 
   return <section className={styles.editor} aria-label="현장사진대지">
     <div className={styles.toolbar}>
-      <div><h3>현장사진대지 · 보완 요청서</h3><small>비공개 · 사진 {photos.length}장 · 저장본 {drafts.length}개{dirty ? ' · 변경사항 미저장' : ''}</small></div>
+      <div><h3>현장사진대지 · 보완 요청서</h3><small>비공개 · 사진 {photos.length}장 · 저장본 {drafts.length}개 · PC Codex 사진 분석{dirty ? ' · 변경사항 미저장' : ''}</small></div>
       <button type="button" className={styles.primary} aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? '접기' : dirty ? '이어서 작성' : '사진대지 작성·열기'}
       </button>
@@ -229,8 +322,13 @@ export default function PhotoSheetEditor({project, files, maxBytes, fileBusy, sy
         <label>작성자<input maxLength={30} value={sheet.author} placeholder="선택 입력" onChange={e => update({...sheet,author:e.target.value})}/></label>
       </div>
       <p className={styles.guide}>새 사진은 선택 즉시 위치정보를 제거한 JPG로 프로젝트 파일에 저장됩니다. 원본을 보존하려면 아래 파일 업로드를 이용하세요. 촬영일은 직접 확인해 주세요.</p>
+      {sheet.rows.length>1 && <div className={styles.toolbar}>
+        <small>전체 {sheet.rows.length}건 · 조치 후 사진 대기 {unpaired}건 · 연결 업무 진행 전·진행 중 {pending}건</small>
+        <button type="button" onClick={() => update({...sheet, rows:sortFindings(sheet.rows)})}>위치·공종순 정렬</button>
+      </div>}
       {sheet.rows.map((row, i) => {
-        const taskExists = tasks.some(t => t.id === row.taskId);
+        const task = linked.get(row.taskId);
+        const before = available.get(row.before.fileId);
         return <fieldset key={row.id} className={styles.card} aria-label={'사진대지 ' + (i + 1) + '번 항목'}>
           <div className={styles.toolbar}><strong>현장 기록 {String(i+1).padStart(2,'0')}</strong>
             <div className={styles.actions}>
@@ -248,6 +346,8 @@ export default function PhotoSheetEditor({project, files, maxBytes, fileBusy, sy
           <div className={styles.fields}>{photoSlots.map(phase => <PhotoPicker key={phase} phase={phase} projectId={projectId} files={photos}
             cell={row[phase]} onChange={cell=>patch(row.id,{[phase]:cell})}
             upload={(file,camera) => upload(row,phase,file,camera)}/>)}</div>
+          <PhotoAnalysis key={JSON.stringify([edition,row.before.fileId,before?.version])} row={row}
+            file={before} busy={analyzing} inspect={inspect} apply={values=>patch(row.id,values)}/>
           <div className={styles.fields}>
             <label>현황 · 지적사항<textarea rows={2} maxLength={160} value={row.description}
               placeholder="예) 창틀 하부 실란트 누락" onChange={e => patch(row.id,{description:e.target.value})}/></label>
@@ -256,10 +356,11 @@ export default function PhotoSheetEditor({project, files, maxBytes, fileBusy, sy
           </div>
           <label>보완 업무 연결 · 내부용<select value={row.taskId} onChange={e=>patch(row.id,{taskId:e.target.value})}>
             <option value="">연결 안 함</option>
-            {row.taskId && !taskExists && <option value={row.taskId}>이전 업무 · 다시 선택하세요</option>}
+            {row.taskId && !task && <option value={row.taskId}>이전 업무 · 다시 선택하세요</option>}
             {tasks.map(t => <option value={t.id} key={t.id}>{t.taskName} · {t.endDate}</option>)}
           </select></label>
-          {row.taskId && taskExists && <a target="_blank" rel="noopener noreferrer" href={projectHref(projectId,'schedule',row.taskId)}>연결 업무 열기 ↗</a>}
+          {task && <a target="_blank" rel="noopener noreferrer" href={projectHref(projectId,'schedule',row.taskId)}>
+            연결 업무 열기 · {SCHEDULE_STATUS_LABEL[task.status]} ↗</a>}
           <div className={styles.actions}>
             <button type="button" className={styles.primary} onClick={() => setRequestId(row.id)}>보완 요청서 작성</button>
             <small>이 기록만 사용 · 검토 후 TXT 저장</small>

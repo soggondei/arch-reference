@@ -78,7 +78,7 @@ export function validAmendment(body){
     validBase(body.base);
 }
 
-function invoke(exe,args,cwd,env,signal,input='',timeout=240000) {
+export function invoke(exe,args,cwd,env,signal,input='',timeout=240000) {
   return new Promise((resolve,reject)=>{
     const child=spawn(exe,args,{cwd,env,shell:false,windowsHide:true,signal,timeout,stdio:['pipe','pipe','pipe']});
     let out='',err='',overflow=false;
@@ -96,21 +96,13 @@ function invoke(exe,args,cwd,env,signal,input='',timeout=240000) {
   });
 }
 
-export async function analyze(body,signal=new AbortController().signal,mode='analyze') {
-  const amend=mode==='amend';
-  if(amend){
-    if(!validAmendment(body))throw new PcError('추가 문서 본문과 기존 제출물 점검 기준을 확인하세요.');
-  }else if(mode!=='analyze'||!validJob(body)){
-    throw new PcError('본문 추출이 가능한 PDF 1개를 선택하세요. 최대 120쪽, 12만 5천 자입니다.');
-  }
+export async function withSubscription(signal,job) {
   const exe=process.env.LV_CODEX_EXE;
   if(!exe)throw new Error('설치된 Codex를 찾을 수 없습니다.');
   const folder=await mkdtemp(resolve(tmpdir(),'lv-guide-'));
   try{
     const state=resolve(folder,'state');
     await mkdir(state);
-    // Keep only the Windows runtime and account location. Never pass an API key,
-    // custom provider, CLI parent session, gateway or database credentials.
     const safe=/^(SystemRoot|windir|SystemDrive|USERPROFILE|LOCALAPPDATA|APPDATA|USERNAME|HOMEDRIVE|HOMEPATH|TEMP|TMP|PATH|PATHEXT|ProgramFiles|ProgramW6432|ProgramData|ComSpec|PROCESSOR_ARCHITECTURE|ALLUSERSPROFILE|OS|NUMBER_OF_PROCESSORS|LANG)$/i;
     const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>safe.test(k)));
     env.CODEX_SQLITE_HOME=state;
@@ -121,7 +113,22 @@ export async function analyze(body,signal=new AbortController().signal,mode='ana
     const args=['exec','--ignore-user-config','--skip-git-repo-check','--ephemeral','--sandbox','read-only',
       '--disable','shell_tool','--disable','unified_exec','--disable','apps','--disable','plugins','--disable','view_image',
       '--web-search','disabled','--no-read-memories','--no-subagents','--effort','low','--color','never',
-      '-c','forced_login_method="chatgpt"','-c','sqlite_home='+path,'-c','log_dir='+path,'--output-schema',amend?amendmentSchema:schema,'-'];
+      '-c','forced_login_method="chatgpt"','-c','sqlite_home='+path,'-c','log_dir='+path];
+    return await job({exe,env,folder,args});
+  }finally{
+    if(dirname(folder)===resolve(tmpdir()) && /^lv-guide-[a-z0-9]{6}$/i.test(basename(folder)))
+      await rm(folder,{recursive:true,force:true,maxRetries:3,retryDelay:100});
+  }
+}
+export async function analyze(body,signal=new AbortController().signal,mode='analyze') {
+  const amend=mode==='amend';
+  if(amend){
+    if(!validAmendment(body))throw new PcError('추가 문서 본문과 기존 제출물 점검 기준을 확인하세요.');
+  }else if(mode!=='analyze'||!validJob(body)){
+    throw new PcError('본문 추출이 가능한 PDF 1개를 선택하세요. 최대 120쪽, 12만 5천 자입니다.');
+  }
+  return withSubscription(signal,async ({exe,env,folder,args})=>{
+    args.push('--output-schema',amend?amendmentSchema:schema,'-');
     const doc={title:body.title,pages:body.pages.map(({page,text})=>({page,text}))};
     if(amend){
       doc.base=body.base;
@@ -136,8 +143,5 @@ export async function analyze(body,signal=new AbortController().signal,mode='ana
     }
     try{return JSON.parse(run.out.trim());}
     catch{throw new Error('분석 결과 형식을 확인하지 못했습니다.');}
-  }finally{
-    if(dirname(folder)===resolve(tmpdir()) && /^lv-guide-[a-z0-9]{6}$/i.test(basename(folder)))
-      await rm(folder,{recursive:true,force:true,maxRetries:3,retryDelay:100});
-  }
+  });
 }

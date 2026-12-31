@@ -10,6 +10,7 @@ import { label, planRevision, type Variant, type Revision } from '@/lib/overlay-
 import { revisionDxf } from '@/lib/overlay-dxf';
 import { studyArea, type AreaContext } from '@/lib/overlay-area';
 import AreaReview, { areaReport } from './AreaReview';
+import DesignStudio from './DesignStudio';
 import css from './SiteOverlay.module.css';
 
 const mapUrl='https://urban.seoul.go.kr/view/m/map/main.html';
@@ -110,6 +111,7 @@ function Proposal({map,primary,all,before,title,details,file,scale,notices,areaC
     return {buffer:get('buffer'),compact:get('compact')};
   },[attempts,all,areaContext]);
   const study=studies[choice];
+  const height=study?.review?.scenario.height,lower=areaContext?.ctx.plan?.before.height;
   const head=<div className={css.line}><h3>설계 수정안 자동 생성</h3><small>04-4　/　건축한계선·이격거리</small></div>;
   if(!result)return <section className={css.proposal} aria-label="설계 수정안 검토">{head}
     <p>{Array.from(new Set([attempts.buffer.reason,attempts.compact.reason])).join(' ')}</p></section>;
@@ -199,6 +201,11 @@ function Proposal({map,primary,all,before,title,details,file,scale,notices,areaC
     </div>
     {error&&<p role="alert">{error}</p>}
     <small>ZYXCAD에서 DXF를 새 도면으로 여세요. LV-OLD는 원안, LV-NEW는 수정안, LV-LIMIT는 지정선입니다. 도면의 원점과 단위를 유지한 검토용 파일입니다.</small>
+    {study?.outer&&height!==undefined&&height>0&&<details className={css.studio}>
+      <summary>05　증축부 입체도와 AI 시안 비교</summary>
+      <DesignStudio live={{title,variant:(choice==='buffer'?'A안':'B안')+' · '+variant,outer:study.outer,
+        area:study.floor?.area,height,lower:lower!==undefined&&lower>0&&height>lower?lower:undefined}}/>
+    </details>}
   </section>;
 }
 
