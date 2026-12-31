@@ -9,15 +9,32 @@ const colors = {
   '0': 7, 'LV-NOTE': 7, 'LV-MAP': 4, 'LV-CAD-SITE': 6, 'LV-LIMIT': 1,
   'LV-OLD-POST': 8, 'LV-OLD-FACE': 8, 'LV-OLD-RING': 8,
   'LV-NEW-COL': 2, 'LV-NEW-WALL': 3, 'LV-NEW-FOOTPRINT': 5,
+  'LV-MEAS-OUTER': 30, 'LV-MEAS-FLOOR': 140,
 };
 type Layer = keyof typeof colors;
 type Path = { layer: Layer; points: XY[]; closed: boolean };
-type Proposal = { before: OverlayResult; after: OverlayResult; scale: number; label: string };
+/** Unprojected CAD metres, not Seoul map coordinates or raw drawing units. */
+type Measurement = { outer: XY[]; floor?: XY[]; basis?: 'columns' | 'walls' };
+type Proposal = { before: OverlayResult; after: OverlayResult; scale: number; label: string; measurement?: Measurement };
 const invalid = () => new Error('도면의 원점, 단위 및 수정안 좌표를 다시 확인하세요.');
+
+function areaM2(ring: XY[]) {
+  if (ring.length<3 || !ring.every(p=>p.length===2 && p.every(Number.isFinite))) throw invalid();
+  const [x0,y0] = ring[0];
+  let twice = 0;
+  for (const [i,[x,y]] of ring.entries()) {
+    const [a,b] = ring[(i+1)%ring.length];
+    if (a===x && b===y) throw invalid();
+    twice += (x-x0)*(b-y0)-(a-x0)*(y-y0);
+  }
+  const value = Math.abs(twice)*.5;
+  if (!Number.isFinite(value) || value<1e-6) throw invalid();
+  return value;
+}
 
 /** Standalone model space in the original CAD units. No source file names,
  * handles, layer strings, fields, embedded documents or external references. */
-export function revisionDxf({ before, after, scale, label }: Proposal): string {
+export function revisionDxf({ before, after, scale, label, measurement }: Proposal): string {
   const unit = units.get(scale);
   if (!unit || !before.mapped.length || before.mapped.length !== after.mapped.length ||
       before.base.length !== after.base.length || before.base.length < 3 ||
@@ -30,16 +47,34 @@ export function revisionDxf({ before, after, scale, label }: Proposal): string {
   const origin = fit.project(anchor), angle = fit.angle * Math.PI / 180;
   const cos = Math.cos(angle), sin = Math.sin(angle);
   let left = Infinity, bottom = Infinity, right = -Infinity, top = -Infinity;
-  function local([x,y]: XY): XY {
-    const u = x-origin[0], v = y-origin[1];
-    const a = (anchor[0] + u*cos + v*sin)/scale;
-    const b = (anchor[1] - u*sin + v*cos)/scale;
+  function drawing([x,y]: XY): XY {
+    const a = x/scale, b = y/scale;
     if (!(Math.abs(a)<1e13 && Math.abs(b)<1e13)) throw invalid();
     left = Math.min(left,a); right = Math.max(right,a);
     bottom = Math.min(bottom,b); top = Math.max(top,b);
     return [a,b];
   }
+  function local([x,y]: XY): XY {
+    const u = x-origin[0], v = y-origin[1];
+    return drawing([anchor[0]+u*cos+v*sin,anchor[1]-u*sin+v*cos]);
+  }
   const paths: Path[] = [];
+  const measured: [Layer,string][] = [];
+  // Native CAD readers can verify the first one or two areas directly.
+  // The DXF closed flag provides the last edge without a repeated vertex.
+  if (measurement) {
+    const {outer,floor,basis} = measurement;
+    const surface = areaM2(outer);
+    paths.push({layer:'LV-MEAS-OUTER',points:outer.map(drawing),closed:true});
+    measured.push(['LV-MEAS-OUTER','OUTER FACE  /  '+surface.toFixed(4)+' m2']);
+    if (floor) {
+      const value = areaM2(floor);
+      if (value>surface+1e-7) throw invalid();
+      const source = basis==='columns'?'COL AXES':basis==='walls'?'WALL AXES':'CHECK BASIS';
+      paths.push({layer:'LV-MEAS-FLOOR',points:floor.map(drawing),closed:true});
+      measured.push(['LV-MEAS-FLOOR','FLOOR EST.  /  '+source+'  /  '+value.toFixed(4)+' m2']);
+    }
+  }
   function add(layer: Layer, src: XY[], ring = false) {
     const first = src[0], last = src[src.length-1];
     const joined = src.length > 2 && first[0] === last[0] && first[1] === last[1];
@@ -51,7 +86,11 @@ export function revisionDxf({ before, after, scale, label }: Proposal): string {
   // Only the proposed layers match the CAD reader's building selectors.
   function building(v: Evidence, old: boolean) {
     if (v.kind === '기둥') add(old ? 'LV-OLD-POST' : 'LV-NEW-COL',v.points,true);
-    else if (v.kind === '외곽') add(old ? 'LV-OLD-RING' : 'LV-NEW-FOOTPRINT',v.points,true);
+    else if (v.kind === '외곽') {
+      // Preserve the original once. An explicitly supplied measured outline
+      // replaces the proposed footprint rather than adding a duplicate ring.
+      if (old || !measurement) add(old ? 'LV-OLD-RING' : 'LV-NEW-FOOTPRINT',v.points,true);
+    }
     else add(old ? 'LV-OLD-FACE' : 'LV-NEW-WALL',v.points);
   }
   add('LV-MAP',before.rows.flatMap(r => r.side.edge.map(([p]) => p)),true);
@@ -69,6 +108,7 @@ export function revisionDxf({ before, after, scale, label }: Proposal): string {
     ['LV-NOTE','CONCEPT ONLY - NOT FOR CONSTRUCTION'],
     ['LV-NOTE','VERIFY SURVEY AND STRUCTURE'],
     ['LV-NOTE','MODEL UNITS  /  '+unit.name],
+    ...measured,
     ['LV-MAP','MAP PARCEL'], ['LV-CAD-SITE','CAD SITE'], ['LV-LIMIT','BUILDING LIMIT'],
     ['LV-OLD-FACE','EXISTING LINEWORK'], ['LV-OLD-POST','EXISTING POSTS'], ['LV-OLD-RING','EXISTING OUTLINE'],
     ['LV-NEW-WALL','PROPOSED LINEWORK'], ['LV-NEW-COL','PROPOSED POSTS'], ['LV-NEW-FOOTPRINT','PROPOSED OUTLINE'],
@@ -124,10 +164,11 @@ export function revisionDxf({ before, after, scale, label }: Proposal): string {
     symbol('LTYPE',owner,'AcDbLinetypeTableRecord','LV-PRIOR');
     put(3,'Prior scheme',72,65,73,2,40,2*textHeight,49,1.25*textHeight,74,0,49,-.75*textHeight,74,0);
   });
-  table('LAYER',Object.keys(colors).length,owner => {
-    for (const [name,color] of Object.entries(colors)) {
+  const layers = (Object.keys(colors) as Layer[]).filter(name=>!name.startsWith('LV-MEAS-')||active.has(name));
+  table('LAYER',layers.length,owner => {
+    for (const name of layers) {
       symbol('LAYER',owner,'AcDbLayerTableRecord',name);
-      put(62,color,6,name.startsWith('LV-OLD-') ? 'LV-PRIOR' : 'CONTINUOUS');
+      put(62,colors[name],6,name.startsWith('LV-OLD-') ? 'LV-PRIOR' : 'CONTINUOUS');
     }
   });
   table('STYLE',1,owner => {
@@ -149,8 +190,9 @@ export function revisionDxf({ before, after, scale, label }: Proposal): string {
   end();
   section('ENTITIES');
   for (const {layer,points,closed} of paths) {
-    put(0,'LWPOLYLINE',5,id(),330,model,100,'AcDbEntity',8,layer,100,'AcDbPolyline',
-        90,points.length,70,Number(closed));
+    put(0,'LWPOLYLINE',5,id(),330,model,100,'AcDbEntity',8,layer);
+    if (layer.startsWith('LV-MEAS-')) put(370,50);
+    put(100,'AcDbPolyline',90,points.length,70,Number(closed));
     for (const [x,y] of points) put(10,x,20,y);
   }
   legend.forEach(([layer,s],i) => {
