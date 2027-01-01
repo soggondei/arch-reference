@@ -35,6 +35,11 @@ namespace LvLab
                 {
                     Names=Names.Concat(new[]{Lower,Cap,Plate,Jacket,Load,Note6,Hold}).ToArray();
                     colors=colors.Concat(new short[]{9,4,6,3,2,7,30}).ToArray();
+                    if (input.Audit!=null)
+                    {
+                        Names=Names.Concat(new[]{Axis7,Reaction7,Ref7,Hold7,Check7}).ToArray();
+                        colors=colors.Concat(new short[]{4,2,9,30,7}).ToArray();
+                    }
                 }
             }
             else if (input.Services!=null)
@@ -122,7 +127,8 @@ namespace LvLab
                 Require(!name.StartsWith("LV63-",StringComparison.OrdinalIgnoreCase) &&
                     !name.StartsWith("LV64-",StringComparison.OrdinalIgnoreCase) &&
                     !name.StartsWith("LV65-",StringComparison.OrdinalIgnoreCase) &&
-                    !name.StartsWith("LV66-",StringComparison.OrdinalIgnoreCase));
+                    !name.StartsWith("LV66-",StringComparison.OrdinalIgnoreCase) &&
+                    !name.StartsWith("LV67-",StringComparison.OrdinalIgnoreCase));
                 if((bool)layers.Item(i).LayerOn) hidden.Add(name);
             }
             for(int i=0;i<Names.Length;i++)
@@ -263,7 +269,7 @@ namespace LvLab
             else DrawServices(model,left,bottom,top);
             Label(model,Dim,x,north+140,115,"W "+N(w));
             Label(model,Note,left,top+940,225,"LV LAB    /    "+p.Floor+"F    /    PLAN "+p.Plan+
-                (p.Bearing!=null?"    /    06-6":p.Study!=null?"    /    06-5":p.Services==null?"    /    06-3":"    /    06-4"));
+                (p.Audit!=null?"    /    06-7":p.Bearing!=null?"    /    06-6":p.Study!=null?"    /    06-5":p.Services==null?"    /    06-3":"    /    06-4"));
             Label(model,Note,left,top+470,155,"ADDITION  "+N(p.Add)+" m2       |       WC  "+N(width)+" x "+N(depth)+"       |       PARTITION  T "+N(t));
             Label(model,Dim,left,bottom-1050,135,"WEST WALL  dX "+N(r[0]-p.Reference[0])+"    |    NORTH WALL  dY "+N(depth-p.Reference[3]+p.Reference[1])+"    |    DOOR  dX "+N(x-p.OriginalDoor[0])+"   (mm vs 06-2)");
             Label(model,Dim,left,bottom-1430,135,"DOOR  X "+N(x)+"    Y "+N(r[3])+"    W "+N(w)+"    |    WC  WEST JAMB OFFSET "+N(x-r[0])+"    |    WCS mm");
@@ -280,9 +286,12 @@ namespace LvLab
             if(p.Study!=null) DrawVolume(model,left,right,bottom,top);
             double row6=Math.Min(bottom-2800,top-7040)-500;
             if(p.Bearing!=null) DrawSupport(model,left,right,row6);
+            double row7=row6-4950;
+            if(p.Audit!=null) DrawEvidence(model,left,right,row7);
             d.Regen(1);
             Require(PlanWriter.Owns((object)app.ActiveDocument,path));
-            if (p.Bearing!=null) app.ZoomWindow(P(left-1150,row6-5150),P(Math.Max(left+21000,right+11300),top+1750));
+            if (p.Audit!=null) app.ZoomWindow(P(left-1150,row7-5800),P(Math.Max(left+21700,right+12400),top+1750));
+            else if (p.Bearing!=null) app.ZoomWindow(P(left-1150,row6-5150),P(Math.Max(left+21000,right+11300),top+1750));
             else if (p.Study==null) app.ZoomWindow(P(left-850,bottom-2800),P(right+1800,top+1750));
             else app.ZoomWindow(P(left-1150,Math.Min(bottom-2800,top-7040)),P(right+11300,top+1750));
             Require((int)d.ModelSpace.Count==originalCount+checks.Count);

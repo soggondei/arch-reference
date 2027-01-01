@@ -1,15 +1,15 @@
 # LV LAB DWG 연결
 
-06-6을 사용하려면 기존 연결 앱을 종료한 뒤 아래 아홉 소스로 다시 빌드한 LvLabDwg.exe를 설치한다. 기존 조회와 면적표, 배치도 중첩은 그대로 사용할 수 있다.
+06-7을 사용하려면 기존 연결 앱을 종료한 뒤 아래 열 개 소스로 다시 빌드한 LvLabDwg.exe를 설치한다. 기존 조회와 면적표, 배치도 중첩은 그대로 사용할 수 있다.
 
-Windows에서 ZYXCAD와 같은 사용자 권한으로 실행하는 .NET Framework 4.8 앱이다. 사용자가 열어 둔 도면은 읽기 전용으로 다룬다. 06-3부터 06-6까지 각 단계에서 생성을 누를 때만 새 사본을 만들어 열고 저장한다. 사이트에서는 원본의 이름과 확인값, 수정 평면의 수치만 받는다. 파일 경로·도면 명령·실행 파일은 받지 않는다.
+Windows에서 ZYXCAD와 같은 사용자 권한으로 실행하는 .NET Framework 4.8 앱이다. 사용자가 열어 둔 도면은 읽기 전용으로 다룬다. 06-3부터 06-7까지 각 단계에서 생성을 누를 때만 새 사본을 만들어 열고 저장한다. 사이트에서는 원본의 이름과 확인값, 수정 평면의 수치만 받는다. 파일 경로·도면 명령·실행 파일은 받지 않는다.
 
 ## 빌드와 설치
 
 Windows에서 이 폴더를 열고 다음 명령으로 x64 GUI 실행 파일을 만든다. 저장소에는 원본 코드만 관리한다.
 
 ```powershell
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /codepage:65001 /warnaserror /optimize+ /reference:System.dll,System.Core.dll,Microsoft.CSharp.dll,System.Web.Extensions.dll,System.Drawing.dll,System.Windows.Forms.dll /out:LvLabDwg.exe DwgDesktop.cs CadReader.cs CadServer.cs PlanInput.cs PlanDrawing.cs PlanWriter.cs Coordination.cs Volume.cs Support.cs
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /codepage:65001 /warnaserror /optimize+ /reference:System.dll,System.Core.dll,Microsoft.CSharp.dll,System.Web.Extensions.dll,System.Drawing.dll,System.Windows.Forms.dll /out:LvLabDwg.exe DwgDesktop.cs CadReader.cs CadServer.cs PlanInput.cs PlanDrawing.cs PlanWriter.cs Coordination.cs Volume.cs Support.cs Evidence.cs
 ```
 
 앱이 실행 중이라면 창에서 앱 종료를 누른 후 동일 PC의 LV LAB 연결 프로그램 폴더에 LvLabDwg.exe와 start-pc.ps1을 설치한다. paired-browser 파일은 해당 PC에서만 유지한다. 파일을 다른 PC로 옮기거나 공유하지 않는다. 수동으로 앱을 실행하면 최근 연결 기록을 확인할 수 있다. 기존 로그인 바로가기는 앱을 알림 영역에 시작한다.
@@ -49,6 +49,14 @@ Windows에서 이 폴더를 열고 다음 명령으로 x64 GUI 실행 파일을 
 2. 층별 벽선과 지점 편심, 저층 개구, 판·앵커·캡의 상대 위치를 비교한다. 이전 반력으로 계산한 국부 증분은 민감도 비교에만 쓴다. 조건에 따라 캡·양면 재킷 또는 전이보·독립 지지 경로를 제시한다. 하층 접촉 가정 이탈, 투영 부족, 미해결 간섭이나 캡 충돌 시 해당 사본 생성을 보류한다.
 3. LV-LAB_Support_ 사본에 06-3~5 검토 형상과 LV66-WALL, CAP, PLATE, JACKET, PATH, NOTE, HOLD 레이어를 추가하고 저장 후 다시 읽는다. 상세 개념과 검토 보류 사유를 함께 기록한다. 검증은 객체의 저장 상태에 한정된다. 이 도면은 구조 협의용이며 구조설계자가 변경 반력, 하부 지지, 재료·배근, 접합부와 기초를 확인하기 전에는 제작·시공에 사용할 수 없다.
 4. 저장된 비활성 도면에서 CAD 수정 상태나 다음 객체 번호만 달라지면 모형을 한 번 더 읽고 저장본과 두 번의 추출 근거가 일치할 때만 사용한다. 실제 변경, 불완전한 읽기 또는 선택 변경은 중단하고 원인을 표시한다. 도면을 마지막으로 대조한 뒤 수정했다면 다시 읽는다.
+
+## 06-7 구조자료 대조와 기둥 이설
+
+1. 06-5의 이설 구조도와 06-6의 하부벽 도면을 연결한다. 이설 전후 축과 A-204의 지점 반력 표, 조합과 재하 가정, A-207 예비력과 현장 표제가 서로 맞아야 한다. 현재 연동은 이 시트와 좌표·표 형식이 같은 도면을 지원한다.
+2. 이설 전 예비값은 S-601 텍스트 DXF를 추가하면 표시한다. 구조도·계산서 PDF는 한 번에 선택해 현장명·개정·부재·배근·반력 후보와 근거 쪽을 비교한다. 브라우저 안에서 처리하며 스캔·누락·인용 자료는 미확인 상태를 유지한다. 서로 다른 단면이나 조합의 극값을 합산하지 않는다.
+3. A2, B2의 위치 이동 영향을 분리하기 위해 지붕의 수평투영 구역과 면하중을 고정하고 두 지점의 전달력을 비교한다. 별도로 조합 2에서 B2′ 기준 외력 모멘트가 불변일 때의 A2 인발 민감도를 표시한다. 두 모형은 전체 골조와 실제 하중 해석을 대체하지 않는다.
+4. 현장·개정·배근과 원문 누락에 문제가 없을 때만 담당자가 확인한 부재별 검토표를 연결할 수 있다. 지정한 PDF 쪽의 식별값과 수치를 확인하고 입력된 패널·조합별 요구/내력과 여유를 표시한다. 표 배치 및 진위, 구조 설계자의 확인은 별도 사항이다. 전체 잔여내력은 판정하지 않는다.
+5. LV-LAB_Evidence_ 사본은 평면·간섭·하부벽과 이설 전후 전달력, 인발 민감도, 불일치 및 보류 사유를 보여 준다. 원본 PDF·DXF와 자유 텍스트는 PC 앱으로 전달하지 않는다. 사본 검증은 도형과 저장값에 한정된다.
 
 ## 건축 면적 검토
 

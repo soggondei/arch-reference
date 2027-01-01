@@ -173,6 +173,88 @@ test('support job errors identify the required connector and never retry a faile
   assert.equal(calls,2);
 });
 
+// 06-7 pairs the audited numeric evidence with the corresponding 06-6 overlay.
+const pendingEvidence={flags:[1,0,1,1,0,0],axis:[6,3.2,2.5,1,1.25,2.5,1.5],forces:[20,16,15.6,15.96],prior:[],reserve:[]};
+const matchedEvidence={...pendingEvidence,flags:[0,0,0,0,42,1],prior:[24.5,24.6],reserve:[5,.7,.91]};
+const evidenceFile=plan=>({...file(plan),name:file(plan).name.replace('_Plan_','_Evidence_')});
+const audited={kind:'dwg',files:[evidenceFile('A'),evidenceFile('B')]};
+function saveEvidence(parts={}){
+  const job={...pair,source,evidence:[pendingEvidence,pendingEvidence],...parts};
+  return cadPlanDwg(job.source,stamp,interior,job.plans,new AbortController().signal,job.layouts,job.volumes,job.supports,job.evidence);
+}
+
+test('structural jobs carry only numeric evidence with the correct plan, never the uploaded documents or annotations',async()=>{
+  const jobs=[];
+  globalThis.fetch=async(url,opts)=>{
+    assert.equal(url,'http://127.0.0.1:43878/v1/cad');
+    assert.equal(opts.headers['X-LV-Browser'],key);
+    assert.doesNotMatch(opts.body,/untrusted/);
+    const job=JSON.parse(opts.body);
+    jobs.push(job);
+    return stream({kind:'dwg',files:job.plans.map(p=>({...evidenceFile(p.plan),path:'untrusted'}))});
+  };
+  const items=[matchedEvidence,{...matchedEvidence,reserve:[6,.72,1.06]}];
+  const extra={command:'untrusted',file:'untrusted.pdf',pages:[{text:'untrusted'}],sourcePath:'untrusted',refs:['untrusted']};
+  assert.deepEqual(await saveEvidence({evidence:items.map(item=>({...item,...extra}))}),audited);
+  assert.deepEqual(jobs[0].plans.map(p=>p.evidence),items);
+  for(const [i,plan] of pair.plans.entries()){
+    const parts={plans:[plan],layouts:[layout],volumes:[volume],supports:[supports[i]],evidence:[{...pendingEvidence,...extra}]};
+    assert.deepEqual(await saveEvidence(parts),{kind:'dwg',files:[evidenceFile(plan.plan)]});
+    const job=jobs[i+1];
+    assert.equal(job.op,'planDwg');assert.equal(job.source,source);
+    assert.equal(job.plans.length,1);assert.equal(job.plans[0].plan,plan.plan);
+    assert.deepEqual(job.plans[0].support,supports[i]);
+    assert.deepEqual(job.plans[0].evidence,pendingEvidence);
+  }
+  assert.equal(jobs.length,3);
+});
+
+test('structural jobs require a complete support overlay and reject malformed arrays or unsubstantiated matches before writing',async()=>{
+  let calls=0;
+  globalThis.fetch=async()=>{calls++;return stream(audited);};
+  for(const parts of [{supports:undefined},{supports:[support]},{evidence:null},{evidence:[pendingEvidence]},
+    {evidence:[pendingEvidence,null]},{evidence:[pendingEvidence,pendingEvidence,pendingEvidence]}])
+    await assert.rejects(saveEvidence(parts),/치수/);
+  const bad=[{flags:[0,0,0,0,0,1]},{flags:[0,0,0,0,12,0]},{flags:[0,0,0,0,2001,1]},
+    {flags:[0,0,0,0,.5,1]},{flags:[0,0,0,0,-1,1]},{flags:[0,0,0,0,42,2]},
+    {flags:[2,0,0,0,42,0],reserve:[]},{flags:[false,0,0,0,42,1]}];
+  for(let i=0;i<4;i++){
+    const flags=[...matchedEvidence.flags];flags[i]=1;
+    bad.push({flags,reserve:[]},{flags:[...flags.slice(0,5),0]});
+  }
+  for(const reserve of [[0,.5,.7],[.5,.5,.7],[100001,.5,.7],[4,-.1,.7],[4,.5,-.1],[4,.5,100001]])
+    bad.push({reserve});
+  for(const [key,values] of Object.entries(matchedEvidence)){
+    for(const value of [null,Array(values.length),values.slice(1),[...values,1],[NaN,...values.slice(1)],
+      [Infinity,...values.slice(1)],['1',...values.slice(1)]])bad.push({[key]:value});
+  }
+  for(const fields of bad)
+    await assert.rejects(saveEvidence({evidence:[matchedEvidence,{...matchedEvidence,...fields}]}),/치수/);
+  assert.equal(calls,0);
+});
+
+test('only verified Evidence names from one batch can confirm a structural save',async()=>{
+  const [first,second]=audited.files;
+  for(const files of [supported.files,ok.files,[first,supported.files[1]],[first],[second,first],
+    [first,{...second,verified:false}],[first,{...second,name:first.name}],
+    [first,{...second,name:second.name.replace('00aaaa23','ef123abc')}],[first,{...second,name:'../'+second.name}]]){
+    globalThis.fetch=async()=>stream({kind:'dwg',files});
+    await assert.rejects(saveEvidence(),/결과를 확인/);
+  }
+  globalThis.fetch=async()=>stream(audited);
+  await assert.rejects(saveEvidence({source:first.name.toUpperCase()}),/결과를 확인/);
+  await assert.rejects(saveSupport(),/결과를 확인/);
+  globalThis.fetch=async()=>stream(audited,{kind:'error',code:'partial'});
+  await assert.rejects(saveEvidence(),/결과를 확인/);
+});
+
+test('structural rejection identifies the 06-7 connector and never queues a second write',async()=>{
+  let calls=0;
+  globalThis.fetch=async()=>{calls++;return stream({kind:'error',code:'invalid'});};
+  await assert.rejects(saveEvidence(),/06-7/);
+  assert.equal(calls,1);
+});
+
 test('open model scan preserves a valid stamp, accepts older connectors and rejects malformed identifiers',async()=>{
   const scan=async value=>{
     globalThis.fetch=async()=>stream({kind:'begin',name:source,total:1},{kind:'result',scope:'model',name:source,total:1,

@@ -6,6 +6,7 @@ import type {Frame65,VolumeResult} from '@/lib/cad-volume';
 import {readSupport,reviewSupport,type SupportDetail,type SupportResult} from '@/lib/cad-support';
 import {cadPlanDwg,type DwgFile} from '@/lib/cad-plan-dwg';
 import s from './SupportReview.module.css';
+import EvidenceReview from './EvidenceReview';
 
 type Review={p:InteriorPlan;result:CoordResult;changed:boolean;name:string;review:VolumeResult};
 type Props={
@@ -13,7 +14,7 @@ type Props={
   pending:string;setPending:(label:string)=>void;dirty:boolean;
 };
 type Item=Review&{r:SupportResult};
-type Evidence={detail:SupportDetail;count:number;revalidated:boolean};
+type Evidence={detail:SupportDetail;count:number;revalidated:boolean;notes:import('@/lib/cad-client').CadScan['texts']};
 const mm=(v:number)=>Number((v*1000).toFixed(3));
 const num=(v:number)=>v.toLocaleString('ko-KR',{maximumFractionDigits:3});
 const dim=(v:number)=>num(mm(v));
@@ -254,7 +255,7 @@ export default function SupportReview(props:Props){
         const scan=await cadScan(scanName,'model',task.signal,(i,n)=>show('하부벽 도면 읽는 중 · '+i+' / '+n));
         task.signal.throwIfAborted();
         const detail=readSupport(scan,src,frame);
-        apply({detail,count:scan.total,revalidated:'revalidated' in scan&&scan.revalidated===true});show('');
+        apply({detail,notes:scan.texts,count:scan.total,revalidated:'revalidated' in scan&&scan.revalidated===true});show('');
       }
     }catch(e){if(!task.signal.aborted){show('');fail(issue(e));}}
     finally{request.current=null;setPending('');}
@@ -295,6 +296,9 @@ export default function SupportReview(props:Props){
       </button>)}</div>
       <Details item={rows[focus]||rows[0]} d={ev.detail}/>
       <Export key={JSON.stringify(rows.map(v=>v.review.volume))} ev={ev} items={rows} props={props}/>
+      {frame&&<EvidenceReview key={JSON.stringify(rows.map(v=>[v.p,v.review.volume,v.r.shift]))} items={rows} frame={frame}
+        base={ev.notes} detail={ev.detail} src={src} source={source} stamp={props.stamp} dirty={dirty}
+        pending={pending} setPending={setPending}/>}
     </>}
   </section>;
 }

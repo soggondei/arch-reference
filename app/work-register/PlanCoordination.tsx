@@ -254,7 +254,7 @@ function SpatialStudy({items,src,study,pending,setPending}:Pick<Props,'study'|'p
       if(scan){
         const d=await cadScan(name,'model',task.signal,(i,n)=>setMessage('구조 도면 읽는 중 · '+i+' / '+n));
         task.signal.throwIfAborted();
-        apply(readFrame(d,src));
+        apply({...readFrame(d,src),notes:d.texts});
       }else{
         const d=await cadDocuments(task.signal);
         task.signal.throwIfAborted();
