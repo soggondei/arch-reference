@@ -221,7 +221,7 @@ function Copies({items,source,stamp,src,pending,setPending}:Pick<Props,'pending'
     <h4>ZYXCAD 조정 사본</h4>
     <small>원본과 06-3 파일은 유지합니다. 재배치안은 문서 / Codex / LV-LAB-DWG에 새 파일로 저장합니다.</small>
     {!source||!stamp?<p>06-4 지원 PC 연결 앱에서 저장된 mm 단위 기본평면도를 다시 대조하세요.</p>:
-      pending?<p role="status">{pending==='구조 도면 대조'?'06-5 구조 도면 대조 중입니다.':pending+' DWG 저장·검증 중입니다. 작업이 끝날 때까지 도면과 화면을 유지하세요.'}</p>:<>
+      pending?<p role="status">{pending==='하부벽 대조'?'06-6 하부벽 도면 대조 중입니다.':pending==='구조 도면 대조'?'06-5 구조 도면 대조 중입니다.':pending+' DWG 저장·검증 중입니다. 작업이 끝날 때까지 도면과 화면을 유지하세요.'}</p>:<>
         <div className={s.tools64}>
           {available.length===2&&<button type="button" className={s.save64} onClick={()=>create(available)}>A·B안 조정 DWG 생성</button>}
           {available.map(v=><button type="button" key={v.p.plan} onClick={()=>create([v])}>{v.p.plan}안 조정 DWG 생성</button>)}
@@ -335,7 +335,7 @@ export default function PlanCoordination({study,rows,ready,pending,setPending}:P
     <h3>06-4　간섭 자동 검토와 재배치</h3>
     {!services||!src?<p>{interiorServiceIssue||'기둥·위생기구·입상관이 표시된 기본평면도와 설비 대조도를 확인하세요.'}</p>:
       error?<p role="alert">{error}</p>:
-      !items?<p>06-2에서 평면을 수정하고 사본에 반영하면 기둥·창호·위생기구·배관 간섭을 비교합니다. 이어서 06-5에서 구조 단면과 배관 구배를 3D로 검토할 수 있습니다.</p>:
+      !items?<p>06-2에서 평면을 수정하고 사본에 반영하면 기둥·창호·위생기구·배관 간섭을 비교합니다. 06-5에서 구조 단면과 배관 구배를 검토하고 06-6에서 하부벽·주각 상세를 대조할 수 있습니다.</p>:
       <Results key={JSON.stringify([study.interiorStamp,study.interiorDrawing,services,items])}
         items={items} services={services} src={src} study={study} pending={pending} setPending={setPending}/>}
   </section>;

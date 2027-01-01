@@ -116,7 +116,7 @@ function DwgCopies({source,stamp,src,base,plans,ready,pending,setPending}:{
     <small>기준 상세도　{source||'기본평면도 확인 필요'}　·　저장 위치　문서 / Codex / LV-LAB-DWG</small>
     {!source||!stamp?<p>{updateDwg} 저장된 mm 단위 원본의 모형 공간을 열어 두세요.</p>:<>
       <p>저장된 mm 단위 원본을 열어 두세요. 새 사본에서 기존 도면층을 끄고 수정 평면의 벽체와 문을 새 도면층에 작성합니다.</p>
-      {pending?<p role="status">{pending==='구조 도면 대조'?'06-5 구조 도면 대조 중입니다.':pending+' DWG 생성·검증 중입니다. 완료될 때까지 도면과 화면을 유지하세요.'}</p>:
+      {pending?<p role="status">{pending==='하부벽 대조'?'06-6 하부벽 도면 대조 중입니다.':pending==='구조 도면 대조'?'06-5 구조 도면 대조 중입니다.':pending+' DWG 생성·검증 중입니다. 완료될 때까지 도면과 화면을 유지하세요.'}</p>:
         !ready||!edited.length?<small>06-2에서 평면을 수정하고 사본에 반영하면 변경한 안을 생성할 수 있습니다.</small>:
         <div className={s.bar62}>
           {available.length===2&&<button type="button" className={s.go62} onClick={()=>create(available)}>A·B안 DWG 생성</button>}

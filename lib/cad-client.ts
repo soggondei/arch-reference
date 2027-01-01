@@ -11,7 +11,7 @@ const point=(v:unknown):v is Point=>Array.isArray(v)&&v.length===2&&v.every(coor
 export type CadScan = {
   name:string;scope:'selection'|'model';total:number;units:number|null;shapes:CadShape[];texts:CadText[];
   openPaths?:CadPath[];openPathSkipped?:number;
-  stamp?:string;
+  stamp?:string;revalidated?:boolean;
   skippedOpen:number;failed:number;omitted:number;readAt:string;
 };
 export type CadChoice = {value:string;source:string;text:string;details:string[]};
@@ -74,6 +74,10 @@ function result(data:Record<string,unknown>,job:Extract<Job,{op:'scan'}>,expecte
     return {...entity(t),text:t.text,position:point(t.position)?t.position:undefined};
   });
   const scan:CadScan={name,scope:job.scope,total,units,shapes:areas,texts:labels,skippedOpen,failed,omitted,readAt};
+  if(data.revalidated===true){
+    if(job.scope!=='model'||!data.stamp||failed||omitted||(data.revalidationReason!=='seed'&&data.revalidationReason!=='dbmod'))invalid();
+    scan.revalidated=true;
+  }else if(data.revalidated!=null&&data.revalidated!==false)invalid();
   if(data.stamp!=null){
     if(typeof data.stamp!=='string'||!/^[a-f0-9]{64}$/.test(data.stamp))invalid();
     scan.stamp=data.stamp;
@@ -118,6 +122,15 @@ async function request(job:Job,signal:AbortSignal,progress?:Progress) {
         let d:unknown;
         try {d=JSON.parse(line);} catch {invalid();}
         if(final||!dict(d))invalid();
+        if(d.kind==='error'&&d.code==='changed'&&typeof d.reason==='string'){
+          const hints:Record<string,string>={
+            count:'도면의 객체 수가 달라졌습니다.',units:'도면 단위가 바뀌었습니다.',name:'대상 도면이 바뀌었습니다.',
+            selection:'선택 객체가 바뀌었습니다.',saved:'저장 상태가 바뀌었습니다.',source:'파일 또는 활성 도면이 바뀌었습니다.',
+            identity:'객체 순서나 고유번호가 달라졌습니다.',data:'두 번 읽은 도형·문자 정보가 다릅니다.',
+            incomplete:'재대조에 필요한 객체를 모두 읽지 못했습니다.',seed:'객체 번호가 변경됐습니다.',dbmod:'CAD 수정 상태가 달라졌습니다.'
+          };
+          if(Object.hasOwn(hints,d.reason))throw new Error(hints[d.reason]+' 명령을 마친 뒤 대상 도면을 다시 대조하세요.');
+        }
         if(d.kind==='error')throw new Error(typeof d.code==='string'&&Object.hasOwn(messages,d.code)?messages[d.code]:messages.read);
         if(d.kind==='begin'&&job.op==='scan'&&total<0&&d.name===job.name&&count(d.total)){
           total=d.total;progress?.(0,total);

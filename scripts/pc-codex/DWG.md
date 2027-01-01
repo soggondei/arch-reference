@@ -1,15 +1,15 @@
 # LV LAB DWG 연결
 
-06-5를 사용하려면 기존 연결 앱을 종료한 뒤 아래 여덟 소스로 다시 빌드한 LvLabDwg.exe를 설치한다. 기존 조회와 면적표, 배치도 중첩은 그대로 사용할 수 있다.
+06-6을 사용하려면 기존 연결 앱을 종료한 뒤 아래 아홉 소스로 다시 빌드한 LvLabDwg.exe를 설치한다. 기존 조회와 면적표, 배치도 중첩은 그대로 사용할 수 있다.
 
-Windows에서 ZYXCAD와 같은 사용자 권한으로 실행하는 .NET Framework 4.8 앱이다. 사용자가 열어 둔 도면은 읽기 전용으로 다룬다. 06-3부터 06-5까지 각 단계에서 생성을 누를 때만 새 사본을 만들어 열고 저장한다. 사이트에서는 원본의 이름과 확인값, 수정 평면의 수치만 받는다. 파일 경로·도면 명령·실행 파일은 받지 않는다.
+Windows에서 ZYXCAD와 같은 사용자 권한으로 실행하는 .NET Framework 4.8 앱이다. 사용자가 열어 둔 도면은 읽기 전용으로 다룬다. 06-3부터 06-6까지 각 단계에서 생성을 누를 때만 새 사본을 만들어 열고 저장한다. 사이트에서는 원본의 이름과 확인값, 수정 평면의 수치만 받는다. 파일 경로·도면 명령·실행 파일은 받지 않는다.
 
 ## 빌드와 설치
 
 Windows에서 이 폴더를 열고 다음 명령으로 x64 GUI 실행 파일을 만든다. 저장소에는 원본 코드만 관리한다.
 
 ```powershell
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /codepage:65001 /warnaserror /optimize+ /reference:System.dll,System.Core.dll,Microsoft.CSharp.dll,System.Web.Extensions.dll,System.Drawing.dll,System.Windows.Forms.dll /out:LvLabDwg.exe DwgDesktop.cs CadReader.cs CadServer.cs PlanInput.cs PlanDrawing.cs PlanWriter.cs Coordination.cs Volume.cs
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /codepage:65001 /warnaserror /optimize+ /reference:System.dll,System.Core.dll,Microsoft.CSharp.dll,System.Web.Extensions.dll,System.Drawing.dll,System.Windows.Forms.dll /out:LvLabDwg.exe DwgDesktop.cs CadReader.cs CadServer.cs PlanInput.cs PlanDrawing.cs PlanWriter.cs Coordination.cs Volume.cs Support.cs
 ```
 
 앱이 실행 중이라면 창에서 앱 종료를 누른 후 동일 PC의 LV LAB 연결 프로그램 폴더에 LvLabDwg.exe와 start-pc.ps1을 설치한다. paired-browser 파일은 해당 PC에서만 유지한다. 파일을 다른 PC로 옮기거나 공유하지 않는다. 수동으로 앱을 실행하면 최근 연결 기록을 확인할 수 있다. 기존 로그인 바로가기는 앱을 알림 영역에 시작한다.
@@ -42,6 +42,13 @@ Windows에서 이 폴더를 열고 다음 명령으로 x64 GUI 실행 파일을 
 2. 기준 높이 0은 RC 상단이다. 조정 전 비교는 06-4 평면선에 사용자가 지정한 높이와 무구배를 가정한다. 기구에서 M1으로 흐르는 두 분기의 외경, 여유, 구배와 바닥 마감까지의 공간을 확인한다. 설정값을 수정하면 조건 적용·재검토를 누른다. 중심선은 M1에서 기구 쪽으로 높아지며 구배는 각 구간 고저차를 평면 길이로 나누어 산출한다.
 3. 기둥과 경사보, 바닥 공간과 두 분기의 겹침을 검사하고 목표 구배에 맞춰 배관을 높인다. 간섭이 남으면 칸막이 관통 위치와 분기 높이를 조정해 재검토한다. 조건을 만족하는 후보가 없으면 해당 안의 DWG 저장을 보류한다. 슬래브를 통과하는 M1 수직 검토선 두 곳은 별도 협의 대상으로 남긴다. 입상 연장, 실제 접속 표고나 천공 가능 여부는 확정하지 않는다.
 4. 3D 간섭 검토표에 전후 좌표와 단면 기준을 저장할 수 있다. LV-LAB_Volume_ 사본에는 기존 평면, 구조체의 3D 윤곽선, 실제 Z가 있는 검토 중심선과 배관별 종단도가 들어간다. LV65-COLUMN, LV65-BEAM, LV65-SLAB은 구조 윤곽, LV65-WC, LV65-BASIN, LV65-M1은 연결 후보, LV65-PROFILE 계열은 종단도다. LV65-CHECK와 LV65-NOTE에서 가정과 확인 항목을 확인한다. 재열기 검증 도중에는 CAD 명령을 실행하지 않는다.
+
+## 06-6 기둥 이설과 하부벽·주각
+
+1. 기본 평면과 06-5 구조 단면을 먼저 대조한다. 06-6에서 하부벽·주각 상세 DWG를 선택해 모형 전체를 읽는다. 현재 규칙은 5개 기존 층과 증축층, A-104·105·205·207 시트와 대응하는 벽선·기둥·주각 레이어 및 주기 형식을 지원한다. 도면명만으로 현장이나 일치 여부를 판단하지 않는다.
+2. 층별 벽선과 지점 편심, 저층 개구, 판·앵커·캡의 상대 위치를 비교한다. 이전 반력으로 계산한 국부 증분은 민감도 비교에만 쓴다. 조건에 따라 캡·양면 재킷 또는 전이보·독립 지지 경로를 제시한다. 하층 접촉 가정 이탈, 투영 부족, 미해결 간섭이나 캡 충돌 시 해당 사본 생성을 보류한다.
+3. LV-LAB_Support_ 사본에 06-3~5 검토 형상과 LV66-WALL, CAP, PLATE, JACKET, PATH, NOTE, HOLD 레이어를 추가하고 저장 후 다시 읽는다. 상세 개념과 검토 보류 사유를 함께 기록한다. 검증은 객체의 저장 상태에 한정된다. 이 도면은 구조 협의용이며 구조설계자가 변경 반력, 하부 지지, 재료·배근, 접합부와 기초를 확인하기 전에는 제작·시공에 사용할 수 없다.
+4. 저장된 비활성 도면에서 CAD 수정 상태나 다음 객체 번호만 달라지면 모형을 한 번 더 읽고 저장본과 두 번의 추출 근거가 일치할 때만 사용한다. 실제 변경, 불완전한 읽기 또는 선택 변경은 중단하고 원인을 표시한다. 도면을 마지막으로 대조한 뒤 수정했다면 다시 읽는다.
 
 ## 건축 면적 검토
 
