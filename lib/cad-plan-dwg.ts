@@ -2,6 +2,7 @@ import {ask} from './pc-client';
 import type {Layout} from './cad-coordinate';
 import type {Volume} from './cad-volume';
 import type {Support} from './cad-support';
+import type {EvidencePayload} from './cad-evidence';
 import type {Box,Gap,InteriorPlan,PlanSource} from './cad-plan-types';
 
 export type DwgFile={plan:'A'|'B';name:string;verified:true};
@@ -76,13 +77,26 @@ function supportData(s:Support){
   return {walls:s.walls.map(w=>vector(w,6)),cap:vector(s.cap,6),plate:vector(s.plate,3),
     grid:vector(s.grid,3),reference:vector(s.reference,3),seat:vector(s.seat,2)};
 }
-function payload(source:string,stamp:string,reference:PlanSource,plans:InteriorPlan[],layouts?:Layout[],volumes?:Volume[],supports?:Support[]){
+function evidenceData(e:EvidencePayload){
+  function vector(a:number[],len:number,empty=false){
+    if(!Array.isArray(a)||(a.length!==len&&!(empty&&a.length===0)))invalid();
+    return Array.from(a,position);
+  }
+  if(!e)invalid();
+  const flags=vector(e.flags,6),reserve=vector(e.reserve,3,true);
+  if(flags.some((v,i)=>!Number.isInteger(v)||v<0||v>(i===4?2000:1))||
+    (flags[5]&&(!flags[4]||flags.slice(0,4).some(Boolean)))||(reserve.length&&(!flags[5]||!Number.isInteger(reserve[0])||
+      reserve[0]<=0||reserve.some(q=>q<0||q>100000))))invalid();
+  return {flags,reserve,axis:vector(e.axis,7),forces:vector(e.forces,4),prior:vector(e.prior,2,true)};
+}
+function payload(source:string,stamp:string,reference:PlanSource,plans:InteriorPlan[],layouts?:Layout[],volumes?:Volume[],supports?:Support[],evidence?:EvidencePayload[]){
   if(typeof source!=='string'||source.length>255||!/^[^\\/:*?"<>|\x00-\x1f]+\.dwg$/i.test(source)||
     typeof stamp!=='string'||!/^[0-9a-f]{64}$/.test(stamp))throw new Error(updateDwg);
   if(!Array.isArray(plans)||plans.length<1||plans.length>2||!reference)invalid();
   if(layouts!==undefined&&(!Array.isArray(layouts)||plans.length!==layouts.length||!reference))invalid();
   if(volumes!==undefined&&(!layouts||!Array.isArray(volumes)||volumes.length!==plans.length))invalid();
   if(supports!==undefined&&(!volumes||!Array.isArray(supports)||supports.length!==plans.length))invalid();
+  if(evidence!==undefined&&(!supports||!Array.isArray(evidence)||evidence.length!==plans.length))invalid();
   const items=plans.map((p,i)=>{
     if(!p||(p.plan!=='A'&&p.plan!=='B')||(plans.length===2&&p.plan!==(i?'B':'A'))||
       !Number.isSafeInteger(p.floor)||p.floor<1||p.floor!==plans[0].floor)invalid();
@@ -91,7 +105,8 @@ function payload(source:string,stamp:string,reference:PlanSource,plans:InteriorP
       stair:box(p.stair),entry:gap(p.entry),roomArea:positive(p.roomArea),
       storageArea:positive(p.storageArea),add:positive(p.add),reference:box(reference.room),
       originalDoor:gap(reference.door),stamp,...(layouts?{coordination:coordinates(layouts[i])}:{}),
-      ...(volumes?{volume:spatial(volumes[i])}:{}),...(supports?{support:supportData(supports[i])}:{})};
+      ...(volumes?{volume:spatial(volumes[i])}:{}),...(supports?{support:supportData(supports[i])}:{}),
+      ...(evidence?{evidence:evidenceData(evidence[i])}:{})};
   });
   return {op:'planDwg',source,plans:items};
 }
@@ -105,8 +120,8 @@ function check(x:unknown,requested:ReturnType<typeof payload>):Result{
   const files=x.files.map((f:unknown,i):DwgFile=>{
     const {plan}=requested.plans[i];
     if(!object(f)||f.plan!==plan||f.verified!==true||typeof f.name!=='string'||
-      !/^LV-LAB_(?:Plan|Coord|Volume|Support)_\d{8}_\d{6}_[a-f0-9]{8}_[AB]\.dwg$/.test(f.name)||
-      !f.name.startsWith(requested.plans[i].support?'LV-LAB_Support_':requested.plans[i].volume?'LV-LAB_Volume_':requested.plans[i].coordination?'LV-LAB_Coord_':'LV-LAB_Plan_')||
+      !/^LV-LAB_(?:Plan|Coord|Volume|Support|Evidence)_\d{8}_\d{6}_[a-f0-9]{8}_[AB]\.dwg$/.test(f.name)||
+      !f.name.startsWith(requested.plans[i].evidence?'LV-LAB_Evidence_':requested.plans[i].support?'LV-LAB_Support_':requested.plans[i].volume?'LV-LAB_Volume_':requested.plans[i].coordination?'LV-LAB_Coord_':'LV-LAB_Plan_')||
       !f.name.endsWith('_'+plan+'.dwg')||f.name.toLowerCase()===requested.source.toLowerCase())
       throw new Error(unverified);
     return {plan,name:f.name,verified:true};
@@ -135,17 +150,17 @@ async function answer(r:Response){
 }
 
 let writing=false;
-export async function cadPlanDwg(source:string,stamp:string,reference:PlanSource,plans:InteriorPlan[],signal:AbortSignal,layouts?:Layout[],volumes?:Volume[],supports?:Support[]):Promise<Result>{
+export async function cadPlanDwg(source:string,stamp:string,reference:PlanSource,plans:InteriorPlan[],signal:AbortSignal,layouts?:Layout[],volumes?:Volume[],supports?:Support[],evidence?:EvidencePayload[]):Promise<Result>{
   signal.throwIfAborted();
   if(writing)throw new Error(messages.busy);
-  const job=payload(source,stamp,reference,plans,layouts,volumes,supports);
+  const job=payload(source,stamp,reference,plans,layouts,volumes,supports,evidence);
   writing=true;
   try{
     const response=await ask('cad',job,signal);
     const result=await answer(response);
     signal.throwIfAborted();
     if(layouts&&object(result)&&result.kind==='error'&&result.code==='invalid')
-      throw new Error((supports?'06-6':volumes?'06-5':'06-4')+'를 지원하는 PC 연결 앱과 조정안의 치수·위치를 확인하세요.');
+      throw new Error((evidence?'06-7':supports?'06-6':volumes?'06-5':'06-4')+'를 지원하는 PC 연결 앱과 조정안의 치수·위치를 확인하세요.');
     return check(result,job);
   }catch(e){
     if(e instanceof Error&&['열린 도면과 범위를 확인하세요.','요청 형식을 확인하세요.'].includes(e.message))
