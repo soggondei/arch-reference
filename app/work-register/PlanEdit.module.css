@@ -1,0 +1,34 @@
+.layout62{margin-top:1.4rem;padding-top:1.4rem;border-top:1px solid #abc5b9;display:grid;grid-template-columns:minmax(0,1fr);gap:.72rem;container-type:inline-size;font-variant-numeric:tabular-nums}
+.bar62{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.request62{display:grid;grid-template-columns:minmax(0,1fr);gap:.42rem;font-weight:650}
+.request62 textarea,.bar62 input{font:inherit;min-width:0;box-sizing:border-box;padding:.58rem .72rem;border-radius:.44rem;border:1px solid #609582;color:#104736;background:#f5faf7;font-weight:500}
+.request62 textarea{resize:vertical}
+.bar62 label{display:grid;gap:.22rem;font-size:.8rem}
+.bar62 input{background:white;max-width:12rem}
+.layout62 .bar62 .go62{background:#105843;color:white;border-color:#105843}
+.layout62 .notes62{font-size:.835rem;background:#fff5e7;color:#783b0a;border-left:3px solid #bd6b28;padding:.65rem .9rem}
+.views62,.tabs62{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem}
+.layout62 .tabs62 button{display:grid;gap:.16rem;text-align:left;padding:.7rem 1rem;border-radius:.6rem}
+.tabs62 strong{font-size:clamp(1rem,3.1cqw,1.45rem)}
+.tabs62 span{font-weight:500}
+.sheet62{border:1px solid #cbded6;border-radius:.55rem;overflow:hidden;background:white}
+.sheet62 figcaption{padding:.55rem .85rem;background:#ecf4f0;color:#1d4a3d;font-size:.85rem}
+.sheet62 canvas,.sheet62 svg{display:block;width:100%;height:auto}
+.sheet62 svg{padding:.45rem;box-sizing:border-box}
+.table62{overflow:auto;border:1px solid #d2e1db;border-radius:.52rem;max-height:29rem}
+.table62 table{border-collapse:collapse;min-width:29rem;width:100%;white-space:nowrap;font-size:.84rem}
+.table62 td,.table62 th{padding:.5rem .68rem;text-align:right;border:0;border-bottom:1px solid #dfebe5;color:#254c3d;background:#fff}
+.table62 th:first-child{text-align:left}
+.table62 thead th{position:sticky;top:0;background:#eaf3ee}
+.table62 tbody tr:last-child>*{position:sticky;bottom:0;border-bottom:0;font-weight:700;background:#eaf3ee}
+.layout62 .more62{padding:.65rem .8rem;border-radius:.5rem;border:1px solid #cfddd5;overflow:visible;max-height:none;font-size:.85rem}
+.more62 summary{font-weight:650;cursor:pointer}
+.more62 .bar62,.more62 small{margin-top:.5rem}
+.more62 ol{max-height:10rem;overflow-y:auto;padding-left:1.5rem}
+@container(max-width:550px){
+  .views62{grid-template-columns:1fr}
+  .layout62 .tabs62 button{padding:.65rem .44rem;font-size:.74rem}
+  .tabs62 strong{font-size:.96rem}
+  .request62 textarea{min-height:6rem}
+}
+@media print{.table62{max-height:none;overflow:visible}.table62 table{min-width:0;font-size:9pt}.views62,.table62{break-inside:avoid}}

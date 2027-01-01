@@ -12,6 +12,7 @@ import {parseCadCommand} from '@/lib/cad-edit-command';
 import {exportEditDxf} from '@/lib/cad-edit-dxf';
 import {exportEditIfc} from '@/lib/cad-edit-ifc';
 import s from './CadEdit.module.css';
+import PlanEdit from './PlanEdit';
 
 const num=(v:number)=>v.toLocaleString('ko-KR',{maximumFractionDigits:4});
 const signed=(v:number)=>(v>0?'+':'')+num(v);
@@ -145,7 +146,7 @@ function Editor({study,pose,looks,rates,params}:Props){
       notify((kind==='csv'?'A·B 변경표':d.model.id+'안 '+kind.toUpperCase())+' 저장을 요청했습니다.');
     }catch(e){report(message(e));}
   }
-  return <section className={s.edit} id="cad-edit" aria-label="자연어 CAD 수정과 BIM 내보내기">
+  return <><section className={s.edit} id="cad-edit" aria-label="자연어 CAD 수정과 BIM 내보내기">
     <h3>06-1　자연어 CAD 수정과 BIM 내보내기</h3>
     <p>{study.count+1}층 외관 사본을 편집합니다. 원본 DWG와 05-6 기준안은 유지됩니다.</p>
     <div className={s.baseline}><label>기준 외관
@@ -181,7 +182,9 @@ function Editor({study,pose,looks,rates,params}:Props){
     </>}
     {notice&&<small role="status">{notice}</small>}
     <small>사본은 현재 화면에만 남습니다. 도면·창호 배치면·05-4 외관을 바꾸거나 새로고침하기 전에 저장하세요. 구조 간섭, 방화·채광과 인허가 조건은 별도 검토가 필요합니다.</small>
-  </section>;
+  </section>
+    <PlanEdit study={study} designs={current} rates={rates} params={params}/>
+  </>;
 }
 export default function CadEdit(props:Props){
   return <Editor key={JSON.stringify([props.pose.front,props.pose.corner,props.looks.map(describe)])} {...props}/>;

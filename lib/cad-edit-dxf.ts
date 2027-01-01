@@ -7,7 +7,6 @@ const colors={
   'LV-OLD-PLAN':30,'LV-OLD-ELEV':30,'LV-OLD-FINS':32,'LV-OLD-NOTE':7,
   'LV-NEW-PLAN':4,'LV-NEW-ELEV':4,'LV-NEW-FINS':142,'LV-NEW-NOTE':7
 };
-type Layer=keyof typeof colors;
 const finishes={metal:'ZINC',brick:'BRICK',stone:'STONE',white:'WHITE RENDER'};
 const patterns={ribbon:'RIBBON',vertical:'VERTICAL',screen:'LOUVER SCREEN'};
 const mm=(m:number)=>Number((m*1000).toFixed(3));
@@ -15,7 +14,7 @@ const invalid=()=>new Error('수정 전후 증축층의 안 번호와 외곽선,
 
 // Standalone AC1015 model space. Only generated coordinates, fixed layer
 // names and labels are serialized. No user input or source CAD text.
-function drawing(left:number,bottom:number,right:number,top:number){
+export function dxfDrawing<Layer extends string>(left:number,bottom:number,right:number,top:number,palette:Record<Layer,number>){
   const out:string[]=[];
   let serial=16;
   const id=()=>(serial++).toString(16).toUpperCase();
@@ -58,10 +57,10 @@ function drawing(left:number,bottom:number,right:number,top:number){
       put(3,'',72,65,73,0,40,0);
     }
   });
-  table('LAYER',Object.keys(colors).length,row=>{
-    for(const [name,color] of Object.entries(colors)){
+  table('LAYER',Object.keys(palette).length,row=>{
+    for(const name of Object.keys(palette) as Layer[]){
       row(name,'AcDbLayerTableRecord');
-      put(62,color,6,'CONTINUOUS');
+      put(62,palette[name],6,'CONTINUOUS');
     }
   });
   table('STYLE',1,row=>{
@@ -89,7 +88,11 @@ function drawing(left:number,bottom:number,right:number,top:number){
     put(0,'TEXT',5,id(),330,model,100,'AcDbEntity',8,layer,100,'AcDbText',
       10,x,20,y,30,0,40,size,1,value,7,'STANDARD',100,'AcDbText',73,0);
   }
-  return {path,text,finish:()=>{end();put(0,'EOF');return out.join('\r\n')+'\r\n';}};
+  function arc(layer:Layer,x:number,y:number,r:number,start:number,end:number){
+    put(0,'ARC',5,id(),330,model,100,'AcDbEntity',8,layer,100,'AcDbCircle',
+      10,x,20,y,30,0,40,r,100,'AcDbArc',50,start,51,end);
+  }
+  return {path,text,arc,finish:()=>{end();put(0,'EOF');return out.join('\r\n')+'\r\n';}};
 }
 
 function scheme(d:Design){
@@ -122,7 +125,7 @@ export function exportEditDxf(before:Design,after:Design):string{
   const shift=width+2200;
   const tableY=minY-1050-faces.length*(h+1450);
   const endY=tableY-Math.max(prior.level.openings.length,level.openings.length)*275-1200;
-  const file=drawing(minX-shift-600,endY-400,minX+width+600,maxY+1800);
+  const file=dxfDrawing(minX-shift-600,endY-400,minX+width+600,maxY+1800,colors);
   const ref='LV-REFERENCE';
   for(const design of [prior,next]){
     const old=design===prior,move=old?-shift:0,base=minX+move;
