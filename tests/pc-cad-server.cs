@@ -1,0 +1,149 @@
+// PowerShell, from the repository root. Compile only the server and these test doubles.
+// $test = Join-Path $env:TEMP ("cad-test-" + [Guid]::NewGuid() + ".exe")
+// & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /warnaserror /reference:System.Web.Extensions.dll "/out:$test" scripts\pc-codex\CadServer.cs tests\pc-cad-server.cs
+// if ($LASTEXITCODE -eq 0) { try { & $test } finally { Remove-Item -LiteralPath $test } }
+using System;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Reflection;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace LvLab
+{
+    static class CadReader
+    {
+        public static object Read(string op, string name, string scope, Action<object> emit)
+        {
+            return new { kind = op == "list" ? "list" : "result" };
+        }
+    }
+
+    static class PlanWriter
+    {
+        internal static readonly ManualResetEventSlim Resume = new ManualResetEventSlim();
+        internal static readonly ManualResetEventSlim Started = new ManualResetEventSlim();
+        internal static int Calls;
+        internal static bool Sta;
+        public static object Write(string source, object[] plans)
+        {
+            Interlocked.Increment(ref Calls);
+            Sta = Thread.CurrentThread.GetApartmentState() == ApartmentState.STA;
+            if (source == "fault.dwg") throw new IOException("private detail");
+            if (source == "slow.dwg")
+            {
+                Started.Set();
+                if (!Resume.Wait(10000)) throw new TimeoutException();
+            }
+            return new { kind = "dwg", count = plans.Length };
+        }
+    }
+
+    static class CadServerTests
+    {
+        const string Origin = "https://arch-reference.vercel.app";
+        const string Doc = "{\"op\":\"planDwg\",\"source\":\"한글.dwg\",\"plans\":[{\"plan\":\"A\"},{\"plan\":\"B\"}]}";
+        static readonly string Pair = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".txt");
+        static readonly CadServer Server = new CadServer(Pair, null);
+        static readonly MethodInfo Handle = typeof(CadServer).GetMethod("Handle", BindingFlags.Instance | BindingFlags.NonPublic);
+        static int checks;
+
+        static void Check(bool valid, string name)
+        {
+            if (!valid) throw new Exception(name);
+            checks++;
+        }
+
+        // Each request uses its own ephemeral loopback socket. Never start the
+        // real listener or connect to its port. Only the HTTP Host field is fixed.
+        static string Call(string body, string path = "cad", string origin = Origin, char key = 'a', bool drop = false)
+        {
+            var loop = new TcpListener(IPAddress.Loopback, 0);
+            using (var client = new TcpClient { ReceiveTimeout = 5000 })
+            {
+                TcpClient incoming;
+                loop.Start();
+                try
+                {
+                    client.Connect((IPEndPoint)loop.LocalEndpoint);
+                    incoming = loop.AcceptTcpClient();
+                }
+                finally { loop.Stop(); }
+                using (incoming)
+                using (var stream = client.GetStream())
+                using (var reader = new StreamReader(stream))
+                {
+                    int length = Encoding.UTF8.GetByteCount(body);
+                    string header = "POST /v1/" + path + " HTTP/1.1\r\nHost: 127.0.0.1:43878\r\nOrigin: " + origin +
+                        "\r\nX-LV-Browser: " + new string(key, 64) + "\r\nContent-Type: application/json\r\nContent-Length: " + length + "\r\n\r\n";
+                    // Oversized requests must be rejected from the header alone.
+                    byte[] bytes = Encoding.UTF8.GetBytes(header + (length > 16384 ? "" : body));
+                    stream.Write(bytes, 0, bytes.Length);
+                    Action serve = () => Handle.Invoke(Server, new object[] { incoming });
+                    if (drop)
+                    {
+                        var response = Task.Run(serve);
+                        if (!PlanWriter.Started.Wait(5000)) throw new TimeoutException("writer");
+                        while (!String.IsNullOrEmpty(reader.ReadLine())) { }
+                        client.Client.Shutdown(SocketShutdown.Send);
+                        if (!response.Wait(5000)) throw new TimeoutException("disconnect");
+                        return "";
+                    }
+                    serve();
+                    incoming.Close();
+                    return reader.ReadToEnd();
+                }
+            }
+        }
+
+        static void Run()
+        {
+            Check(Call(Doc).Contains("403 Forbidden") && !File.Exists(Pair), "no initial pairing on write");
+            Check(Call("{\"op\":\"list\"}").Contains("\"kind\":\"list\"") && File.Exists(Pair), "legacy list");
+            Check(Call("{\"op\":\"scan\",\"name\":\"한글.dwg\",\"scope\":\"model\"}").Contains("\"kind\":\"result\""), "legacy scan");
+            Check(Call("{}", "status").Contains("\"planDwg\":1"), "capability");
+            Check(Call(Doc, "status").Contains("400 Bad"), "route");
+            Check(Call(Doc, origin: "https://example.org").Contains("403 Forbidden"), "origin");
+            Check(Call(Doc, key: 'f').Contains("403 Forbidden"), "other browser");
+            Check(Call(Doc.Replace("한글", "../test")).Contains("400 Bad"), "source path");
+            Check(Call(Doc.Replace(".dwg", ".dxf")).Contains("400 Bad"), "source extension");
+            Check(Call(Doc.Replace("\"B\"", "\"A\"")).Contains("400 Bad"), "duplicate plan");
+            Check(Call(Doc.Replace("\"op\":", "\"other\":0,\"op\":")).Contains("400 Bad"), "extra property");
+            Check(Call(Doc + new string(' ', 17000)).Contains("400 Bad"), "write size limit");
+            Check(Call("{\"op\":\"list\"}" + new string(' ', 2100)).Contains("400 Bad"), "legacy size limit");
+            Check(PlanWriter.Calls == 0, "rejected requests never write");
+            string answer = Call(Doc + new string(' ', 2200));
+            Check(answer.Contains("application/x-ndjson") && answer.Contains("\"count\":2") && answer.EndsWith("\n"), "two plans");
+            Check(PlanWriter.Sta && PlanWriter.Calls == 1, "single STA call");
+            string fault = Call(Doc.Replace("한글", "fault"));
+            Check(fault.Contains("\"code\":\"write\"") && !fault.Contains("private detail"), "sanitized exception");
+
+            string slow = Doc.Replace("한글", "slow");
+            try
+            {
+                Call(slow, drop: true);
+                Check(CadServer.Writing && Call(Doc).Contains("409 Conflict"), "busy even after disconnect");
+            }
+            finally { PlanWriter.Resume.Set(); }
+            Check(SpinWait.SpinUntil(() => !CadServer.Writing, 5000) && PlanWriter.Calls == 3, "worker finished");
+            Check(Call(slow).Contains("\"kind\":\"dwg\"") && PlanWriter.Calls == 3, "retry without second write");
+            Check(Call(slow).Contains("\"kind\":\"dwg\"") && PlanWriter.Calls == 4, "ack clears replay");
+            Check(Call(Doc.Replace(",{\"plan\":\"B\"}", "")).Contains("\"count\":1"), "A only");
+            Check(Call(Doc.Replace("{\"plan\":\"A\"},", "")).Contains("\"count\":1"), "B only");
+        }
+
+        static int Main()
+        {
+            try
+            {
+                Run();
+                Console.WriteLine(checks + " isolated CadServer checks passed.");
+                return 0;
+            }
+            catch (Exception e) { Console.Error.WriteLine(e.GetBaseException().Message); return 1; }
+            finally { Server.Dispose(); File.Delete(Pair); }
+        }
+    }
+}

@@ -26,7 +26,7 @@ function Find-LvExecutable([string[]]$Paths, [switch]$Node) {
 }
 
 if (-not $CheckOnly) {
-    # The read-only CAD desktop app runs independently of Codex authentication.
+    # The CAD desktop app runs independently of Codex authentication.
     $cad = Join-Path $PSScriptRoot 'LvLabDwg.exe'
     if (Test-Path -LiteralPath $cad -PathType Leaf) {
         Start-Process -FilePath $cad -WorkingDirectory $PSScriptRoot -ArgumentList '--tray' -WindowStyle Hidden

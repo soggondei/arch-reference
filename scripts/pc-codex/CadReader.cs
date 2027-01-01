@@ -8,7 +8,8 @@ using System.Text.RegularExpressions;
 namespace LvLab
 {
     // Called only on the connector's STA thread. No document activation, command
-    // execution, selection mutation, external references or file access.
+    // execution, selection mutation or external references. A read-only
+    // fingerprint binds eligible detail scans to the on-disk drawing.
     internal static class CadReader
     {
         private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
@@ -354,6 +355,7 @@ namespace LvLab
             if (total > 100000) return Error("limit");
             var stamp = new Snapshot(document);
             int? units = stamp.Units;
+            string fingerprint = !selection && units == 4 ? PlanWriter.Fingerprint(document) : null;
             progress(new { kind = "begin", name, scope, total, units });
             var shapes = new List<object>();
             var texts = new List<object>();
@@ -489,7 +491,8 @@ namespace LvLab
                 }
                 if (!stamp.Current(document, (object)objects, name, total, selection)) return Error("changed");
             }
-            return new { kind = "result", name, scope, total, units, shapes, texts, openPaths, openPathSkipped, skippedOpen, failed, omitted,
+            if (fingerprint != null && fingerprint != PlanWriter.Fingerprint(document)) return Error("changed");
+            return new { kind = "result", name, scope, total, units, shapes, texts, openPaths, openPathSkipped, skippedOpen, failed, omitted, stamp = fingerprint,
                 readAt = DateTime.UtcNow.ToString("o", Invariant) };
         }
     }

@@ -27,7 +27,40 @@ namespace LvLab
         readonly Action<string> log;
         readonly object pairingLock = new object();
         volatile bool stopped;
-        int busy;
+        // A stopped listener can still have a blocked COM call in its STA.
+        static int busy;
+        public static bool Writing { get { return Volatile.Read(ref busy) == 2; } }
+        const int WriteLimit = 300000;
+        const int MaxWriteInput = 16 * 1024;
+
+        // Retain an undelivered response briefly if the browser disconnects
+        // or times out while ZYXCAD is saving. Never dispatch the same work
+        // twice on a retry of that request. Keep this cache in memory only.
+        sealed class SavedReply
+        {
+            internal string Browser, Request;
+            internal Stopwatch Age;
+            internal object Result;
+        }
+        static readonly List<SavedReply> undelivered = new List<SavedReply>();
+
+        static SavedReply SavePlans(string browser, string request, string source, object[] plans)
+        {
+            lock (undelivered)
+            {
+                undelivered.RemoveAll(r => r.Age.ElapsedMilliseconds >= WriteLimit);
+                var prior = undelivered.Find(r => r.Browser == browser && r.Request == request);
+                if (prior != null) return prior;
+            }
+            object result = PlanWriter.Write(source, plans);
+            var reply = new SavedReply { Browser = browser, Request = request, Age = Stopwatch.StartNew(), Result = result };
+            lock (undelivered)
+            {
+                if (undelivered.Count >= 8) undelivered.RemoveAt(0);
+                undelivered.Add(reply);
+            }
+            return reply;
+        }
 
         public CadServer(string pairingPath, Action<string> log)
         {
@@ -139,25 +172,26 @@ namespace LvLab
             return headers.TryGetValue(name, out value) ? value : "";
         }
 
-        bool Paired(string key)
+        bool Paired(string key, bool allowNew)
         {
             lock (pairingLock)
             {
-                try
+                if (allowNew)
                 {
-                    using (var file = new FileStream(pairingPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    try
                     {
-                        var bytes = Encoding.ASCII.GetBytes(key);
-                        file.Write(bytes, 0, bytes.Length);
+                        using (var file = new FileStream(pairingPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                        {
+                            var bytes = Encoding.ASCII.GetBytes(key);
+                            file.Write(bytes, 0, bytes.Length);
+                        }
+                        return true;
                     }
-                    return true;
+                    catch (IOException) { }
                 }
-                catch (IOException)
-                {
-                    var info = new FileInfo(pairingPath);
-                    if (!info.Exists || info.Length != 64 || (info.Attributes & FileAttributes.ReparsePoint) != 0) return false;
-                    return File.ReadAllText(pairingPath, Utf8) == key;
-                }
+                var info = new FileInfo(pairingPath);
+                if (!info.Exists || info.Length != 64 || (info.Attributes & FileAttributes.ReparsePoint) != 0) return false;
+                return File.ReadAllText(pairingPath, Utf8) == key;
             }
         }
 
@@ -165,6 +199,26 @@ namespace LvLab
         {
             object raw;
             return data.TryGetValue(key, out raw) ? raw as string : null;
+        }
+
+        static bool Drawing(string name)
+        {
+            return name != null && name.Length > 4 && name.Length <= 255 &&
+                name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && name.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase);
+        }
+
+        static bool PlanList(object[] plans)
+        {
+            if (plans == null || plans.Length < 1 || plans.Length > 2) return false;
+            for (int i = 0; i < plans.Length; i++)
+            {
+                var row = plans[i] as Dictionary<string,object>;
+                if (row == null) return false;
+                string plan = Value(row, "plan");
+                if (plan != "A" && plan != "B") return false;
+                if (plans.Length == 2 && plan != (i == 0 ? "A" : "B")) return false;
+            }
+            return true;
         }
 
         void Handle(TcpClient client)
@@ -205,7 +259,7 @@ namespace LvLab
             if (parts[0] != "POST" || Field(headers, "Content-Type") != "application/json" ||
                 !Regex.IsMatch(browser, @"\A[a-f0-9]{64}\z") ||
                 !Int32.TryParse(Field(headers, "Content-Length"), NumberStyles.None, CultureInfo.InvariantCulture, out length) ||
-                length < 2 || length > 2048)
+                length < 2 || length > (parts[1] == "/v1/cad" ? MaxWriteInput : 2048))
             {
                 Reply(stream, "400 Bad Request", new { error = "요청 형식을 확인하세요." }, true);
                 return;
@@ -218,57 +272,76 @@ namespace LvLab
                 if (n <= 0) return;
                 pos += n;
             }
-            string op, name, scope;
+            string op, name, scope, request;
+            object[] plans = null;
             bool status = parts[1] == "/v1/status";
             try
             {
-                var parser = new JavaScriptSerializer { MaxJsonLength = 2048, RecursionLimit = 4 };
-                var job = parser.DeserializeObject(Utf8.GetString(body)) as Dictionary<string,object>;
+                var parser = new JavaScriptSerializer { MaxJsonLength = MaxWriteInput, RecursionLimit = 10 };
+                request = Utf8.GetString(body);
+                var job = parser.DeserializeObject(request) as Dictionary<string,object>;
                 if (job == null) throw new FormatException();
                 op = Value(job, "op");
-                name = Value(job, "name");
+                bool write = op == "planDwg";
+                name = Value(job, write ? "source" : "name");
                 scope = Value(job, "scope");
                 bool list = op == "list" && job.Count == 1;
-                bool scan = op == "scan" && job.Count == 3 && (scope == "model" || scope == "selection") &&
-                    name != null && name.Length <= 255 && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 &&
-                    name.Length > 4 && name.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase);
-                if (status ? job.Count != 0 : !(list || scan)) throw new FormatException();
+                bool scan = op == "scan" && job.Count == 3 && (scope == "model" || scope == "selection") && Drawing(name);
+                if (write)
+                {
+                    object raw;
+                    if (status || job.Count != 3 || !Drawing(name) || !job.TryGetValue("plans", out raw) ||
+                        !PlanList(plans = raw as object[])) throw new FormatException();
+                }
+                else if (length > 2048 || (status ? job.Count != 0 : !(list || scan))) throw new FormatException();
             }
             catch (Exception)
             {
                 Reply(stream, "400 Bad Request", new { error = "열린 도면과 범위를 확인하세요." }, true);
                 return;
             }
-            if (!Paired(browser))
+            if (!Paired(browser, plans == null))
             {
                 Reply(stream, "403 Forbidden", new { error = "처음 연결한 브라우저에서 다시 시도하세요." }, true);
                 return;
             }
             if (status)
             {
-                Reply(stream, "200 OK", new { version = 1, cad = 1, busy = Volatile.Read(ref busy) != 0 }, true);
+                Reply(stream, "200 OK", new { version = 1, cad = 1, planDwg = 1, busy = Volatile.Read(ref busy) != 0 }, true);
                 return;
             }
-            if (Interlocked.CompareExchange(ref busy, 1, 0) != 0)
+            if (Interlocked.CompareExchange(ref busy, plans == null ? 1 : 2, 0) != 0)
             {
-                Reply(stream, "409 Conflict", new { error = "진행 중인 CAD 조회가 끝난 뒤 다시 시도하세요." }, true);
+                Reply(stream, "409 Conflict", new { error = "진행 중인 CAD 작업이 끝난 뒤 다시 시도하세요." }, true);
                 return;
             }
-            ReadCad(client, stream, op, name, scope);
+            RunCad(client, stream, op, name, scope, browser, request, plans);
         }
 
-        void ReadCad(TcpClient client, NetworkStream stream, string op, string name, string scope)
+        void RunCad(TcpClient client, NetworkStream stream, string op, string name, string scope,
+                    string browser, string request, object[] plans)
         {
             // COM can block while a modal window is open. The HTTP worker must
             // still return a timeout, without letting a second call overlap it.
             var cancel = new CancellationTokenSource();
             var queue = new BlockingCollection<object>(16);
             Action<object> emit = record => queue.Add(record, cancel.Token);
+            bool writing = plans != null;
+            SavedReply saved = null;
             var worker = new Thread(delegate()
             {
-                try { emit(CadReader.Read(op, name, scope, emit)); }
+                try
+                {
+                    if (writing)
+                    {
+                        cancel.Token.ThrowIfCancellationRequested();
+                        saved = SavePlans(browser, request, name, plans);
+                        emit(saved.Result);
+                    }
+                    else emit(CadReader.Read(op, name, scope, emit));
+                }
                 catch (OperationCanceledException) { }
-                catch (Exception) { queue.TryAdd(new { kind = "error", code = "read" }); }
+                catch (Exception) { queue.TryAdd(new { kind = "error", code = writing ? "write" : "read" }); }
                 finally
                 {
                     queue.CompleteAdding();
@@ -277,7 +350,7 @@ namespace LvLab
             });
             try
             {
-                worker.IsBackground = true;
+                worker.IsBackground = !writing;
                 worker.SetApartmentState(ApartmentState.STA);
                 worker.Start();
             }
@@ -285,20 +358,20 @@ namespace LvLab
 
             try
             {
-                Notify(op == "list" ? "열린 도면 목록 조회 중" : "도면과 면적 읽는 중");
+                Notify(writing ? "평면 DWG 사본 생성 및 대조 중" : op == "list" ? "열린 도면 목록 조회 중" : "도면과 면적 읽는 중");
                 Reply(stream, "200 OK", null, true);
                 var serializer = new JavaScriptSerializer { MaxJsonLength = MaxOutput, RecursionLimit = 12 };
                 var clock = Stopwatch.StartNew();
-                long last = 0, limit = op == "list" ? 25000 : 900000;
+                long last = 0, limit = writing ? WriteLimit : op == "list" ? 25000 : 900000;
                 int bytes = 0;
                 string message = "연결 대기 중";
                 while (!queue.IsCompleted)
                 {
                     if (stopped || client.Client.Poll(0, SelectMode.SelectRead)) return;
-                    if (clock.ElapsedMilliseconds > limit || clock.ElapsedMilliseconds - last > 45000)
+                    if (clock.ElapsedMilliseconds > limit || (!writing && clock.ElapsedMilliseconds - last > 45000))
                     {
                         Write(stream, "{\"kind\":\"error\",\"code\":\"timeout\"}\n");
-                        Notify("응답 지연 · CAD 작업 상태를 확인하세요");
+                        Notify(writing ? "저장 응답 지연 · 재요청 전 사본 폴더를 확인하세요" : "응답 지연 · CAD 작업 상태를 확인하세요");
                         return;
                     }
                     object record;
@@ -313,6 +386,8 @@ namespace LvLab
                         return;
                     }
                     Write(stream, line);
+                    if (saved != null) lock (undelivered) undelivered.Remove(saved);
+                    if (line.Contains("\"kind\":\"dwg\"")) message = "평면 DWG 사본 저장 및 대조 완료";
                     if (line.Contains("\"kind\":\"error\"")) message = "CAD 상태를 확인하세요";
                     if (line.Contains("\"kind\":\"result\"")) message = "도면 분석 완료";
                     if (line.Contains("\"kind\":\"list\"")) message = "도면 목록 조회 완료";

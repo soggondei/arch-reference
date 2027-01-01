@@ -1,0 +1,109 @@
+import {ask} from './pc-client';
+import type {Box,Gap,InteriorPlan,PlanSource} from './cad-plan-types';
+
+export type DwgFile={plan:'A'|'B';name:string;verified:true};
+type Result={kind:'dwg';files:DwgFile[]};
+export const updateDwg='PC의 LV LAB DWG 연결 앱을 06-3 지원 버전으로 업데이트하고 기본평면도를 다시 대조하세요.';
+const messages:Record<string,string>={
+  write:'DWG 사본을 저장하지 못했습니다. PC 저장 폴더의 쓰기 권한과 ZYXCAD 상태를 확인하세요.',
+  busy:'ZYXCAD의 명령 또는 대화상자를 마치고 진행 중인 작업의 완료를 확인하세요.',
+  offline:'같은 Windows 계정에서 ZYXCAD와 DWG 연결 앱을 실행하세요.',
+  missing:'원본 기본평면도의 이름과 열린 상태를 확인하고 다시 대조하세요.',
+  stale:'기준 도면이 달라졌습니다. ZYXCAD에서 원본 상태를 확인하고 상세도를 다시 대조하세요.',
+  invalid:'평면과 원본 DWG의 치수·단위를 확인한 뒤 다시 대조하세요.',
+  verify:'저장한 DWG의 검증을 완료하지 못했습니다. 사본을 사용하기 전에 확인하세요.',
+  timeout:'ZYXCAD의 응답이 지연되고 있습니다. 작업이 진행 중일 수 있습니다.',
+  partial:'일부 사본만 생성됐을 수 있습니다. 확인되지 않은 안을 다시 검토하세요.'
+};
+const unverified='DWG 생성 결과를 확인할 수 없습니다.';
+const invalid=():never=>{throw new Error(messages.invalid);};
+const position=(x:number)=>Number.isFinite(x)?x:invalid();
+const positive=(x:number)=>x>0?position(x):invalid();
+function box(b:Box){
+  if(!b||b.x0>=b.x1||b.y0>=b.y1)invalid();
+  return {x0:position(b.x0),y0:position(b.y0),x1:position(b.x1),y1:position(b.y1)};
+}
+function gap(g:Gap){
+  if(!g)invalid();
+  return {x:position(g.x),width:positive(g.width)};
+}
+function ring(points:InteriorPlan['outer']){
+  if(!Array.isArray(points)||(points.length!==4&&points.length!==6))invalid();
+  return points.map(p=>{
+    if(!Array.isArray(p)||p.length!==2)invalid();
+    return [position(p[0]),position(p[1])];
+  });
+}
+
+// Only the name of the open detail and measured geometry cross into the local app.
+// Never forward a path, a command, costs, drawing text or the complete study.
+function payload(source:string,stamp:string,reference:PlanSource,plans:InteriorPlan[]){
+  if(typeof source!=='string'||source.length>255||!/^[^\\/:*?"<>|\x00-\x1f]+\.dwg$/i.test(source)||
+    typeof stamp!=='string'||!/^[0-9a-f]{64}$/.test(stamp))throw new Error(updateDwg);
+  if(!Array.isArray(plans)||plans.length<1||plans.length>2||!reference)invalid();
+  const items=plans.map((p,i)=>{
+    if(!p||(p.plan!=='A'&&p.plan!=='B')||(plans.length===2&&p.plan!==(i?'B':'A'))||
+      !Number.isSafeInteger(p.floor)||p.floor<1||p.floor!==plans[0].floor)invalid();
+    return {plan:p.plan,floor:p.floor,outer:ring(p.outer),inner:ring(p.inner),
+      room:box(p.room),t:positive(p.t),shell:positive(p.shell),door:gap(p.door),
+      stair:box(p.stair),entry:gap(p.entry),roomArea:positive(p.roomArea),
+      storageArea:positive(p.storageArea),add:positive(p.add),reference:box(reference.room),
+      originalDoor:gap(reference.door),stamp};
+  });
+  return {op:'planDwg',source,plans:items};
+}
+
+const object=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==='object'&&!Array.isArray(x);
+function check(x:unknown,requested:ReturnType<typeof payload>):Result{
+  if(object(x)&&x.kind==='error'&&typeof x.code==='string'&&Object.hasOwn(messages,x.code))
+    throw new Error(messages[x.code]);
+  if(!object(x)||x.kind!=='dwg'||!Array.isArray(x.files)||x.files.length!==requested.plans.length)
+    throw new Error(unverified);
+  const files=x.files.map((f:unknown,i):DwgFile=>{
+    const {plan}=requested.plans[i];
+    if(!object(f)||f.plan!==plan||f.verified!==true||typeof f.name!=='string'||
+      !/^LV-LAB_Plan_\d{8}_\d{6}_[a-f0-9]{8}_[AB]\.dwg$/.test(f.name)||
+      !f.name.endsWith('_'+plan+'.dwg')||f.name.toLowerCase()===requested.source.toLowerCase())
+      throw new Error(unverified);
+    return {plan,name:f.name,verified:true};
+  });
+  if(files.length===2&&files[0].name.slice(0,-5)!==files[1].name.slice(0,-5))throw new Error(unverified);
+  return {kind:'dwg',files};
+}
+
+// A write returns exactly one terminal record. Wait for EOF so an interrupted
+// transfer or an extra error record can never be shown as a verified save.
+async function answer(r:Response){
+  if(!r.body||!r.headers.get('Content-Type')?.startsWith('application/x-ndjson'))throw new Error(unverified);
+  const reader=r.body.pipeThrough(new TextDecoderStream('utf-8',{fatal:true})).getReader();
+  let data='';
+  try{
+    for(;;){
+      const {done,value}=await reader.read();
+      if(done)break;
+      data+=value;
+      if(data.length>8192)throw new Error(unverified);
+    }
+    if(!data.endsWith('\n'))throw new Error(unverified);
+    return JSON.parse(data) as unknown;
+  }catch{throw new Error(unverified);}
+  finally{await reader.cancel().catch(()=>{});}
+}
+
+let writing=false;
+export async function cadPlanDwg(source:string,stamp:string,reference:PlanSource,plans:InteriorPlan[],signal:AbortSignal):Promise<Result>{
+  signal.throwIfAborted();
+  if(writing)throw new Error(messages.busy);
+  const job=payload(source,stamp,reference,plans);
+  writing=true;
+  try{
+    const response=await ask('cad',job,signal);
+    const result=await answer(response);
+    signal.throwIfAborted();
+    return check(result,job);
+  }catch(e){
+    if(e instanceof Error&&['열린 도면과 범위를 확인하세요.','요청 형식을 확인하세요.'].includes(e.message))
+      throw new Error(updateDwg);
+    throw e;
+  }finally{writing=false;}
+}
