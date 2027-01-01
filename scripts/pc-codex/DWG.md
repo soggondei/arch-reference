@@ -1,15 +1,15 @@
 # LV LAB DWG 연결
 
-배치도 중첩을 사용하려면 기존 연결 앱을 종료한 뒤 아래 세 소스로 다시 빌드한 LvLabDwg.exe를 설치한다. 새 버전은 기존 조회와 면적표 응답에 벽·기둥 관련 평면 직선과 열린 폴리선 좌표를 추가한다. 곡선과 비평면 선은 추정하지 않는다. 예전 연결 앱에서는 열린 선분을 확인할 수 없다는 경고가 표시된다.
+06-3을 사용하려면 기존 연결 앱을 종료한 뒤 아래 여섯 소스로 다시 빌드한 LvLabDwg.exe를 설치한다. 기존 조회와 면적표, 배치도 중첩은 그대로 사용할 수 있다.
 
-Windows에서 ZYXCAD와 같은 사용자 권한으로 실행하는 읽기 전용 .NET Framework 4.8 앱이다. 로그인 중인 사용자가 연 DWG만 조회한다. 파일을 열거나 저장하지 않고, 도면 명령을 실행하지 않는다. 사이트에서 보낸 경로나 실행 파일명도 받지 않는다.
+Windows에서 ZYXCAD와 같은 사용자 권한으로 실행하는 .NET Framework 4.8 앱이다. 사용자가 열어 둔 도면은 읽기 전용으로 다룬다. 06-3에서 생성을 누를 때만 새 사본을 만들어 열고 저장한다. 사이트에서는 원본의 이름과 확인값, 수정 평면의 수치만 받는다. 파일 경로·도면 명령·실행 파일은 받지 않는다.
 
 ## 빌드와 설치
 
 Windows에서 이 폴더를 열고 다음 명령으로 x64 GUI 실행 파일을 만든다. 저장소에는 원본 코드만 관리한다.
 
 ```powershell
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /codepage:65001 /warnaserror /optimize+ /reference:System.dll,System.Core.dll,Microsoft.CSharp.dll,System.Web.Extensions.dll,System.Drawing.dll,System.Windows.Forms.dll /out:LvLabDwg.exe DwgDesktop.cs CadReader.cs CadServer.cs
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /codepage:65001 /warnaserror /optimize+ /reference:System.dll,System.Core.dll,Microsoft.CSharp.dll,System.Web.Extensions.dll,System.Drawing.dll,System.Windows.Forms.dll /out:LvLabDwg.exe DwgDesktop.cs CadReader.cs CadServer.cs PlanInput.cs PlanDrawing.cs PlanWriter.cs
 ```
 
 앱이 실행 중이라면 창에서 앱 종료를 누른 후 동일 PC의 LV LAB 연결 프로그램 폴더에 LvLabDwg.exe와 start-pc.ps1을 설치한다. paired-browser 파일은 해당 PC에서만 유지한다. 파일을 다른 PC로 옮기거나 공유하지 않는다. 수동으로 앱을 실행하면 최근 연결 기록을 확인할 수 있다. 기존 로그인 바로가기는 앱을 알림 영역에 시작한다.
@@ -20,6 +20,14 @@ Windows에서 이 폴더를 열고 다음 명령으로 x64 GUI 실행 파일을 
 * 사이트에서 열린 DWG 불러오기를 누른 뒤 도면과 모형 공간 전체 또는 선택한 객체만 지정한다. 모형의 최상위 객체만 읽으며 배치 공간, 블록 내부와 외부 참조는 제외한다.
 * 원면적은 CAD의 Area 값이다. 위치 범위는 화면 탐색용이다. 도형별 면적을 합산하려면 실제 길이 단위와 산정 범위, 서로 겹치는 경계와 공제 항목을 확인한다. 축척과 용도가 확인되지 않은 값은 연면적으로 확정하지 않는다.
 * CAD가 사용 중이면 명령 또는 대화상자를 마친 후 다시 요청한다. 대형 도면은 모형 탭에서 일부 객체만 선택해 읽는다. 요청이 진행되는 동안 도면을 수정하지 않는다.
+
+## 06-3 평면 DWG 사본
+
+1. 기존에 연결한 회사 사이트에서 주도면을 읽고, 추가 상세도로 열린 기본평면도를 대조한다. mm 단위로 저장한 모형 공간 전체를 사용한다. 원본에 저장하지 않은 변경이 있거나 원본이 바뀌었으면 현재 상태를 확인한 후 다시 대조한다.
+2. 06-2에서 화장실 서측·북측 칸막이, 안목 치수, 출입문을 수정한다. 창고와 계단실이 구분되는 직교 평면에 적용한다. 미리보기에서 확인한 뒤 평면 사본에 반영한다.
+3. 06-3에서 수정한 안을 개별 또는 함께 생성한다. 작업 중에는 도면과 화면을 유지한다. 새 파일은 사용자 폴더 아래 Documents\Codex\LV-LAB-DWG에 저장된다. 파일명에는 생성 시각, 작업별 식별자와 안 구분이 붙는다. 같은 이름의 파일에 덮어쓰지 않는다.
+4. 원본 레이어는 사본에서만 숨긴다. LV63-EXT는 외곽, LV63-STAIR는 고정 계단실, LV63-WALL은 칸막이, LV63-DOOR는 화장실 문과 회전 호다. LV63-DIM과 LV63-NOTE는 검토 치수와 면적, LV63-CHECK는 확인할 사항이다. 원래 레이어를 다시 켜면 기존 주기와 기호가 나타난다. 기존 집기·배관·창호·기둥 등은 자동 이설하지 않는다.
+5. 연결 앱은 사본 저장 후 닫고 다시 열어 도면층, 모형 객체 수, 각 벽체·문 좌표, 열림 호와 주기를 대조한다. 실패·시간초과 시 자동으로 재시도하지 않는다. 먼저 생성 폴더와 ZYXCAD를 확인한다. .building-으로 시작하는 폴더는 미완료 작업이며, 검증 완료 표시가 없는 파일은 사용 전 확인한다.
 
 ## 건축 면적 검토
 

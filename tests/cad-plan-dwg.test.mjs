@@ -1,0 +1,111 @@
+import test,{after} from 'node:test';
+import assert from 'node:assert/strict';
+import {registerHooks} from 'node:module';
+import {parsePlanCommand} from '../lib/cad-plan-command.ts';
+
+const hooks=registerHooks({resolve:(s,c,n)=>n(
+  s.startsWith('./')&&!s.endsWith('.ts')&&c.parentURL?.includes('/lib/')?s+'.ts':s,c)});
+const {cadPlanDwg}=await import('../lib/cad-plan-dwg.ts');
+const {cadScan}=await import('../lib/cad-client.ts');
+const {initialPlans,revisePlans}=await import('../lib/cad-plan.ts');
+hooks.deregister();
+
+// Keep the production pairing and HTTP client in the path. Never touch local CAD.
+const previous=Object.getOwnPropertyDescriptor(globalThis,'localStorage'),fetcher=globalThis.fetch;
+const key='f'.repeat(64);
+Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:()=>key}});
+after(()=>{
+  globalThis.fetch=fetcher;
+  if(previous)Object.defineProperty(globalThis,'localStorage',previous);
+  else delete globalThis.localStorage;
+});
+
+const source='가상 기본평면도.dwg',stamp='a1'.repeat(32);
+const model=(id,y,add)=>({id,add,floors:[{role:'addition',floor:3,bottom:7,top:10.5,
+  ring:[[0,y],[12,y],[12,7.8],[6,7.8],[6,8],[0,8]]}]});
+const interior={room:{x0:8.7,y0:.3,x1:11.7,y1:2.3},shell:.3,t:.15,door:{x:9.4,width:1},
+  stair:{x0:.15,y0:5,x1:5.4,y1:7.85},entry:{x:2.5,width:1.2},handles:[],columns:[]};
+const base=initialPlans({count:2,models:[model('A',.8,66),model('B',.2,73)],interior});
+const [a,b]=revisePlans(base,interior,parsePlanCommand('두 안 화장실 크기를 3.2m × 2.25m로 바꾸고 문을 왼쪽으로 10cm 옮겨줘'));
+const file=plan=>({plan,name:'LV-LAB_Plan_20260423_100112_00aaaa23_'+plan+'.dwg',verified:true});
+const ok={kind:'dwg',files:[file('A'),file('B')]};
+const stream=(...records)=>new Response(records.map(x=>JSON.stringify(x)+'\n').join(''),
+  {headers:{'Content-Type':'application/x-ndjson; charset=utf-8'}});
+const write=(plans=[a,b],signal=new AbortController().signal)=>cadPlanDwg(source,stamp,interior,plans,signal);
+
+test('open model scan preserves a valid stamp, accepts older connectors and rejects malformed identifiers',async()=>{
+  const scan=async value=>{
+    globalThis.fetch=async()=>stream({kind:'begin',name:source,total:1},{kind:'result',scope:'model',name:source,total:1,
+      units:4,shapes:[],texts:[],skippedOpen:0,failed:0,omitted:0,readAt:'2026-04-23T00:00:00Z',stamp:value});
+    return cadScan(source,'model',new AbortController().signal,()=>{});
+  };
+  assert.equal((await scan(stamp)).stamp,stamp);
+  for(const old of [null,undefined])assert.equal((await scan(old)).stamp,undefined);
+  for(const bad of [true,'f',stamp.toUpperCase(),'0'.repeat(65)])await assert.rejects(scan(bad),/읽지 못했습니다/);
+});
+
+test('pair and individual saves send only the corresponding geometry in metres and the source stamp',async()=>{
+  const jobs=[];
+  globalThis.fetch=async(url,opts)=>{
+    assert.equal(url,'http://127.0.0.1:43878/v1/cad');
+    assert.equal(opts.headers['X-LV-Browser'],key);
+    assert.equal(opts.method,'POST');assert.equal(opts.redirect,'error');
+    const job=JSON.parse(opts.body);
+    jobs.push(job);
+    return stream({kind:'dwg',files:job.plans.map(p=>file(p.plan))});
+  };
+  const marked={...a,room:{...a.room,annotation:'extra'},notes:['extra'],text:'extra',path:'extra'};
+  assert.deepEqual(await write([marked,b]),ok);
+  assert.deepEqual((await write([b])).files,[file('B')]);
+  assert.deepEqual((await write([a])).files,[file('A')]);
+  assert.equal(jobs.length,3);
+  assert.deepEqual(jobs[0],{op:'planDwg',source,plans:[a,b].map(p=>({
+    plan:p.plan,floor:3,outer:p.outer,inner:p.inner,room:p.room,t:.15,shell:.3,door:p.door,
+    stair:p.stair,entry:p.entry,roomArea:p.roomArea,storageArea:p.storageArea,add:p.add,
+    reference:interior.room,originalDoor:interior.door,stamp
+  }))});
+  assert.equal(jobs[0].plans[0].door.x,9.3);
+  assert.notEqual(jobs[0].plans[0].room.y1,jobs[0].plans[1].room.y1);
+});
+
+test('an absent stamp, invalid source, duplicate target and non-finite geometry never initiate a write',async()=>{
+  let calls=0;globalThis.fetch=async()=>{calls++;return stream(ok);};
+  for(const name of ['../new.dwg','C:\\new.dwg','wrong.dxf','bad|name.dwg',''])
+    await assert.rejects(cadPlanDwg(name,stamp,interior,[a],new AbortController().signal),/다시 대조/);
+  await assert.rejects(cadPlanDwg(source,undefined,interior,[a],new AbortController().signal),/업데이트/);
+  for(const plans of [[],[a,a],[b,a],[a,b,a],[{...a,t:NaN}],[{...a,outer:[[1,Infinity],...a.outer]}],
+    [{...a,room:{...a.room,x0:a.room.x1}}],[{...b,door:{x:b.door.x,width:0}}]])
+    await assert.rejects(write(plans),/치수/);
+  await assert.rejects(write([a],AbortSignal.abort()),{name:'AbortError'});
+  assert.equal(calls,0);
+});
+
+test('a partial, reordered, unverified or truncated result cannot certify either member of a batch',async()=>{
+  const [first,second]=ok.files;
+  for(const files of [[first],[second,first],[first,first],[first,{...second,verified:false}],
+    [first,{...second,name:second.name.replace('00aaaa23','bbbb0000')}],
+    [first,{...second,name:first.name}],[first,{...second,name:'..\\'+second.name}]]){
+    globalThis.fetch=async()=>stream({kind:'dwg',files});
+    await assert.rejects(write(),/결과를 확인/);
+  }
+  for(const reply of [()=>stream(ok,{kind:'error',code:'partial'}),()=>new Response(JSON.stringify(ok)),
+    ()=>new Response(JSON.stringify(ok),{headers:{'Content-Type':'application/x-ndjson'}})]){
+    globalThis.fetch=async()=>reply();
+    await assert.rejects(write(),/결과를 확인/);
+  }
+});
+
+test('an in-flight save blocks another save and never automatically retries on errors or timeouts',async()=>{
+  let resolve,calls=0;
+  globalThis.fetch=async()=>{calls++;return new Promise(done=>{resolve=done;});};
+  const pending=write();
+  await assert.rejects(write(),/작업/);
+  resolve(stream(ok));assert.deepEqual(await pending,ok);assert.equal(calls,1);
+  for(const [code,expected] of [['timeout',/지연/],['stale',/대조/],['partial',/일부/],['verify',/검증/]]){
+    calls=0;
+    globalThis.fetch=async()=>{calls++;return stream({kind:'error',code});};
+    await assert.rejects(write(),expected);assert.equal(calls,1);
+  }
+  globalThis.fetch=async()=>Response.json({error:'열린 도면과 범위를 확인하세요.'},{status:400});
+  await assert.rejects(write(),/업데이트/);
+});

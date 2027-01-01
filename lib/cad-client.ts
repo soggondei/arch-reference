@@ -11,6 +11,7 @@ const point=(v:unknown):v is Point=>Array.isArray(v)&&v.length===2&&v.every(coor
 export type CadScan = {
   name:string;scope:'selection'|'model';total:number;units:number|null;shapes:CadShape[];texts:CadText[];
   openPaths?:CadPath[];openPathSkipped?:number;
+  stamp?:string;
   skippedOpen:number;failed:number;omitted:number;readAt:string;
 };
 export type CadChoice = {value:string;source:string;text:string;details:string[]};
@@ -73,6 +74,10 @@ function result(data:Record<string,unknown>,job:Extract<Job,{op:'scan'}>,expecte
     return {...entity(t),text:t.text,position:point(t.position)?t.position:undefined};
   });
   const scan:CadScan={name,scope:job.scope,total,units,shapes:areas,texts:labels,skippedOpen,failed,omitted,readAt};
+  if(data.stamp!=null){
+    if(typeof data.stamp!=='string'||!/^[a-f0-9]{64}$/.test(data.stamp))invalid();
+    scan.stamp=data.stamp;
+  }
   // Old connectors provide no evidence about open wall lines. An empty
   // array from a new connector means it found no supported linework.
   const {openPaths,openPathSkipped}=data;

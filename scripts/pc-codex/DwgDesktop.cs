@@ -6,11 +6,11 @@ using System.Threading;
 using System.Reflection;
 
 [assembly: AssemblyTitle("LV LAB DWG 연결")]
-[assembly: AssemblyDescription("Read-only ZYXCAD desktop connector for LV LAB")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyDescription("ZYXCAD drawing review and plan copy connector for LV LAB")]
+[assembly: AssemblyVersion("1.1.0.0")]
 
 namespace LvLab {
-    // A graphical, per-user reader. It does not open drawings or run commands.
+    // A graphical, per-user connector. Source documents are never saved.
     internal sealed class DwgDesktop : Form {
         readonly bool quiet;
         readonly Label state = new Label();
@@ -55,13 +55,13 @@ namespace LvLab {
             BackColor=Color.White;
             ForeColor=dark;
             TitleLabel("LV LAB     /     ZYXCAD",22,18,230,26,10,teal);
-            TitleLabel("DWG 도면 검토",22,51,415,43,19,dark);
+            TitleLabel("DWG 도면 검토와 평면 사본",22,51,490,43,19,dark);
             state.SetBounds(278,21,248,28);
             state.TextAlign=ContentAlignment.TopRight;
             state.Font=new Font(Font,FontStyle.Bold);
             Controls.Add(state);
             var guide = new Label {
-                Text="ZYXCAD에서 도면을 열고 업무관리 사이트에서 읽을 대상을 선택하세요.\r\n이 PC에서만 연결되며 도면을 열거나 수정하지 않습니다.",
+                Text="ZYXCAD에서 도면을 열고 회사 사이트에서 검토하세요. 원본은 유지합니다.\r\n06-3 평면 사본은 문서\\Codex\\LV-LAB-DWG 폴더에 저장됩니다.",
                 ForeColor=Color.FromArgb(69,88,85)
             };
             guide.SetBounds(24,104,506,50);
@@ -78,7 +78,7 @@ namespace LvLab {
             var exit=ActionButton("앱 종료",24,92);
             exit.Click+=delegate {Close();};
             toggle=ActionButton("연결 시작",254,104);
-            toggle.Click+=delegate {if(server==null)StartServer();else StopServer();};
+            toggle.Click+=delegate {if(server==null)StartServer();else if(!Saving())StopServer();};
             var hide=ActionButton("알림 영역으로",368,158);
             hide.BackColor=teal;
             hide.ForeColor=Color.White;
@@ -149,6 +149,18 @@ namespace LvLab {
             state.ForeColor=Color.DimGray;
             toggle.Text="연결 시작";
             Log("이 PC에서 새 도면 요청을 받지 않습니다.");
+        }
+        bool Saving() {
+            if(!CadServer.Writing) return false;
+            Log("DWG 사본 저장을 마친 후 연결을 중지하세요.");
+            return true;
+        }
+        protected override void OnFormClosing(FormClosingEventArgs e) {
+            if(e.CloseReason==CloseReason.UserClosing && Saving()) {
+                e.Cancel=true;
+                Restore();
+            }
+            base.OnFormClosing(e);
         }
         protected override void OnFormClosed(FormClosedEventArgs e) {
             StopServer();

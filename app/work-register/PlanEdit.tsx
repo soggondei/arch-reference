@@ -13,6 +13,7 @@ import type {Box,InteriorPlan,PlanSource} from '@/lib/cad-plan-types';
 import {initialPlans,revisePlans,width,depth,windowConflicts} from '@/lib/cad-plan';
 import {parsePlanCommand} from '@/lib/cad-plan-command';
 import {planMesh,planDxf} from '@/lib/cad-plan-export';
+import {cadPlanDwg,updateDwg,type DwgFile} from '@/lib/cad-plan-dwg';
 import {mm,planDefaults,planLabels,planKeys,planScope,planPricing,planLimits,planAlert,
   pricePlan,schedule,planCsv,type PlanRow} from '@/lib/cad-plan-cost';
 import s from './PlanEdit.module.css';
@@ -88,10 +89,53 @@ function Figures({item,title}:{item:PlanRow;title:string}){
     </table>
   </div>;
 }
+function DwgCopies({source,stamp,src,base,plans,ready,pending,setPending}:{
+  source?:string;stamp?:string;src:PlanSource;base:InteriorPlan[];plans:InteriorPlan[];
+  ready:boolean;pending:string;setPending:(label:string)=>void;
+}){
+  const [saved,record]=useState<{version:InteriorPlan;file:DwgFile}[]>([]);
+  const [failure,fail]=useState<{plans:InteriorPlan[];message:string}>();
+  const edited=plans.filter((p,i)=>p.room.x0!==base[i].room.x0||p.room.y1!==base[i].room.y1||p.door.x!==base[i].door.x);
+  const confirmed=saved.filter(r=>edited.includes(r.version));
+  const available=edited.filter(p=>!confirmed.some(r=>r.version===p));
+  async function create(batch:InteriorPlan[]){
+    if(!source||!stamp||pending||!ready||!batch.length||!batch.every(p=>available.includes(p)))return;
+    setPending(batch.map(p=>p.plan).join('·')+'안');
+    fail(undefined);
+    try{
+      const {files}=await cadPlanDwg(source,stamp,src,batch,AbortSignal.timeout(330000));
+      record([...confirmed,...files.map((file,i)=>({version:batch[i],file}))]);
+    }catch(e){
+      const message=e instanceof Error&&e.name==='TimeoutError'?'연결 앱의 응답이 지연되고 있습니다.':issue(e);
+      fail({plans,message});
+    }finally{setPending('');}
+  }
+  return <section className={s.dwg63} aria-label="ZYXCAD DWG 사본 생성">
+    <h3>06-3　ZYXCAD에 DWG 사본 생성</h3>
+    <small>기준 상세도　{source||'기본평면도 확인 필요'}　·　저장 위치　문서 / Codex / LV-LAB-DWG</small>
+    {!source||!stamp?<p>{updateDwg} 저장된 mm 단위 원본의 모형 공간을 열어 두세요.</p>:<>
+      <p>저장된 mm 단위 원본을 열어 두세요. 새 사본에서 기존 도면층을 끄고 수정 평면의 벽체와 문을 새 도면층에 작성합니다.</p>
+      {pending?<p role="status">{pending} DWG 생성·검증 중입니다. 완료될 때까지 도면과 화면을 유지하세요.</p>:
+        !ready||!edited.length?<small>06-2에서 평면을 수정하고 사본에 반영하면 변경한 안을 생성할 수 있습니다.</small>:
+        <div className={s.bar62}>
+          {available.length===2&&<button type="button" className={s.go62} onClick={()=>create(available)}>A·B안 DWG 생성</button>}
+          {available.map(p=><button key={p.plan} type="button" onClick={()=>create([p])}>{p.plan}안 DWG 생성</button>)}
+          {confirmed.length>0&&<button type="button" onClick={()=>{record([]);fail(undefined);}}>추가 사본 생성 준비</button>}
+        </div>}
+      {ready&&confirmed.length>0&&<div className={s.done63} role="status">
+        <b>DWG 저장·검증 완료</b>
+        {confirmed.map(({file:f})=><p key={f.plan}>{f.plan}안　{f.name}</p>)}
+        <small>ZYXCAD에서 열린 사본을 검토하세요. 기둥·창호 간섭과 시공 조건은 별도 확인이 필요합니다.</small>
+      </div>}
+      {failure?.plans===plans&&ready&&<p role="alert">{failure.message} 재시도 전에 저장 폴더와 ZYXCAD에서 사본 생성 여부를 확인하세요.</p>}
+    </>}
+  </section>;
+}
 function Workspace({study,designs,rates,params,src,base}:Props&{src:PlanSource;base:InteriorPlan[]}){
   const [steps,setSteps]=useState<Step[]>([]),[draft,preview]=useState<Step>();
   const [text,type]=useState(''),[error,report]=useState(''),[notice,notify]=useState('');
   const [focus,choose]=useState(0),[unit,setUnit]=useState(planDefaults);
+  const [pending,setPending]=useState('');
   const current=steps.at(-1)?.plans??base,target=draft?.plans??current;
   function compare(){
     if(!rates||!params||!designs)return {error:'05-5·05-6 단가와 06-1 기준 외관을 확인하세요.'};
@@ -111,7 +155,7 @@ function Workspace({study,designs,rates,params,src,base}:Props&{src:PlanSource;b
   function change(value=''){
     type(value);preview(undefined);report('');notify('');
   }
-  const canRun=!draft&&!!text.trim()&&steps.length<30&&!!rows;
+  const canRun=!pending&&!draft&&!!text.trim()&&steps.length<30&&!!rows;
   function run(){
     if(!canRun)return;
     change(text);
@@ -140,21 +184,21 @@ function Workspace({study,designs,rates,params,src,base}:Props&{src:PlanSource;b
   return <>
     <p>{base[0].floor}층 창고와 간이화장실의 면적을 조정합니다. {planScope}</p>
     <label className={s.request62}>평면 수정 요청
-      <textarea rows={2} maxLength={240} value={text} placeholder={steps.length?'현재 평면 사본에서 추가로 변경할 내용을 입력하세요.':'예시　'+examples[3][1]}
+      <textarea disabled={!!pending} rows={2} maxLength={240} value={text} placeholder={steps.length?'현재 평면 사본에서 추가로 변경할 내용을 입력하세요.':'예시　'+examples[3][1]}
         onChange={e=>change(e.target.value)} onKeyDown={e=>{
           if(e.key==='Enter'&&!e.nativeEvent.isComposing){e.preventDefault();run();}
         }}/>
     </label>
     <div className={s.bar62}><small>예문</small>{examples.map(([name,t])=>
-      <button key={name} type="button" onClick={()=>change(t)}>{name}</button>)}</div>
+      <button key={name} type="button" disabled={!!pending} onClick={()=>change(t)}>{name}</button>)}</div>
     <small>A안, B안 또는 두 안으로 시작하세요. 화장실 서측·북측 칸막이 이동, 안목 폭·깊이 지정, 북측 문 좌우 이동을 지원합니다. 단위는 mm, cm, m입니다.</small>
     <div className={s.bar62}>
       <button type="button" className={s.go62} disabled={!canRun} onClick={run}>평면 미리보기</button>
       {draft&&<><button type="button" className={s.go62} disabled={!rows} onClick={()=>{
         setSteps([...steps,draft]);change();notify('평면 사본에 반영했습니다. 변경표와 도면을 저장할 수 있습니다.');
       }}>평면 사본에 반영</button><button type="button" onClick={()=>change()}>평면 미리보기 취소</button></>}
-      {!draft&&steps.length>0&&<><button type="button" onClick={()=>{setSteps(steps.slice(0,-1));change();}}>평면 한 단계 취소</button>
-        <button type="button" onClick={()=>{setSteps([]);change();}}>평면 초기화</button></>}
+      {!draft&&steps.length>0&&<><button type="button" disabled={!!pending} onClick={()=>{setSteps(steps.slice(0,-1));change();}}>평면 한 단계 취소</button>
+        <button type="button" disabled={!!pending} onClick={()=>{setSteps([]);change();}}>평면 초기화</button></>}
     </div>
     {steps.length>0&&<details className={s.more62}><summary>평면 수정 이력 · {steps.length}/30건</summary>
       <ol>{steps.map((v,i)=><li key={i}>{v.text}</li>)}</ol></details>}
@@ -197,6 +241,8 @@ function Workspace({study,designs,rates,params,src,base}:Props&{src:PlanSource;b
       벽 두께 {mm(src.t)}mm · 원안에서 북쪽으로 {base.map(p=>p.plan+'안 '+num(mm(p.room.y0-src.room.y0))+'mm').join(', ')} 배치</small>
     <small>칸막이 높이 {mm(base[0].wallHeight)}mm, 문 높이 {mm(base[0].doorHeight)}mm, 계단실 벽 최대 200mm와 문 열림 방향은 가정입니다. {planLimits} {planAlert}</small>
     <small>원본 DWG는 유지됩니다. 현재 화면의 사본은 새로고침, 도면 재조회 또는 05-4 배치 변경 전에 저장하세요. 06-1의 확정 외관과 단가 변경은 다시 계산에 반영됩니다.</small>
+    <DwgCopies source={study.interiorDrawing} stamp={study.interiorStamp} src={src} base={base}
+      plans={current} ready={ready} pending={pending} setPending={setPending}/>
   </>;
 }
 export default function PlanEdit(props:Props){
@@ -206,6 +252,7 @@ export default function PlanEdit(props:Props){
   },[study]);
   return <section className={s.layout62} id="plan-edit" aria-label="자연어 평면 수정">
     <h3>06-2　자연어 평면 수정</h3>
-    {base&&study.interior?<Workspace key={JSON.stringify([base,study.interior])} {...props} src={study.interior} base={base}/>:<p>{error}</p>}
+    {base&&study.interior?<Workspace key={JSON.stringify([base,study.interior,study.interiorDrawing,study.interiorStamp])}
+      {...props} src={study.interior} base={base}/>:<p>{error}</p>}
   </section>;
 }

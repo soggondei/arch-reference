@@ -13,7 +13,7 @@ export type BuildingSource={
 };
 export type Alternative={id:'Before'|'A'|'B';label:string;floors:Storey[];gross:number;add:number;height:number};
 export type BuildingStudy={models:Alternative[];notes:string[];material:'brick'|'unknown';refs:string[];count:number;
-  interior?:PlanSource;interiorIssue?:string};
+  interior?:PlanSource;interiorIssue?:string;interiorDrawing?:string;interiorStamp?:string};
 
 function overlap(lower:Point3Plan[],upper:Point3Plan[]){
   const a=unionArea([lower]),b=unionArea([upper]),total=unionArea([lower,upper]);
@@ -65,7 +65,13 @@ export function makeBuildingStudy({scan,detail,scale,context,studies}:BuildingSo
   const result:BuildingStudy={models,material:finish.material,count,notes:warnings,refs:[...levels.handles,...finish.handles]};
   // An unrecognised floor plan must not block the exterior review.
   if(detail&&head){
-    try{result.interior=identifyPlan(detail,scale,models[1].floors.at(-1)!.ring);}
+    try{
+      result.interior=identifyPlan(detail,scale,models[1].floors.at(-1)!.ring);
+      if(detail.scope==='model'&&detail.units===4&&scale===.001&&detail.stamp){
+        result.interiorDrawing=detail.name;
+        result.interiorStamp=detail.stamp;
+      }
+    }
     catch(e){result.interiorIssue=e instanceof Error?e.message:'상세도의 실 구획과 문을 확인하세요.';}
   }
   return result;
