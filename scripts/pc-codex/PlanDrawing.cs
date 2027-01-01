@@ -8,7 +8,7 @@ namespace LvLab
 {
     // Native model-space geometry on new layers of a private DWG copy.
     // All positions are in the source drawing's WCS, in millimetres.
-    internal sealed class PlanDrawing
+    internal sealed partial class PlanDrawing
     {
         internal readonly PlanInput Input;
         readonly int originalCount;
@@ -27,7 +27,12 @@ namespace LvLab
         {
             Input=input;
             originalCount=original;
-            if (input.Services!=null)
+            if (input.Study!=null)
+            {
+                Names=Names.Concat(new[]{Window,Wc,Basin,Riser,Post3,Beam3,Slab3,Wc3,Basin3,M1,Check3,Profile,Note3,WcProfile,BasinProfile}).ToArray();
+                colors=colors.Concat(new short[]{4,7,7,2,6,8,9,30,150,2,2,9,7,30,150}).ToArray();
+            }
+            else if (input.Services!=null)
             {
                 Names=Names.Concat(new[]{Column,Window,Wc,Basin,Pipe,Riser,Review}).ToArray();
                 colors=colors.Concat(new short[]{6,4,7,7,30,2,9}).ToArray();
@@ -110,7 +115,8 @@ namespace LvLab
             {
                 string name=layers.Item(i).Name;
                 Require(!name.StartsWith("LV63-",StringComparison.OrdinalIgnoreCase) &&
-                    !name.StartsWith("LV64-",StringComparison.OrdinalIgnoreCase));
+                    !name.StartsWith("LV64-",StringComparison.OrdinalIgnoreCase) &&
+                    !name.StartsWith("LV65-",StringComparison.OrdinalIgnoreCase));
                 if((bool)layers.Item(i).LayerOn) hidden.Add(name);
             }
             for(int i=0;i<Names.Length;i++)
@@ -142,7 +148,8 @@ namespace LvLab
         void DrawServices(object model,double left,double bottom,double top)
         {
             var s=Input.Services;
-            foreach (var c in s.Columns) Box(model,Column,c[0],c[1],c[2],c[3]);
+            if (Input.Study==null)
+                foreach (var c in s.Columns) Box(model,Column,c[0],c[1],c[2],c[3]);
             foreach (var w in s.Windows)
             {
                 Box(model,Window,w[0],w[1],w[2],w[3]);
@@ -152,9 +159,12 @@ namespace LvLab
             }
             Fixture(model,Wc,s.Fixtures[0]);
             Fixture(model,Basin,s.Fixtures[1]);
-            foreach (var pipe in s.Pipes) Path2(model,Pipe,pipe.SelectMany(v=>v).ToArray(),false);
-            foreach (double y in s.SleeveY)
-                Box(model,Pipe,Input.Room[0]-Input.T,y-60,Input.Room[0],y+60);
+            if (Input.Study==null)
+            {
+                foreach (var pipe in s.Pipes) Path2(model,Pipe,pipe.SelectMany(v=>v).ToArray(),false);
+                foreach (double y in s.SleeveY)
+                    Box(model,Pipe,Input.Room[0]-Input.T,y-60,Input.Room[0],y+60);
+            }
             for (int i=0;i<s.Risers.Length;i++)
             {
                 // Diamond symbols at the source centres, never a shaft diameter.
@@ -163,8 +173,9 @@ namespace LvLab
                 if(i==0) Label(model,Riser,x-790,y-45,105,"M1 REF");
                 if(i==2) Label(model,Riser,x-780,y-335,105,"M2 REF");
             }
-            Label(model,Review,left,bottom-2540,110,
-                "RISER MARKS = PROJECTIONS   /   WALL BOXES = 120 mm STUDY WIDTH ONLY");
+            if (Input.Study==null)
+                Label(model,Review,left,bottom-2540,110,
+                    "RISER MARKS = PROJECTIONS   /   WALL BOXES = 120 mm STUDY WIDTH ONLY");
             RoomLabel(model,left,top);
         }
         void RoomLabel(object model,double left,double top)
@@ -175,7 +186,7 @@ namespace LvLab
             var obstacles=new List<double[]>(s.Fixtures);
             obstacles.AddRange(s.Columns);
             obstacles.Add(new[]{d[0],r[3]-d[1],d[0]+d[1],r[3]});
-            foreach (var pipe in s.Pipes)
+            foreach (var pipe in Input.Study==null?s.Pipes:Input.Study.Lines)
                 for (int i=1;i<pipe.Length;i++)
                 {
                     var a=pipe[i-1];var b=pipe[i];
@@ -246,7 +257,7 @@ namespace LvLab
             else DrawServices(model,left,bottom,top);
             Label(model,Dim,x,north+140,115,"W "+N(w));
             Label(model,Note,left,top+940,225,"LV LAB    /    "+p.Floor+"F    /    PLAN "+p.Plan+
-                (p.Services==null?"    /    06-3":"    /    06-4"));
+                (p.Study!=null?"    /    06-5":p.Services==null?"    /    06-3":"    /    06-4"));
             Label(model,Note,left,top+470,155,"ADDITION  "+N(p.Add)+" m2       |       WC  "+N(width)+" x "+N(depth)+"       |       PARTITION  T "+N(t));
             Label(model,Dim,left,bottom-1050,135,"WEST WALL  dX "+N(r[0]-p.Reference[0])+"    |    NORTH WALL  dY "+N(depth-p.Reference[3]+p.Reference[1])+"    |    DOOR  dX "+N(x-p.OriginalDoor[0])+"   (mm vs 06-2)");
             Label(model,Dim,left,bottom-1430,135,"DOOR  X "+N(x)+"    Y "+N(r[3])+"    W "+N(w)+"    |    WC  WEST JAMB OFFSET "+N(x-r[0])+"    |    WCS mm");
@@ -260,9 +271,11 @@ namespace LvLab
                 Label(model,Alert,left,bottom-1890,120,"PROPOSED ONLY   /   REVIEW STRUCTURE, BRACING, WINDOWS AND SERVICES");
                 Label(model,Alert,left,bottom-2230,120,"M1 SLEEVE AND TIE-IN UNCONFIRMED   /   M2 NOT EXTENDED   /   SOURCE LAYERS OFF");
             }
+            if(p.Study!=null) DrawVolume(model,left,right,bottom,top);
             d.Regen(1);
             Require(PlanWriter.Owns((object)app.ActiveDocument,path));
-            app.ZoomWindow(P(left-850,bottom-2800),P(right+1800,top+1750));
+            if (p.Study==null) app.ZoomWindow(P(left-850,bottom-2800),P(right+1800,top+1750));
+            else app.ZoomWindow(P(left-1150,Math.Min(bottom-2800,top-7040)),P(right+11300,top+1750));
             Require((int)d.ModelSpace.Count==originalCount+checks.Count);
         }
 

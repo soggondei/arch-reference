@@ -100,6 +100,15 @@ namespace LvLab
 
         static void Run()
         {
+            var parser = new System.Web.Script.Serialization.JavaScriptSerializer();
+            var plain = parser.DeserializeObject("{\"plan\":\"A\"}");
+            var service = parser.DeserializeObject("{\"plan\":\"B\",\"coordination\":{}}");
+            var volume = parser.DeserializeObject("{\"plan\":\"A\",\"coordination\":{},\"volume\":{}}");
+            var invalid = parser.DeserializeObject("{\"plan\":\"A\",\"coordination\":{},\"volume\":null}");
+            Check(CadServer.WriteDeadline(new[]{plain,service})==300000, "plan and service time limit");
+            Check(CadServer.WriteDeadline(new[]{volume})==600000, "volume time limit");
+            Check(CadServer.WriteDeadline(new[]{volume,service})==300000, "mixed time limit");
+            Check(CadServer.WriteDeadline(new[]{invalid})==300000, "invalid time limit");
             Check(Call(Doc).Contains("403 Forbidden") && !File.Exists(Pair), "no initial pairing on write");
             Check(Call("{\"op\":\"list\"}").Contains("\"kind\":\"list\"") && File.Exists(Pair), "legacy list");
             Check(Call("{\"op\":\"scan\",\"name\":\"한글.dwg\",\"scope\":\"model\"}").Contains("\"kind\":\"result\""), "legacy scan");

@@ -1,0 +1,63 @@
+.panel65{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:.9rem;container-type:inline-size;
+  min-width:0;margin-top:.7rem;border-top:1px solid #abc5b9;padding-top:1.35rem;
+  color:#153f36;overflow-wrap:anywhere;font-variant-numeric:tabular-nums
+}
+.tools65,.row65,.key65{display:flex;flex-wrap:wrap;align-items:center;gap:.42rem}
+.row65{justify-content:space-between}
+.tabs65,.runs65{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}
+.panel65 .tabs65 button{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;text-align:left;gap:.28rem .7rem;border-radius:.62rem;padding:.70rem .85rem}
+.tabs65 strong{font-size:1.03rem}
+.tabs65 span{font-weight:500}
+.panel65 .options65,.panel65 .detail65{max-height:none;overflow:visible;border:1px solid #ccdcd4;border-radius:.6rem;padding:.69rem .88rem;font-size:.84rem}
+.panel65 summary{cursor:pointer;font-weight:650}
+.options65 summary{color:#174f43}
+.options65 summary+*,.detail65 summary+*,.options65 .tools65{margin-top:.72rem}
+.fields65{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.7rem;margin:.65rem 0}
+.panel65 .fields65 label{display:grid;align-content:end;gap:.25rem;font-size:.8rem;font-weight:650;min-width:0}
+.panel65 .fields65 input{width:100%;min-width:0;box-sizing:border-box;border:1px solid #8fb9a9;border-radius:.45rem;font:inherit;font-weight:500;font-size:.9rem;padding:.5rem .66rem;background:white;color:#143f34}
+.panel65 .fields65 input:invalid{border-color:#b05623}
+.panel65 .fields65 input:disabled{background:#edf4f1;color:#455f55;border-color:#cfddd5}
+.panel65 .scene65{overflow:hidden;border-radius:.68rem;border:1px solid #b8d3c9;background:white}
+.scene65 .row65{background:#edf4f0;padding:.58rem .72rem}
+.panel65 .scene65 button{padding:.35rem .63rem;font-size:.8rem;min-height:2.1rem}
+.scene65 svg{display:block;width:100%;height:auto;max-height:29rem;background:#f5f9f8;cursor:grab;touch-action:pan-y;user-select:none}
+.scene65 svg:active{cursor:grabbing}
+.key65{color:#324d45;font-size:.78rem;padding:.65rem .85rem;gap:.26rem 1.1rem;background:white;border-top:1px solid #d8e4de}
+.key65 span{display:inline-flex;align-items:center;gap:.33rem}
+.key65 i{width:.64rem;height:.64rem;border-radius:.15rem;background:currentColor}
+.panel65 ul{margin:.32rem 0 0;padding-left:1.1rem}
+.panel65 li+li{margin-top:.2rem}
+.table65{min-width:0;overflow:auto;max-height:23rem;border:1px solid #d5e1db;border-radius:.48rem}
+.table65 table{border-collapse:collapse;width:100%;color:#24483d;font-size:.83rem;line-height:1.45}
+.table65 td,.table65 th{padding:.49rem .7rem;text-align:right;white-space:nowrap;border:0;border-bottom:1px solid #deebe4;background:white}
+.table65 th:first-child{text-align:left}
+.table65 thead th{position:sticky;top:0;background:#eaf3ee}
+.table65 tbody tr:last-child>*{border-bottom:0}
+.issue65{font-weight:700;color:#a33a12}
+.profile65{display:grid;gap:.46rem;min-width:0;border:1px solid #ceded7;border-radius:.58rem;padding:.68rem .8rem;background:#fff;font-size:.82rem}
+.profile65 svg{width:100%;height:auto;display:block;background:#f7faf9;border-radius:.25rem}
+.profile65 .row65{column-gap:.65rem}
+.panel65 .profile65 small{font-size:.76rem}
+.note65,.saved65,.files65{padding:.82rem .93rem;border-radius:.58rem;line-height:1.6;font-size:.84rem}
+.note65{border-left:3px solid #bc6d27;color:#763f0f;background:#fff5e7}
+.note65 div{margin-top:.22rem}
+.files65,.saved65{display:grid;grid-template-columns:minmax(0,1fr);gap:.6rem}
+.files65{border:1px solid #bfdccd;background:#f2f8f5}
+.panel65 .tools65 .save65{background:#105843;color:white;border-color:#105843}
+.panel65 .tools65 .save65:hover{background:#07382b}
+.saved65{background:white;border-left:3px solid #277759;gap:.21rem}
+@container(max-width:540px){
+  .panel65 .tabs65 button{display:grid;padding:.63rem .52rem;font-size:.78rem}
+  .tabs65 strong{font-size:.94rem}
+  .runs65{grid-template-columns:1fr}
+  .panel65 .scene65 button{font-size:.76rem;padding:.35rem .47rem}
+  .scene65 .row65{padding:.48rem}
+  .key65{font-size:.74rem;padding:.55rem .62rem;gap:.28rem .6rem}
+  .table65 td,.table65 th{padding:.45rem .53rem;font-size:.79rem}
+}
+@media print{
+  .table65{overflow:visible;max-height:none}
+  .table65,.scene65,.runs65{break-inside:avoid}
+  .panel65 .tools65{display:none}
+}
