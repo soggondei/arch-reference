@@ -108,12 +108,16 @@ function priceRows(study:BuildingStudy,facades:Estimate[],rates:Rates,p:Budget){
       line('extras',budgetLabels.extras,'식',1,p.extras,p.extras?'입력한 별도 공사':'미반영')
     ];
     if(lines.slice(3,6).reduce((n,x)=>n+x.amount,0)!==f.facadeCost)throw new Error('05-5 외관 단가를 확인하세요.');
-    const direct=round(lines.reduce((sum,v)=>sum+v.amount,0)),indirect=round(direct*p.overhead/100);
-    const reserve=round((direct+indirect)*p.reserve/100),supply=round(direct+indirect+reserve);
-    const tax=round(supply*p.vat/100),total=round(supply+tax);
-    return {...model,key:f.key,name:f.name,windows:f.windows,lines,direct,indirect,reserve,supply,tax,total,
-      perArea:round(total/add)};
+    const direct=round(lines.reduce((sum,v)=>sum+v.amount,0));
+    return {...model,key:f.key,name:f.name,windows:f.windows,lines,...budgetTotals(direct,p,add)};
   });
+}
+export function budgetTotals(direct:number,p:Budget,add:number){
+  if(!Number.isSafeInteger(direct)||direct<0||!(add>0))throw new Error('직접공사비와 증축면적을 확인하세요.');
+  const indirect=round(direct*p.overhead/100);
+  const reserve=round((direct+indirect)*p.reserve/100),supply=round(direct+indirect+reserve);
+  const tax=round(supply*p.vat/100),total=round(supply+tax);
+  return {direct,indirect,reserve,supply,tax,total,perArea:round(total/add)};
 }
 export type BudgetRow=ReturnType<typeof extensionBudget>[number];
 export const budgetSummary=(p:Budget)=>[

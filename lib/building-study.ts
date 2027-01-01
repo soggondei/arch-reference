@@ -4,13 +4,16 @@ import type {Storey,Point3Plan} from './building-types';
 import {existingLevels,buildingFinish} from './building-levels';
 import {existingPlans} from './building-plans';
 import {unionArea} from './cad-union';
+import {identifyPlan} from './cad-plan-source';
+import type {PlanSource} from './cad-plan-types';
 
 export type BuildingSource={
   scan:CadScan;detail?:CadScan;scale:number;context?:AreaContext;
   studies:{buffer?:AreaStudy;compact?:AreaStudy};
 };
 export type Alternative={id:'Before'|'A'|'B';label:string;floors:Storey[];gross:number;add:number;height:number};
-export type BuildingStudy={models:Alternative[];notes:string[];material:'brick'|'unknown';refs:string[];count:number};
+export type BuildingStudy={models:Alternative[];notes:string[];material:'brick'|'unknown';refs:string[];count:number;
+  interior?:PlanSource;interiorIssue?:string};
 
 function overlap(lower:Point3Plan[],upper:Point3Plan[]){
   const a=unionArea([lower]),b=unionArea([upper]),total=unionArea([lower,upper]);
@@ -59,5 +62,11 @@ export function makeBuildingStudy({scan,detail,scale,context,studies}:BuildingSo
   warnings.push(finish.material==='brick'?'기존 외벽은 도면의 벽돌 표기를 적용했습니다. 색·줄눈은 예시입니다.':'기존 외장재를 확인하지 못해 중성색으로 표시했습니다.',
     '개구부 표현에 사용한 창턱 0.9 m, 창·문 상단 2.4 m와 창틀 분할은 표현용 가정입니다. 증축층 창호는 미반영입니다.');
   if(plan.after.height!==models[1].height)warnings.push('증축 높이는 검토 화면에서 바꾼 값을 사용합니다.');
-  return {models,material:finish.material,count,notes:warnings,refs:[...levels.handles,...finish.handles]};
+  const result:BuildingStudy={models,material:finish.material,count,notes:warnings,refs:[...levels.handles,...finish.handles]};
+  // An unrecognised floor plan must not block the exterior review.
+  if(detail&&head){
+    try{result.interior=identifyPlan(detail,scale,models[1].floors.at(-1)!.ring);}
+    catch(e){result.interiorIssue=e instanceof Error?e.message:'상세도의 실 구획과 문을 확인하세요.';}
+  }
+  return result;
 }
