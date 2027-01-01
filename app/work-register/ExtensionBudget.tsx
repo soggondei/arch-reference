@@ -6,6 +6,8 @@ import {sideLabel,type Estimate,type Rates,type Orientation} from '@/lib/facade-
 import {budgetCsv,budgetKeys,budgetLabels,budgetStep,budgetUnit,budgetDefaults,budgetLink,budgetRisk,budgetScope,
   extensionBudget,budgetSummary,validateBudget,type Budget,type BudgetRow} from '@/lib/extension-budget';
 import {budgetSources} from '@/lib/budget-sources';
+import type {Look} from '@/lib/facade-series';
+import CadEdit from './CadEdit';
 import css from './FacadeCost.module.css';
 import sheet from './ExtensionBudget.module.css';
 
@@ -16,7 +18,7 @@ const errorText=(e:unknown)=>e instanceof Error?e.message:'단가와 물량을 �
 const fields=(p:Budget)=>Object.fromEntries(budgetKeys.map(k=>[k,String(p[k])]));
 const parse=(s:Record<string,string>)=>validateBudget(Object.fromEntries(
   budgetKeys.map(k=>[k,s[k].trim()===''?NaN:Number(s[k])])) as Budget);
-type Props={study:BuildingStudy;rows?:Estimate[];rates?:Rates;pose:Orientation};
+type Props={study:BuildingStudy;rows?:Estimate[];rates?:Rates;pose:Orientation;looks:Look[]};
 
 function calculate({study,rows,rates}:Props,values:Record<string,string>){
   if(!rows||!rates)return {error:'05-5에서 외관 물량과 단가를 먼저 확인하세요.'};
@@ -115,7 +117,7 @@ export default function ExtensionBudget(props:Props){
       }
     }catch(e){notify(errorText(e));}
   }
-  return <section id="extension-budget" className={css.cost} aria-label="증축 전체 개략공사비">
+  return <><section id="extension-budget" className={css.cost} aria-label="증축 전체 개략공사비">
     <h3>05-6　증축 전체 개략공사비</h3>
     <p>{props.study.count+1}층 수정안 A·B와 외관 4종을 조합해 공종별로 비교합니다. 창호는 {sideLabel(props.pose)} 기준입니다.</p>
     <div className={css.caution}>
@@ -151,5 +153,7 @@ export default function ExtensionBudget(props:Props){
       <p>예시 단가는 비교용입니다. 특히 가설·양중, 칸막이·방화문, 전기·기계·위생은 소규모 공사에 임의로 배정한 예산으로 현장 조건과 업체 견적에 따라 조정하세요. 주각 정착과 하부 보강은 구조 검토 후 별도 입력하세요.</p>
       {budgetSources.map(r=><p key={r.url}><a href={r.url} target="_blank" rel="noreferrer">{r.name} ↗</a>　{r.note}</p>)}
     </details>
-  </section>;
+  </section>
+    <CadEdit study={props.study} pose={props.pose} looks={props.looks} rates={props.rates} params={params}/>
+  </>;
 }

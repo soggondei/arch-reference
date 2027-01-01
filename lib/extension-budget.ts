@@ -46,6 +46,21 @@ export const budgetRisk='철골 부재표, 기존 구조 보강과 앵커, 지�
 export const budgetLink='05-5의 외장재 할증과 외장재·창호·루버 직접비만 연동합니다. 공통 고정비·기타 공사·간접비·부가세는 가져오지 않습니다.';
 
 export function extensionBudget(study:BuildingStudy,facades:Estimate[],rates:Rates,p:Budget){
+  for(const f of facades){
+    const pair=facades.filter(x=>x.finish===f.finish&&x.pattern===f.pattern);
+    if(pair.length!==2||!pair.some(x=>x.plan!==f.plan))throw new Error('외관별 A·B안을 모두 확인하세요.');
+  }
+  return priceRows(study,facades,rates,p);
+}
+
+// The editor can change the finish or pattern of only one plan.
+export function editedBudget(study:BuildingStudy,facades:Estimate[],rates:Rates,p:Budget){
+  if(facades.length!==2||facades[0].plan!=='A'||facades[1].plan!=='B')
+    throw new Error('수정 사본은 A안과 B안 순서로 대조하세요.');
+  return priceRows(study,facades,rates,p);
+}
+
+function priceRows(study:BuildingStudy,facades:Estimate[],rates:Rates,p:Budget){
   validateBudget(p);
   validateRates(rates);
   if(!facades.length||new Set(facades.map(f=>f.key)).size!==facades.length)
@@ -66,8 +81,7 @@ export function extensionBudget(study:BuildingStudy,facades:Estimate[],rates:Rat
   });
   return facades.map(f=>{
     const model=plans.find(m=>m.plan===f.plan);
-    const pair=facades.filter(x=>x.finish===f.finish&&x.pattern===f.pattern);
-    if(!model||pair.length!==2||!pair.some(x=>x.plan!==f.plan)||model.add!==f.add||
+    if(!model||model.add!==f.add||
       model.perimeter!==f.perimeter||model.height!==f.height||!(f.net>0&&f.windows>0&&f.order>0&&f.finLength>=0)||
       Math.abs(f.net+f.windows-f.gross)>.000002||Math.abs(f.order-f.clad*(1+rates.waste/100))>1e-6)
       throw new Error('증축 모델과 A·B 외관 물량이 일치하지 않습니다.');

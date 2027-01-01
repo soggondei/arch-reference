@@ -95,9 +95,9 @@ function slab(draw:Quad,ring:Point[],z:number,up:boolean,other:Point[]=[]){
 // takeoff and mesh generation, including windows next to a short return.
 function aperture({from:l,to:r,kind,section}:Cut,width:number,h:number,addition:boolean){
   if(section&&(!addition||kind!=='window'||!Number.isFinite(section.sill+section.head+section.depth)||
-    section.sill<0||section.head>h||section.depth<=0||section.depth>.25))fail();
+    section.sill<0||section.head>h+eps||section.depth<=0||section.depth>.25))fail();
   const sill=section?.sill??(kind==='door'?0:Math.min(.9,h*.4)),head=section?.head??Math.min(h-.10,2.4);
-  if(head-sill<.2)fail();
+  if(head-sill<.2-eps)fail();
   const d=Math.max(0,Math.min(section?.depth??.11,(r-l)*.2,l*.75,(width-r)*.75));
   const border=Math.min(.055,(r-l)*.12);
   const panels=Math.max(1,Math.min(32,Math.ceil((r-l)/1.5)));
@@ -112,7 +112,7 @@ export function additionWalls(level:Storey){
     width,openings:cuts.map(cut=>{
       const {head,sill,d,border,panels,fins}=aperture(cut,width,h,true);
       const span=cut.to-cut.from,rise=head-sill;
-      return {span,rise,fins,depth:d,glass:(span-border*(panels+1))*(rise-2*border)};
+      return {from:cut.from,sill,span,rise,fins,depth:d,glass:(span-border*(panels+1))*(rise-2*border)};
     })
   }));
 }

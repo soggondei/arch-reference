@@ -1,0 +1,35 @@
+.edit{margin-top:1.4rem;padding-top:1.4rem;border-top:1px solid #abc5b9;display:grid;grid-template-columns:minmax(0,1fr);gap:.75rem;font-variant-numeric:tabular-nums;container-type:inline-size}
+.baseline,.tools,.samples{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.baseline{justify-content:space-between}
+.baseline label{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap}
+.baseline select,.instruction input{font:inherit;background:white;min-width:0;max-width:100%;box-sizing:border-box;padding:.55rem .7rem;border:1px solid #acc8be;border-radius:.42rem;color:#104736}
+.instruction{display:grid;grid-template-columns:minmax(0,1fr);gap:.42rem;font-weight:650}
+.instruction input{padding:.75rem;background:#f5faf7;font-weight:500;border-color:#609582}
+.edit .tools .main{background:#105843;color:white;border-color:#105843}
+.edit .samples button{padding:.38rem .64rem;color:#3f655b;border:1px solid #d2e1db;font-size:.77rem;font-weight:500;text-align:left;white-space:normal}
+.edit .tip{background:#fff3e5;color:#81440f;padding:.65rem .85rem;border-radius:.4rem}
+.edit .specs{padding:.65rem .85rem;border:1px solid #cfddd5;border-radius:.48rem;max-height:none;overflow:visible;min-width:0}
+.specs summary{font-weight:650;cursor:pointer}
+.specs small,.specs .gridWrap{margin-top:.55rem}
+.specs ol{font-size:.86rem;max-height:12rem;overflow-y:auto;padding-left:1.65rem}
+.editPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem}
+.edit .editPair button{display:grid;gap:.16rem;text-align:left;padding:.72rem 1rem;border-radius:.6rem}
+.editPair strong{font-size:clamp(1.1rem,3.2cqw,1.5rem)}
+.editPair span{font-size:.83rem;font-weight:500}
+.editPair canvas{display:block;width:100%;height:auto;border-radius:.6rem}
+.editPair figure{margin:0}
+.editPair figcaption{font-size:.84rem;margin-top:.42rem}
+.gridWrap{overflow:auto;border:1px solid #d2e1db;border-radius:.52rem;max-height:28rem}
+.gridWrap table{border-collapse:collapse;min-width:30rem;width:100%;white-space:nowrap;font-size:.85rem}
+.gridWrap td,.gridWrap th{padding:.52rem .65rem;text-align:right;border:0;border-bottom:1px solid #dfebe5;color:#254c3d;background:#fff}
+.gridWrap th:first-child{text-align:left}
+.gridWrap thead th{position:sticky;top:0;background:#eaf3ee}
+.gridWrap tbody tr:last-child>*{border-bottom:none}
+.edit>.gridWrap tr:last-child>*{font-weight:700;background:#f2f8f4}
+@container(max-width:530px){
+  .editPair:has(figure){grid-template-columns:1fr}
+  .edit .editPair button{padding:.65rem .48rem}
+  .edit .editPair span{font-size:.73rem}
+  .editPair strong{font-size:.95rem}
+  .instruction input{font-size:.9rem}
+}

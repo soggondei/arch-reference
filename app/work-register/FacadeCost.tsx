@@ -146,6 +146,6 @@ export default function FacadeCost({study,pose,look,preview}:Props){
       {rateReferences.map(ref=><p key={ref.url}><a href={ref.url} target="_blank" rel="noreferrer">{ref.name} ↗</a>　{ref.note}</p>)}
     </details>
   </section>
-    <ExtensionBudget study={study} rows={rows} rates={rates} pose={pose}/>
+    <ExtensionBudget study={study} rows={rows} rates={rates} pose={pose} looks={looks}/>
   </>;
 }
