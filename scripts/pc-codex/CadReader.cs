@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
+using System.Web.Script.Serialization;
 
 namespace LvLab
 {
@@ -35,6 +36,9 @@ namespace LvLab
         }
 
         private static object Error(string code) { return new { kind = "error", code }; }
+        // Keep the existing error code for older clients. A bounded reason
+        // distinguishes a real source change from a verification failure.
+        private static object Changed(string reason) { return new { kind = "error", code = "changed", reason }; }
         private static bool Busy(Exception e)
         {
             int hr = e.GetBaseException().HResult;
@@ -102,6 +106,15 @@ namespace LvLab
             private readonly string seed, modified;
             private readonly bool saved;
             private readonly int modelCount;
+            private readonly string backgroundPath;
+            internal string RecheckReason { get; private set; }
+            internal bool Background { get { return !String.IsNullOrEmpty(backgroundPath); } }
+
+            private static string BackgroundPath(dynamic doc)
+            {
+                try { return (bool)doc.Active ? null : (string)doc.FullName; }
+                catch (Exception e) { if (Busy(e)) throw; return null; }
+            }
 
             internal Snapshot(object document)
             {
@@ -113,18 +126,29 @@ namespace LvLab
                 modified = Seed(Variable(document, "DBMOD"));
                 saved = (bool)doc.Saved;
                 modelCount = (int)doc.ModelSpace.Count;
+                if (saved) backgroundPath = BackgroundPath(document);
             }
 
-            internal bool Current(object document, object entities, string name, int count, bool selection)
+            internal string Check(object document, object entities, string name, int count, bool selection, bool canRepeat)
             {
                 dynamic doc = document, objects = entities;
-                if (!String.Equals((string)doc.Name, name, StringComparison.Ordinal) || (int)objects.Count != count)
-                    return false;
+                if (!String.Equals((string)doc.Name, name, StringComparison.Ordinal)) return "name";
+                if ((int)objects.Count != count) return "count";
                 if (selection && (!(bool)doc.Active || (int)doc.ActiveSpace != 1 ||
-                    (int)doc.PickfirstSelectionSet.Count != count)) return false;
+                    (int)doc.PickfirstSelectionSet.Count != count)) return "selection";
                 var next = new Snapshot(document);
-                return Units == next.Units && seed == next.seed && modified == next.modified &&
-                    saved == next.saved && modelCount == next.modelCount;
+                if (Units != next.Units) return "units";
+                if (saved != next.saved) return "saved";
+                if (modelCount != next.modelCount) return "count";
+                if (canRepeat && !String.Equals(backgroundPath, next.backgroundPath, StringComparison.OrdinalIgnoreCase))
+                    return "source";
+                string change = seed != next.seed ? "seed" : modified != next.modified ? "dbmod" : null;
+                if (change == null || !canRepeat) return change;
+                // A background document's GetVariable may reflect another
+                // tab's state. Never ignore that signal: require a second
+                // complete, identical read and unchanged on-disk source.
+                RecheckReason = change;
+                return null;
             }
         }
 
@@ -357,6 +381,22 @@ namespace LvLab
             int? units = stamp.Units;
             string fingerprint = !selection && units == 4 ? PlanWriter.Fingerprint(document) : null;
             progress(new { kind = "begin", name, scope, total, units });
+            var elapsed = Stopwatch.StartNew();
+            bool canRepeat = !selection && fingerprint != null && stamp.Background;
+            string comparison = null;
+            return ReadPass(document, (object)objects, name, scope, progress, stamp, fingerprint,
+                total, modelId, canRepeat, elapsed, comparison);
+        }
+
+        private static object ReadPass(object document, object collection, string name, string scope,
+            Action<object> progress, Snapshot stamp, string fingerprint, int total, long modelId,
+            bool canRepeat, Stopwatch elapsed, string comparison)
+        {
+            dynamic doc = document, objects = collection;
+            bool selection = scope == "selection";
+            int? units = stamp.Units;
+            string reason;
+            var identities = canRepeat ? new List<string>(total) : null;
             var shapes = new List<object>();
             var texts = new List<object>();
             var openPaths = new List<object>();
@@ -373,16 +413,27 @@ namespace LvLab
             {
                 if (i > 0 && (i % 30 == 0 || pulse.ElapsedMilliseconds >= 2000))
                 {
-                    progress(new { kind = "progress", processed = i });
+                    if (comparison == null) progress(new { kind = "progress", processed = i });
+                    else progress(new { kind = "progress", processed = total, verifying = i });
                     pulse.Restart();
                 }
                 if (freshness.ElapsedMilliseconds >= 12000)
                 {
-                    if (!stamp.Current(document, (object)objects, name, total, selection)) return Error("changed");
+                    reason = stamp.Check(document, collection, name, total, selection, canRepeat);
+                    if (reason != null) return Changed(reason);
                     freshness.Restart();
                 }
                 dynamic entity = objects.Item(i);
                 string handle = null;
+                if (identities != null)
+                {
+                    // Include even unsupported entities in the identity check.
+                    // Failure to read one must never permit a repeat.
+                    try { handle = (string)entity.Handle; }
+                    catch (Exception e) { if (Busy(e)) throw; }
+                    if (handle == null || !Handle.IsMatch(handle)) identities = null;
+                    else identities.Add(handle);
+                }
                 if (selection)
                 {
                     if ((long)entity.OwnerID != modelId) return Error("selection");
@@ -415,7 +466,7 @@ namespace LvLab
                         handle = handle ?? (string)entity.Handle;
                         if (handle == null || !Handle.IsMatch(handle))
                         { openPathSkipped++; omitted++; continue; }
-                        if (!seen.Add(handle)) return Error("changed");
+                        if (!seen.Add(handle)) return Changed("identity");
                         double[][] points = OpenPath((object)entity, stride, ref pathCalls);
                         if (points == null || pathVertices + points.Length > 16000)
                         { openPathSkipped++; omitted++; continue; }
@@ -446,7 +497,7 @@ namespace LvLab
                     string layer = (string)entity.Layer;
                     if (handle == null || !Handle.IsMatch(handle) || String.IsNullOrEmpty(layer) || layer.Length > 255)
                     { failed++; continue; }
-                    if (!seen.Add(handle)) return Error("changed");
+                    if (!seen.Add(handle)) return Changed("identity");
                     if (type == "text")
                     {
                         chars += text.Length;
@@ -475,24 +526,47 @@ namespace LvLab
                 }
                 finally { if (readingPath) pathTime.Stop(); }
             }
-            if (!stamp.Current(document, (object)objects, name, total, selection)) return Error("changed");
+            reason = stamp.Check(document, collection, name, total, selection, canRepeat);
+            if (reason != null) return Changed(reason);
             if (selection)
             {
                 // Count can stay unchanged when the user replaces a selection.
                 dynamic current = doc.PickfirstSelectionSet;
                 for (int i = 0; i < total; i++)
                 {
-                    if ((string)current.Item(i).Handle != selected[i]) return Error("changed");
+                    if ((string)current.Item(i).Handle != selected[i]) return Changed("selection");
                     if (pulse.ElapsedMilliseconds >= 2000)
                     {
                         progress(new { kind = "progress", processed = total });
                         pulse.Restart();
                     }
                 }
-                if (!stamp.Current(document, (object)objects, name, total, selection)) return Error("changed");
+                reason = stamp.Check(document, collection, name, total, true, false);
+                if (reason != null) return Changed(reason);
             }
-            if (fingerprint != null && fingerprint != PlanWriter.Fingerprint(document)) return Error("changed");
+            if (fingerprint != null && fingerprint != PlanWriter.Fingerprint(document)) return Changed("source");
+            if (stamp.RecheckReason != null)
+            {
+                if (failed != 0 || omitted != 0 || identities == null || identities.Count != total ||
+                    new HashSet<string>(identities, StringComparer.OrdinalIgnoreCase).Count != total)
+                    return Changed("incomplete");
+                var serializer = new JavaScriptSerializer { MaxJsonLength = 24*1024*1024, RecursionLimit = 12 };
+                string evidence = serializer.Serialize(new { identities, shapes, texts, openPaths, skippedOpen });
+                if (comparison == null)
+                {
+                    // Reserve time for the second read inside the server's 900 s deadline.
+                    if (elapsed.ElapsedMilliseconds > 400000) return Changed(stamp.RecheckReason);
+                    progress(new { kind = "progress", processed = total, verifying = 0 });
+                    object fresh = doc.ModelSpace;
+                    reason = stamp.Check(document, fresh, name, total, false, true);
+                    if (reason != null) return Changed(reason);
+                    return ReadPass(document, fresh, name, scope, progress, stamp, fingerprint,
+                        total, modelId, true, elapsed, evidence);
+                }
+                if (!String.Equals(comparison, evidence, StringComparison.Ordinal)) return Changed("data");
+            }
             return new { kind = "result", name, scope, total, units, shapes, texts, openPaths, openPathSkipped, skippedOpen, failed, omitted, stamp = fingerprint,
+                revalidated = comparison != null, revalidationReason = stamp.RecheckReason,
                 readAt = DateTime.UtcNow.ToString("o", Invariant) };
         }
     }

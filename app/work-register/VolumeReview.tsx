@@ -4,6 +4,7 @@ import type {Box,InteriorPlan,PlanSource} from '@/lib/cad-plan-types';
 import type {CoordResult} from '@/lib/cad-coordinate';
 import {cadPlanDwg,type DwgFile} from '@/lib/cad-plan-dwg';
 import {defaultVolume,reviewVolume,volumeLimits,type VolumeSettings,type VolumeResult,type Frame65,type XYZ,type Solid} from '@/lib/cad-volume';
+import SupportReview from './SupportReview';
 import s from './VolumeReview.module.css';
 
 type Item={p:InteriorPlan;result:CoordResult;changed:boolean;name:string};
@@ -275,7 +276,7 @@ function Export({props,items,settings,dirty}:{props:Props;items:Review[];setting
       <small role="status">{notice||'조정 전후 배관 좌표와 구조체 치수, 구배 및 검토 근거를 포함합니다.'}</small>
     </div>
     {!source||!stamp?<p>06-5 지원 PC 앱에서 저장된 mm 단위 상세도를 다시 대조하세요. 미저장 변경이 있으면 별도 사본을 저장해 사용하세요.</p>:
-      pending?<p role="status">{pending==='구조 도면 대조'?'구조 도면을 대조한 후 검토 사본을 저장할 수 있습니다.':pending+' DWG 저장·검증 중입니다. 작업이 끝날 때까지 도면과 화면을 유지하세요.'}</p>:<>
+      pending?<p role="status">{pending==='하부벽 대조'?'06-6 하부벽 도면 대조 중입니다.':pending==='구조 도면 대조'?'구조 도면을 대조한 후 검토 사본을 저장할 수 있습니다.':pending+' DWG 저장·검증 중입니다. 작업이 끝날 때까지 도면과 화면을 유지하세요.'}</p>:<>
         <div className={s.tools65}>
           {available.length===2&&<button type="button" className={s.save65} disabled={dirty} onClick={()=>write(available)}>A·B안 3D 검토 DWG 생성</button>}
           {available.map(v=><button type="button" key={v.p.plan} disabled={dirty} onClick={()=>write([v])}>{v.p.plan}안 3D 검토 DWG 생성</button>)}
@@ -335,6 +336,8 @@ export default function VolumeReview(props:Props){
       </button>)}</div>
       <Compare item={reviews[focus]}/>
       <Export key={JSON.stringify(settings)} props={props} items={reviews} settings={settings} dirty={dirty}/>
+      <SupportReview key={'support-'+JSON.stringify(settings)} items={reviews} frame={frame} src={props.src}
+        source={props.source} stamp={props.stamp} pending={pending} setPending={props.setPending} dirty={dirty} study={props.study}/>
     </>}
   </section>;
 }

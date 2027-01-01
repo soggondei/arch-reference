@@ -1,6 +1,6 @@
 // From the repository root. In-memory only, no connection to CAD or personal files.
 // $test = Join-Path $env:TEMP ("volume-" + [Guid]::NewGuid() + ".exe")
-// & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /warnaserror /codepage:65001 /reference:Microsoft.CSharp.dll,System.Core.dll,System.Web.Extensions.dll "/out:$test" /main:TestVolume scripts\pc-codex\PlanInput.cs scripts\pc-codex\PlanDrawing.cs scripts\pc-codex\Coordination.cs scripts\pc-codex\PlanWriter.cs scripts\pc-codex\Volume.cs tests\pc-coordination.cs tests\pc-volume.cs
+// & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /warnaserror /codepage:65001 /reference:Microsoft.CSharp.dll,System.Core.dll,System.Web.Extensions.dll "/out:$test" /main:TestVolume scripts\pc-codex\PlanInput.cs scripts\pc-codex\PlanDrawing.cs scripts\pc-codex\Coordination.cs scripts\pc-codex\PlanWriter.cs scripts\pc-codex\Volume.cs scripts\pc-codex\Support.cs tests\pc-coordination.cs tests\pc-volume.cs
 // if ($LASTEXITCODE -eq 0) { try { & $test } finally { Remove-Item -LiteralPath $test } }
 
 using System;
@@ -24,7 +24,7 @@ internal static class TestVolume
         }
     }
 
-    static Record Sample(string name)
+    internal static Record Sample(string name)
     {
         var result=TestCoordination.Sample(name,true);
         var volume=new {

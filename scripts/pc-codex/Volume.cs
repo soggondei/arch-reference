@@ -262,7 +262,8 @@ namespace LvLab
             for(int i=0;i<v.Tops.Length;i++)
             {
                 var c=Input.Services.Columns[i];
-                Prism(model,Post3,Quad(c[0],c[1],c[2],c[3]),0,v.Tops[i],0);
+                double baseZ=i==3 && Input.Bearing!=null ? Input.Bearing.PostBase : 0;
+                Prism(model,Post3,Quad(c[0],c[1],c[2],c[3]),baseZ,v.Tops[i],0);
             }
             for(int i=0;i<v.Beams.Length;i++)
             {

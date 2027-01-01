@@ -79,6 +79,100 @@ test('spatial writes strip unknown fields, validate XYZ and only accept verified
   await assert.rejects(write(),/결과를 확인/);
 });
 
+// 06-6 extends each 06-5 plan. Only the measured geometry may enter the job.
+const rect={x0:1,y0:2,x1:1.15,y1:2.15};
+const layout={columns:Array(8).fill(rect),fixtures:[rect,rect],windows:[rect],risers:[[1,2],[2,2],[5,6],[6,6]],
+  pipes:[[[1,2],[1,3]],[[2,2],[2,3]]]};
+const volume={tops:Array(8).fill(3),height:3,slab:.15,floor:.25,rises:[.1],beams:[[1,2,2.4,2,3,2.9]],
+  lines:[[[1,2,.08],[1,3,.1]],[[2,2,.05],[2,3,.07]]],diameters:[.1,.05],grades:[.02,.02]};
+const support={walls:Array.from({length:5},(_,i)=>[1,2,3*i-15,1.6,2.2,3*i-12]),
+  cap:[.6,.5,.18,.1,.285,.015],plate:[.32,.32,.02],grid:[.22,.22,.016],reference:[90,18,20],seat:[1,-1.2]};
+const supports=[support,{...support,seat:[1,-1.3]}];
+const supportFile=plan=>({...file(plan),name:file(plan).name.replace('_Plan_','_Support_')});
+const supported={kind:'dwg',files:[supportFile('A'),supportFile('B')]};
+const pair={plans:[a,b],layouts:[layout,layout],volumes:[volume,volume],supports};
+function saveSupport(parts={}){
+  const job={...pair,source,...parts};
+  return cadPlanDwg(job.source,stamp,interior,job.plans,new AbortController().signal,job.layouts,job.volumes,job.supports);
+}
+
+test('support saves whitelist the measured data and pair each plan with its verified Support DWG',async()=>{
+  const jobs=[];
+  globalThis.fetch=async(url,opts)=>{
+    const job=JSON.parse(opts.body);
+    jobs.push({url,key:opts.headers['X-LV-Browser'],job});
+    return stream({kind:'dwg',files:job.plans.map(p=>({...supportFile(p.plan),path:'untrusted'}))});
+  };
+  const marked=supports.map(s=>({...s,name:'untrusted',commands:['untrusted'],notes:'untrusted',refs:['untrusted']}));
+  assert.deepEqual(await saveSupport({supports:marked}),supported);
+  for(const [i,plan] of pair.plans.entries()){
+    const one={plans:[plan],layouts:[layout],volumes:[volume],supports:[marked[i]]};
+    assert.deepEqual(await saveSupport(one),{kind:'dwg',files:[supportFile(plan.plan)]});
+  }
+  assert.equal(jobs.length,3);
+  for(const [i,request] of jobs.entries()){
+    assert.equal(request.url,'http://127.0.0.1:43878/v1/cad');
+    assert.equal(request.key,key);
+    const {job}=request;
+    assert.equal(job.op,'planDwg');
+    assert.equal(job.source,source);
+    assert.doesNotMatch(JSON.stringify(job),/untrusted/);
+    assert.deepEqual(job.plans.map(p=>p.plan),i?[pair.plans[i-1].plan]:['A','B']);
+    for(const p of job.plans){
+      assert.equal(p.stamp,stamp);
+      assert.deepEqual(p.coordination,layout);
+      assert.deepEqual(p.volume,volume);
+      assert.deepEqual(p.support,supports[p.plan==='A'?0:1]);
+    }
+  }
+});
+
+test('support saves require matching plans, coordination, volumes and correctly sized finite vectors before sending',async()=>{
+  let calls=0;
+  globalThis.fetch=async()=>{calls++;return stream(supported);};
+  for(const parts of [{layouts:undefined},{volumes:undefined},{volumes:[volume]},{supports:[support]},
+    {supports:null},{supports:[support,null]},{supports:[...supports,support]},{plans:[b,a]}])
+    await assert.rejects(saveSupport(parts),/치수/);
+  const {walls}=support;
+  const bad=[{walls:walls.slice(1)},{walls:[...walls,walls[0]]},
+    {walls:[walls[0].slice(1),...walls.slice(1)]},{walls:[...walls.slice(0,4),[1,2,3,4,5,NaN]]}];
+  for(const field of ['cap','plate','grid','reference','seat']){
+    const values=support[field];
+    bad.push({[field]:values.slice(1)},{[field]:[...values,1]},{[field]:[Infinity,...values.slice(1)]});
+  }
+  for(const fields of bad)
+    await assert.rejects(saveSupport({supports:[support,{...support,...fields}]}),/치수/);
+  assert.equal(calls,0);
+});
+
+test('support replies reject other stages, path names, source collisions and mixed, partial or unverified pairs',async()=>{
+  const [first,second]=supported.files;
+  const otherName=name=>[first,{...second,name}];
+  for(const files of [[first],[second,first],[first,first],[first,{...second,verified:false}],
+    otherName(first.name),otherName('../'+second.name),otherName(second.name.replace('00aaaa23','ffabcd01')),
+    otherName(second.name.replace('100112','100113')),otherName(second.name.replace('.dwg','.dxf')),
+    ...['Plan','Coord','Volume'].map(stage=>supported.files.map(f=>({...f,name:f.name.replace('Support',stage)})))]){
+    globalThis.fetch=async()=>stream({kind:'dwg',files});
+    await assert.rejects(saveSupport(),/결과를 확인/);
+  }
+  globalThis.fetch=async()=>stream(supported);
+  await assert.rejects(saveSupport({source:first.name.toUpperCase()}),/결과를 확인/);
+  await assert.rejects(saveSupport({supports:undefined}),/결과를 확인/);
+  await assert.rejects(write(),/결과를 확인/);
+  globalThis.fetch=async()=>stream(supported,{kind:'error',code:'partial'});
+  await assert.rejects(saveSupport(),/결과를 확인/);
+});
+
+test('support job errors identify the required connector and never retry a failed pairing',async()=>{
+  let calls=0;
+  globalThis.fetch=async()=>{calls++;return stream({kind:'error',code:'invalid'});};
+  await assert.rejects(saveSupport(),/06-6/);
+  assert.equal(calls,1);
+  globalThis.fetch=async()=>{calls++;return Response.json({error:'기기 연결을 확인하세요.'},{status:403});};
+  await assert.rejects(saveSupport(),/기기 연결/);
+  assert.equal(calls,2);
+});
+
 test('open model scan preserves a valid stamp, accepts older connectors and rejects malformed identifiers',async()=>{
   const scan=async value=>{
     globalThis.fetch=async()=>stream({kind:'begin',name:source,total:1},{kind:'result',scope:'model',name:source,total:1,

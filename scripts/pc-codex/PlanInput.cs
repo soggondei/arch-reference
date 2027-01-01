@@ -18,6 +18,7 @@ namespace LvLab
         public double T, Shell, RoomArea, StorageArea, Add;
         internal readonly Coordination Services;
         internal readonly Volume Study;
+        internal readonly Support Bearing;
         const double Eps = .00001; // mm
         const double SqM = 1000000;
 
@@ -159,6 +160,11 @@ namespace LvLab
                 Check(raw.ContainsKey("coordination"));
                 keys = keys.Concat(new[]{"volume"}).ToArray();
             }
+            if (raw != null && raw.ContainsKey("support"))
+            {
+                Check(raw.ContainsKey("volume"));
+                keys = keys.Concat(new[]{"support"}).ToArray();
+            }
             var r = Fields(value, keys);
             Plan = r["plan"] as string;
             Stamp = r["stamp"] as string;
@@ -183,6 +189,7 @@ namespace LvLab
             Validate();
             if (r.ContainsKey("coordination")) Services = new Coordination(this, r["coordination"]);
             if (r.ContainsKey("volume")) Study = new Volume(this, r["volume"]);
+            if (r.ContainsKey("support")) Bearing = new Support(this, r["support"]);
         }
 
         public static PlanInput[] Parse(object[] plans)
@@ -198,8 +205,10 @@ namespace LvLab
                     a.Entry.SequenceEqual(b.Entry) && a.Reference.SequenceEqual(b.Reference) &&
                     a.OriginalDoor.SequenceEqual(b.OriginalDoor) &&
                     (a.Services == null) == (b.Services == null) &&
-                    (a.Study == null) == (b.Study == null));
+                    (a.Study == null) == (b.Study == null) &&
+                    (a.Bearing == null) == (b.Bearing == null));
                 if (a.Services != null) Check(a.Services.SameReferences(b.Services));
+                if (a.Bearing != null) Check(a.Bearing.SameDetail(b.Bearing));
             }
             return result;
         }
