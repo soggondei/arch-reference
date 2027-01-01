@@ -1,6 +1,9 @@
 'use client';
 
-import {useMemo,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
+import VolumeReview from './VolumeReview';
+import {readFrame} from '@/lib/cad-volume-source';
+import type {Frame65} from '@/lib/cad-volume';
 import type {BuildingStudy} from '@/lib/building-study';
 import type {Opening,Point3Plan as Point} from '@/lib/building-types';
 import type {Box,InteriorPlan,PlanSource} from '@/lib/cad-plan-types';
@@ -218,7 +221,7 @@ function Copies({items,source,stamp,src,pending,setPending}:Pick<Props,'pending'
     <h4>ZYXCAD 조정 사본</h4>
     <small>원본과 06-3 파일은 유지합니다. 재배치안은 문서 / Codex / LV-LAB-DWG에 새 파일로 저장합니다.</small>
     {!source||!stamp?<p>06-4 지원 PC 연결 앱에서 저장된 mm 단위 기본평면도를 다시 대조하세요.</p>:
-      pending?<p role="status">{pending} DWG 저장·검증 중입니다. 작업이 끝날 때까지 도면과 화면을 유지하세요.</p>:<>
+      pending?<p role="status">{pending==='구조 도면 대조'?'06-5 구조 도면 대조 중입니다.':pending+' DWG 저장·검증 중입니다. 작업이 끝날 때까지 도면과 화면을 유지하세요.'}</p>:<>
         <div className={s.tools64}>
           {available.length===2&&<button type="button" className={s.save64} onClick={()=>create(available)}>A·B안 조정 DWG 생성</button>}
           {available.map(v=><button type="button" key={v.p.plan} onClick={()=>create([v])}>{v.p.plan}안 조정 DWG 생성</button>)}
@@ -231,6 +234,57 @@ function Copies({items,source,stamp,src,pending,setPending}:Pick<Props,'pending'
       </>}
     <small>06-2에서 변경한 안 중 평면 간섭이 남지 않은 안만 저장할 수 있습니다. 기둥 재배치는 구조 검토용 제안입니다.</small>
   </div>;
+}
+
+function SpatialStudy({items,src,study,pending,setPending}:Pick<Props,'study'|'pending'|'setPending'>&{
+  items:Item[];src:PlanSource;
+}){
+  const [docs,list]=useState<string[]>([]),[name,select]=useState('');
+  const [frame,apply]=useState<Frame65>(),[message,setMessage]=useState(''),[error,fail]=useState('');
+  const request=useRef<AbortController|null>(null);
+  useEffect(()=>()=>request.current?.abort(),[]);
+  async function connect(scan:boolean){
+    if(request.current||pending)return;
+    const task=new AbortController();
+    request.current=task;
+    fail('');setMessage(scan?'구조 도면을 읽고 있습니다.':'열린 도면을 확인합니다.');
+    setPending('구조 도면 대조');
+    try{
+      const {cadScan,cadDocuments}=await import('@/lib/cad-client');
+      if(scan){
+        const d=await cadScan(name,'model',task.signal,(i,n)=>setMessage('구조 도면 읽는 중 · '+i+' / '+n));
+        task.signal.throwIfAborted();
+        apply(readFrame(d,src));
+      }else{
+        const d=await cadDocuments(task.signal);
+        task.signal.throwIfAborted();
+        const names=d.documents.map(x=>x.name).filter(x=>x!==study.interiorDrawing&&/\.dwg$/i.test(x));
+        list(names);
+        const matches=names.filter(x=>/B2.*(?:이설|이동)/i.test(x));
+        select(matches.length===1?matches[0]:'');
+        if(!names.length)fail('ZYXCAD에서 구조 평면·단면 DWG를 먼저 열어 주세요.');
+      }
+    }catch(e){if(!task.signal.aborted)fail(e instanceof Error?e.message:'열린 도면을 다시 확인하세요.');}
+    finally{request.current=null;setMessage('');setPending('');}
+  }
+  const controls=<div className={s.frame65}>
+    <b>구조 평면·단면 대조</b>
+    <small>기본평면도와 같은 좌표계의 B2 이설 검토도를 선택하세요. 대조하면 기존 기둥 8개 위치를 확인하고 이설 중심과 RC·경사보 단면을 적용합니다. 검토 조건은 초기화됩니다.</small>
+    {frame?<><p role="status">{frame.name} · 기준축 일치 · RC {Math.round(frame.thickness*1000)}mm · 경사보 춤 {Math.round(frame.depth*1000)}mm · 근거 {frame.refs.length}개</p>
+      <button disabled={!!pending} type="button" onClick={()=>apply(undefined)}>구조 도면 대조 해제</button></>:
+      <div className={s.tools64}>
+        <button disabled={!!pending} type="button" onClick={()=>connect(false)}>{docs.length?'구조 도면 목록 갱신':'구조 도면 목록 불러오기'}</button>
+        {!!docs.length&&<><select aria-label="구조 검토 DWG" value={name} disabled={!!pending} onChange={e=>{select(e.target.value);fail('');}}>
+          <option value="">구조 도면 선택</option>{docs.map(d=><option key={d} value={d}>{d}</option>)}
+        </select>
+          <button disabled={!name||!!pending} className={s.save64} type="button" onClick={()=>connect(true)}>구조 도면 대조·적용</button></>}
+      </div>}
+    {message&&<small role="status">{message}</small>}
+    {error&&<p role="alert">{error} 구조 도면이 반영되지 않았습니다.</p>}
+    {(!study.interiorDrawing||!study.interiorStamp)&&<small>DWG 생성은 저장된 기본평면도가 필요합니다. 미저장 표시가 있으면 해당 작업을 유지하고 저장된 검토용 사본을 열어 상세도 대조에 사용하세요.</small>}
+  </div>;
+  return <VolumeReview key={frame?.name??''} items={items} study={study} src={src} source={study.interiorDrawing}
+    stamp={study.interiorStamp} frame={frame} pending={pending} setPending={setPending} frameControl={controls}/>;
 }
 
 function Results({items,services,src,study,pending,setPending}:Pick<Props,'study'|'pending'|'setPending'>&{
@@ -261,6 +315,7 @@ function Results({items,services,src,study,pending,setPending}:Pick<Props,'study
       <small role="status">{csv||'두 안의 전후 좌표·경로와 간섭 검토 내역이 포함됩니다.'}</small>
     </div>
     <Copies items={items} source={study.interiorDrawing} stamp={study.interiorStamp} src={src} pending={pending} setPending={setPending}/>
+    <SpatialStudy items={items} src={src} study={study} pending={pending} setPending={setPending}/>
   </>;
 }
 
@@ -280,7 +335,7 @@ export default function PlanCoordination({study,rows,ready,pending,setPending}:P
     <h3>06-4　간섭 자동 검토와 재배치</h3>
     {!services||!src?<p>{interiorServiceIssue||'기둥·위생기구·입상관이 표시된 기본평면도와 설비 대조도를 확인하세요.'}</p>:
       error?<p role="alert">{error}</p>:
-      !items?<p>06-2에서 평면을 수정하고 사본에 반영하면 기둥·창호·위생기구·배관 간섭을 자동으로 비교합니다.</p>:
+      !items?<p>06-2에서 평면을 수정하고 사본에 반영하면 기둥·창호·위생기구·배관 간섭을 비교합니다. 이어서 06-5에서 구조 단면과 배관 구배를 3D로 검토할 수 있습니다.</p>:
       <Results key={JSON.stringify([study.interiorStamp,study.interiorDrawing,services,items])}
         items={items} services={services} src={src} study={study} pending={pending} setPending={setPending}/>}
   </section>;

@@ -33,6 +33,21 @@ namespace LvLab
         const int WriteLimit = 300000;
         const int MaxWriteInput = 16 * 1024;
 
+        // Only a complete 06-5 request needs the additional time to create
+        // and re-open the XYZ wireframes. PlanInput still validates each field.
+        internal static int WriteDeadline(object[] plans)
+        {
+            if (!PlanList(plans)) return WriteLimit;
+            foreach (Dictionary<string,object> row in plans)
+            {
+                object study,plan;
+                if (!row.TryGetValue("volume",out study) || !(study is Dictionary<string,object>) ||
+                    !row.TryGetValue("coordination",out plan) || !(plan is Dictionary<string,object>))
+                    return WriteLimit;
+            }
+            return 600000;
+        }
+
         // Retain an undelivered response briefly if the browser disconnects
         // or times out while ZYXCAD is saving. Never dispatch the same work
         // twice on a retry of that request. Keep this cache in memory only.
@@ -41,6 +56,7 @@ namespace LvLab
             internal string Browser, Request;
             internal Stopwatch Age;
             internal object Result;
+            internal int Lifetime;
         }
         static readonly List<SavedReply> undelivered = new List<SavedReply>();
 
@@ -48,12 +64,13 @@ namespace LvLab
         {
             lock (undelivered)
             {
-                undelivered.RemoveAll(r => r.Age.ElapsedMilliseconds >= WriteLimit);
+                undelivered.RemoveAll(r => r.Age.ElapsedMilliseconds >= r.Lifetime);
                 var prior = undelivered.Find(r => r.Browser == browser && r.Request == request);
                 if (prior != null) return prior;
             }
             object result = PlanWriter.Write(source, plans);
-            var reply = new SavedReply { Browser = browser, Request = request, Age = Stopwatch.StartNew(), Result = result };
+            var reply = new SavedReply { Browser = browser, Request = request, Age = Stopwatch.StartNew(),
+                Result = result, Lifetime = WriteDeadline(plans) };
             lock (undelivered)
             {
                 if (undelivered.Count >= 8) undelivered.RemoveAt(0);
@@ -362,7 +379,7 @@ namespace LvLab
                 Reply(stream, "200 OK", null, true);
                 var serializer = new JavaScriptSerializer { MaxJsonLength = MaxOutput, RecursionLimit = 12 };
                 var clock = Stopwatch.StartNew();
-                long last = 0, limit = writing ? WriteLimit : op == "list" ? 25000 : 900000;
+                long last = 0, limit = writing ? WriteDeadline(plans) : op == "list" ? 25000 : 900000;
                 int bytes = 0;
                 string message = "연결 대기 중";
                 while (!queue.IsCompleted)

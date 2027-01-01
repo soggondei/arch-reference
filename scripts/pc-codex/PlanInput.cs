@@ -17,6 +17,7 @@ namespace LvLab
         public double[] Room, Stair, Reference, Door, Entry, OriginalDoor;
         public double T, Shell, RoomArea, StorageArea, Add;
         internal readonly Coordination Services;
+        internal readonly Volume Study;
         const double Eps = .00001; // mm
         const double SqM = 1000000;
 
@@ -32,7 +33,7 @@ namespace LvLab
             return fields;
         }
 
-        static double Number(object value, double low, double high)
+        internal static double Number(object value, double low, double high)
         {
             Check(value is int || value is long || value is double || value is decimal);
             double n = Convert.ToDouble(value, CultureInfo.InvariantCulture);
@@ -153,6 +154,11 @@ namespace LvLab
             var raw = value as Dictionary<string,object>;
             if (raw != null && raw.ContainsKey("coordination"))
                 keys = keys.Concat(new[]{"coordination"}).ToArray();
+            if (raw != null && raw.ContainsKey("volume"))
+            {
+                Check(raw.ContainsKey("coordination"));
+                keys = keys.Concat(new[]{"volume"}).ToArray();
+            }
             var r = Fields(value, keys);
             Plan = r["plan"] as string;
             Stamp = r["stamp"] as string;
@@ -176,6 +182,7 @@ namespace LvLab
             Add = Number(r["add"], .000001, 1e6);
             Validate();
             if (r.ContainsKey("coordination")) Services = new Coordination(this, r["coordination"]);
+            if (r.ContainsKey("volume")) Study = new Volume(this, r["volume"]);
         }
 
         public static PlanInput[] Parse(object[] plans)
@@ -190,7 +197,8 @@ namespace LvLab
                     a.T == b.T && a.Shell == b.Shell && a.Stair.SequenceEqual(b.Stair) &&
                     a.Entry.SequenceEqual(b.Entry) && a.Reference.SequenceEqual(b.Reference) &&
                     a.OriginalDoor.SequenceEqual(b.OriginalDoor) &&
-                    (a.Services == null) == (b.Services == null));
+                    (a.Services == null) == (b.Services == null) &&
+                    (a.Study == null) == (b.Study == null));
                 if (a.Services != null) Check(a.Services.SameReferences(b.Services));
             }
             return result;

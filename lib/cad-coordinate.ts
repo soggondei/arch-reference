@@ -211,6 +211,15 @@ function arrangeServices(p:InteriorPlan,src:PlanSource,l:Layout){
   }
   return fallback??l;
 }
+// Recheck a detail-driven post shift and candidate pipe offsets with the
+// same plan reservations as the 2D solve, before accepting any change in Z.
+export function validServicePlan(p:InteriorPlan,l:Layout){
+  const fixed=l.risers.map(v=>square(v));
+  return l.columns.every((b,i)=>!postIssue(b,p,fixed,l.columns.slice(0,i)))&&
+    l.windows.every(w=>!near(w,l.columns,.10))&&
+    l.fixtures.every((b,i)=>!fixtureIssue(b,i,p,l))&&
+    l.pipes.every((path,i)=>!pipeIssue(path,i,p,l))&&!routesCross(l.pipes);
+}
 const fixtures=['변기','세면기'];
 function diagnose(p:InteriorPlan,l:Layout,slots:Slot[]){
   const result:Conflict[]=[];

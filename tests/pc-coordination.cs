@@ -1,6 +1,6 @@
 // PowerShell from the repository root. No ZYXCAD installation or files needed.
 // $test = Join-Path $env:TEMP ("coord-" + [Guid]::NewGuid() + ".exe")
-// & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /warnaserror /codepage:65001 /reference:Microsoft.CSharp.dll,System.Core.dll,System.Web.Extensions.dll "/out:$test" scripts\pc-codex\PlanInput.cs scripts\pc-codex\PlanDrawing.cs scripts\pc-codex\Coordination.cs scripts\pc-codex\PlanWriter.cs tests\pc-coordination.cs
+// & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /warnaserror /codepage:65001 /reference:Microsoft.CSharp.dll,System.Core.dll,System.Web.Extensions.dll "/out:$test" scripts\pc-codex\PlanInput.cs scripts\pc-codex\PlanDrawing.cs scripts\pc-codex\Coordination.cs scripts\pc-codex\PlanWriter.cs scripts\pc-codex\Volume.cs tests\pc-coordination.cs
 // if ($LASTEXITCODE -eq 0) { try { & $test } finally { Remove-Item -LiteralPath $test } }
 
 using System;
@@ -15,7 +15,7 @@ internal static class TestCoordination
     static object Box(double x, double y, double a, double b) { return new { x0=x, y0=y, x1=a, y1=b }; }
     static object Column(double x, double y) { return Box(x,y,x+.15,y+.15); }
     static double[] P(double x,double y) { return new[]{x,y}; }
-    static Record Sample(string name, bool coordinated)
+    internal static Record Sample(string name, bool coordinated)
     {
         var plan = new {
             plan=name, stamp=new string('a',64), floor=3, t=.2, shell=.2, add=51,
@@ -60,6 +60,8 @@ internal static class TestCoordination
         public int Color {get;set;}
         public bool Closed {get;set;}
         public double[] Coordinates {get;set;}
+        public double[] StartPoint {get;set;}
+        public double[] EndPoint {get;set;}
         public string TextString {get;set;}
         public double[] Center {get;set;}
         public double Radius {get;set;}
@@ -106,6 +108,10 @@ internal static class TestCoordination
             entity.Handle=(Entities.Count+1).ToString("X");Entities.Add(entity);return entity;
         }
         public Entity AddLightWeightPolyline(double[] pts){return Append(new Entity{Coordinates=(double[])pts.Clone()});}
+        public Entity AddLine(double[] a,double[] b)
+        {
+            return Append(new Entity{StartPoint=(double[])a.Clone(),EndPoint=(double[])b.Clone()});
+        }
         public Entity AddText(string text,double[] position,double height){return Append(new Entity{TextString=text});}
         public Entity AddArc(double[] c,double radius,double start,double end)
         {

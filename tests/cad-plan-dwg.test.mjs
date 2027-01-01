@@ -55,6 +55,30 @@ test('coordinated requests allow only numeric layout fields and require matching
   await assert.rejects(write(),/확인할 수 없/);
 });
 
+test('spatial writes strip unknown fields, validate XYZ and only accept verified volume pairs',async()=>{
+  const rect={x0:1,y0:2,x1:1.15,y1:2.15};
+  const layout={columns:Array(8).fill(rect),fixtures:[rect,rect],windows:[rect],risers:[[1,2],[2,2],[5,6],[6,6]],
+    pipes:[[[1,2],[1,3]],[[2,2],[2,3]]]};
+  const v={tops:Array(8).fill(3),height:3,slab:.15,floor:.25,rises:[.1],beams:[[1,2,2.4,2,3,2.9]],
+    lines:[[[1,2,.08],[1,3,.1]],[[2,2,.05],[2,3,.07]]],diameters:[.1,.05],grades:[.02,.02],extra:'untrusted'};
+  const res={kind:'dwg',files:ok.files.map(f=>({...f,name:f.name.replace('_Plan_','_Volume_')}))};
+  let calls=0;
+  globalThis.fetch=async(_,opts)=>{
+    calls++;
+    assert.doesNotMatch(opts.body,/untrusted/);
+    assert.deepEqual(JSON.parse(opts.body).plans[1].volume.lines,v.lines);
+    return stream(calls===1?res:ok);
+  };
+  const send=vol=>cadPlanDwg(source,stamp,interior,[a,b],new AbortController().signal,[layout,layout],vol);
+  assert.deepEqual(await send([v,v]),res);
+  await assert.rejects(send([v,v]),/결과를 확인/);
+  for(const bad of [[v],[v,{...v,lines:[[[1,2,NaN],[1,3,.1]],v.lines[1]]}],
+    [v,{...v,grades:[.02]}],[v,{...v,tops:[1]}],[v,{...v,rises:[Infinity]}]])await assert.rejects(send(bad));
+  assert.equal(calls,2);
+  globalThis.fetch=async()=>stream(res);
+  await assert.rejects(write(),/결과를 확인/);
+});
+
 test('open model scan preserves a valid stamp, accepts older connectors and rejects malformed identifiers',async()=>{
   const scan=async value=>{
     globalThis.fetch=async()=>stream({kind:'begin',name:source,total:1},{kind:'result',scope:'model',name:source,total:1,
