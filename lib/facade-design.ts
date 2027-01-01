@@ -11,6 +11,18 @@ function distance([x,y]:Point,a:Point,b:Point){
   return Math.hypot(x-a[0]-t*u,y-a[1]-t*v);
 }
 
+// Bound the reveal by half the clearance to other walls. Apply the same
+// corner checks when an existing window is widened in the CAD editor.
+export function revealDepth(ring:Point[],i:number,a:Point,b:Point,pattern:Pattern){
+  let depth=pattern==='screen'?.18:.11;
+  ring.forEach((c,j)=>{
+    if(i===j)return;
+    const d=ring[(j+1)%ring.length];
+    depth=Math.min(depth,.48*Math.min(distance(a,c,d),distance(b,c,d),distance(c,a,b),distance(d,a,b)));
+  });
+  return depth;
+}
+
 // Leave short returns intact. A ribbon is one continuous high window,
 // vertical lights are individual punched openings, and the screen spans
 // wider glazed bays separated by solid piers.
@@ -45,14 +57,7 @@ export function designStorey(level:Storey,corner:number,front:boolean,pattern:Pa
     const point=(x:number):Point=>[p[0]+x*u/w,p[1]+x*v/w];
     for(const {start,width} of bays(w,pattern)){
       const a=point(start),b=point(start+width);
-      // Half the distance to any other wall bounds the entire reveal
-      // even on acute corners and narrow re-entrant parts of a plan.
-      let depth=pattern==='screen'?.18:.11;
-      ring.forEach((c,j)=>{
-        if(i===j)return;
-        const d=ring[(j+1)%ring.length];
-        depth=Math.min(depth,.48*Math.min(distance(a,c,d),distance(b,c,d),distance(c,a,b),distance(d,a,b)));
-      });
+      const depth=revealDepth(ring,i,a,b,pattern);
       if(depth<.04)continue;
       if(openings.length>=192)fail();
       openings.push({a,b,kind:'window',handle:'DESIGN-'+(openings.length+1),
