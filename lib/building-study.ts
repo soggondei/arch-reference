@@ -5,6 +5,7 @@ import {existingLevels,buildingFinish} from './building-levels';
 import {existingPlans} from './building-plans';
 import {unionArea} from './cad-union';
 import {identifyPlan} from './cad-plan-source';
+import {identifyServices,type Services} from './cad-coordinate-source';
 import type {PlanSource} from './cad-plan-types';
 
 export type BuildingSource={
@@ -13,7 +14,8 @@ export type BuildingSource={
 };
 export type Alternative={id:'Before'|'A'|'B';label:string;floors:Storey[];gross:number;add:number;height:number};
 export type BuildingStudy={models:Alternative[];notes:string[];material:'brick'|'unknown';refs:string[];count:number;
-  interior?:PlanSource;interiorIssue?:string;interiorDrawing?:string;interiorStamp?:string};
+  interior?:PlanSource;interiorIssue?:string;interiorDrawing?:string;interiorStamp?:string;
+  interiorServices?:Services;interiorServiceIssue?:string};
 
 function overlap(lower:Point3Plan[],upper:Point3Plan[]){
   const a=unionArea([lower]),b=unionArea([upper]),total=unionArea([lower,upper]);
@@ -67,6 +69,8 @@ export function makeBuildingStudy({scan,detail,scale,context,studies}:BuildingSo
   if(detail&&head){
     try{
       result.interior=identifyPlan(detail,scale,models[1].floors.at(-1)!.ring);
+      try {result.interiorServices=identifyServices(detail,scale,result.interior);}
+      catch(e){result.interiorServiceIssue=e instanceof Error?e.message:'상세도의 위생기구와 입상관 투영을 대조하세요.';}
       if(detail.scope==='model'&&detail.units===4&&scale===.001&&detail.stamp){
         result.interiorDrawing=detail.name;
         result.interiorStamp=detail.stamp;

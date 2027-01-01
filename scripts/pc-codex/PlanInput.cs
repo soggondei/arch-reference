@@ -16,15 +16,16 @@ namespace LvLab
         // Lengths in mm. Boxes are [x0, y0, x1, y1], openings [x, width].
         public double[] Room, Stair, Reference, Door, Entry, OriginalDoor;
         public double T, Shell, RoomArea, StorageArea, Add;
+        internal readonly Coordination Services;
         const double Eps = .00001; // mm
         const double SqM = 1000000;
 
-        static void Check(bool valid)
+        internal static void Check(bool valid)
         {
             if (!valid) throw new FormatException("수정안의 평면 치수와 면적, 원본 대조 정보를 확인하세요.");
         }
 
-        static Dictionary<string,object> Fields(object value, params string[] keys)
+        internal static Dictionary<string,object> Fields(object value, params string[] keys)
         {
             var fields = value as Dictionary<string,object>;
             Check(fields != null && fields.Count == keys.Length && keys.All(fields.ContainsKey));
@@ -39,12 +40,12 @@ namespace LvLab
             return n;
         }
 
-        static double Mm(object value)
+        internal static double Mm(object value)
         {
             return Number(value, -1e7, 1e7) * 1000;
         }
 
-        static double[] Box(object value)
+        internal static double[] Box(object value)
         {
             var r = Fields(value, "x0", "y0", "x1", "y1");
             var box = new[] { Mm(r["x0"]), Mm(r["y0"]), Mm(r["x1"]), Mm(r["y1"]) };
@@ -89,18 +90,18 @@ namespace LvLab
             return Math.Max(0, Math.Min(hi, b) - Math.Max(lo, a));
         }
 
-        static bool Clash(double[] a, double[] b)
+        internal static bool Clash(double[] a, double[] b)
         {
             return Overlap(a[0], a[2], b[0], b[2]) > Eps && Overlap(a[1], a[3], b[1], b[3]) > Eps;
         }
 
-        static double Area(double[] r)
+        internal static double Area(double[] r)
         {
             return (r[2] - r[0]) * (r[3] - r[1]) / SqM;
         }
 
         // Integrate horizontal strips against a rectangular clipping box.
-        static double Area(double[][] p, double[] clip = null)
+        internal static double Area(double[][] p, double[] clip = null)
         {
             double sum = 0;
             for (int i = 2; i < p.Length; i += 2)
@@ -147,8 +148,12 @@ namespace LvLab
 
         PlanInput(object value)
         {
-            var r = Fields(value, "plan", "stamp", "floor", "outer", "inner", "t", "shell",
-                "room", "door", "stair", "entry", "roomArea", "storageArea", "add", "reference", "originalDoor");
+            var keys = new[] { "plan", "stamp", "floor", "outer", "inner", "t", "shell",
+                "room", "door", "stair", "entry", "roomArea", "storageArea", "add", "reference", "originalDoor" };
+            var raw = value as Dictionary<string,object>;
+            if (raw != null && raw.ContainsKey("coordination"))
+                keys = keys.Concat(new[]{"coordination"}).ToArray();
+            var r = Fields(value, keys);
             Plan = r["plan"] as string;
             Stamp = r["stamp"] as string;
             Check((Plan == "A" || Plan == "B") && Stamp != null && Stamp.Length == 64 &&
@@ -170,6 +175,7 @@ namespace LvLab
             StorageArea = Number(r["storageArea"], .000001, 1e6);
             Add = Number(r["add"], .000001, 1e6);
             Validate();
+            if (r.ContainsKey("coordination")) Services = new Coordination(this, r["coordination"]);
         }
 
         public static PlanInput[] Parse(object[] plans)
@@ -183,7 +189,9 @@ namespace LvLab
                 Check(a.Plan == "A" && b.Plan == "B" && a.Floor == b.Floor && a.Stamp == b.Stamp &&
                     a.T == b.T && a.Shell == b.Shell && a.Stair.SequenceEqual(b.Stair) &&
                     a.Entry.SequenceEqual(b.Entry) && a.Reference.SequenceEqual(b.Reference) &&
-                    a.OriginalDoor.SequenceEqual(b.OriginalDoor));
+                    a.OriginalDoor.SequenceEqual(b.OriginalDoor) &&
+                    (a.Services == null) == (b.Services == null));
+                if (a.Services != null) Check(a.Services.SameReferences(b.Services));
             }
             return result;
         }

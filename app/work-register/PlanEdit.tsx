@@ -17,6 +17,7 @@ import {cadPlanDwg,updateDwg,type DwgFile} from '@/lib/cad-plan-dwg';
 import {mm,planDefaults,planLabels,planKeys,planScope,planPricing,planLimits,planAlert,
   pricePlan,schedule,planCsv,type PlanRow} from '@/lib/cad-plan-cost';
 import s from './PlanEdit.module.css';
+import PlanCoordination from './PlanCoordination';
 
 const num=(n:number)=>n.toLocaleString('ko-KR',{maximumFractionDigits:4});
 const delta=(n:number)=>(n>0?'+':'')+num(n);
@@ -243,6 +244,7 @@ function Workspace({study,designs,rates,params,src,base}:Props&{src:PlanSource;b
     <small>원본 DWG는 유지됩니다. 현재 화면의 사본은 새로고침, 도면 재조회 또는 05-4 배치 변경 전에 저장하세요. 06-1의 확정 외관과 단가 변경은 다시 계산에 반영됩니다.</small>
     <DwgCopies source={study.interiorDrawing} stamp={study.interiorStamp} src={src} base={base}
       plans={current} ready={ready} pending={pending} setPending={setPending}/>
+    {rows&&<PlanCoordination study={study} rows={rows} ready={ready} pending={pending} setPending={setPending}/>}
   </>;
 }
 export default function PlanEdit(props:Props){
