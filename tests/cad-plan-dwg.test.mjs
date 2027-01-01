@@ -33,6 +33,28 @@ const stream=(...records)=>new Response(records.map(x=>JSON.stringify(x)+'\n').j
   {headers:{'Content-Type':'application/x-ndjson; charset=utf-8'}});
 const write=(plans=[a,b],signal=new AbortController().signal)=>cadPlanDwg(source,stamp,interior,plans,signal);
 
+test('coordinated requests allow only numeric layout fields and require matching coordinated drawings',async()=>{
+  const rect={x0:1,y0:2,x1:1.15,y1:2.15,layer:'untrusted'};
+  const layout={columns:Array(8).fill(rect),fixtures:[rect,rect],windows:[rect],risers:[[1,2],[2,2],[5,6],[6,6]],
+    pipes:[[[1,2],[1,3]],[[2,2],[2,3]]],notes:'untrusted'};
+  const send=items=>cadPlanDwg(source,stamp,interior,[a,b],new AbortController().signal,items);
+  const coord={kind:'dwg',files:ok.files.map(f=>({...f,name:f.name.replace('_Plan_','_Coord_')}))};
+  let calls=0;
+  globalThis.fetch=async(_,opts)=>{
+    calls++;
+    assert.doesNotMatch(opts.body,/untrusted/);
+    assert.equal(JSON.parse(opts.body).plans[1].coordination.columns.length,8);
+    return stream(calls===1?coord:ok);
+  };
+  assert.deepEqual(await send([layout,layout]),coord);
+  await assert.rejects(send([layout,layout]),/확인할 수 없/);
+  await assert.rejects(send([layout]));
+  await assert.rejects(send([layout,{...layout,pipes:[[[1,NaN],[2,3]],layout.pipes[1]]}]));
+  assert.equal(calls,2);
+  globalThis.fetch=async()=>stream(coord);
+  await assert.rejects(write(),/확인할 수 없/);
+});
+
 test('open model scan preserves a valid stamp, accepts older connectors and rejects malformed identifiers',async()=>{
   const scan=async value=>{
     globalThis.fetch=async()=>stream({kind:'begin',name:source,total:1},{kind:'result',scope:'model',name:source,total:1,

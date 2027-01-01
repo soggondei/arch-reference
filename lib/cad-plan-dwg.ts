@@ -1,4 +1,5 @@
 import {ask} from './pc-client';
+import type {Layout} from './cad-coordinate';
 import type {Box,Gap,InteriorPlan,PlanSource} from './cad-plan-types';
 
 export type DwgFile={plan:'A'|'B';name:string;verified:true};
@@ -37,10 +38,24 @@ function ring(points:InteriorPlan['outer']){
 
 // Only the name of the open detail and measured geometry cross into the local app.
 // Never forward a path, a command, costs, drawing text or the complete study.
-function payload(source:string,stamp:string,reference:PlanSource,plans:InteriorPlan[]){
+function coordinates(v:Layout){
+  const point=(p:number[])=>{
+    if(!Array.isArray(p)||p.length!==2)invalid();
+    return [position(p[0]),position(p[1])];
+  };
+  if(!v||v.columns.length!==8||!v.windows.length||v.windows.length>12||
+    v.fixtures.length!==2||v.risers.length!==4||v.pipes.length!==2)invalid();
+  return {columns:v.columns.map(box),windows:v.windows.map(box),fixtures:v.fixtures.map(box),
+    risers:v.risers.map(point),pipes:v.pipes.map(path=>{
+      if(!Array.isArray(path)||path.length<2||path.length>12)invalid();
+      return path.map(point);
+    })};
+}
+function payload(source:string,stamp:string,reference:PlanSource,plans:InteriorPlan[],layouts?:Layout[]){
   if(typeof source!=='string'||source.length>255||!/^[^\\/:*?"<>|\x00-\x1f]+\.dwg$/i.test(source)||
     typeof stamp!=='string'||!/^[0-9a-f]{64}$/.test(stamp))throw new Error(updateDwg);
   if(!Array.isArray(plans)||plans.length<1||plans.length>2||!reference)invalid();
+  if(layouts!==undefined&&(!Array.isArray(layouts)||plans.length!==layouts.length||!reference))invalid();
   const items=plans.map((p,i)=>{
     if(!p||(p.plan!=='A'&&p.plan!=='B')||(plans.length===2&&p.plan!==(i?'B':'A'))||
       !Number.isSafeInteger(p.floor)||p.floor<1||p.floor!==plans[0].floor)invalid();
@@ -48,7 +63,7 @@ function payload(source:string,stamp:string,reference:PlanSource,plans:InteriorP
       room:box(p.room),t:positive(p.t),shell:positive(p.shell),door:gap(p.door),
       stair:box(p.stair),entry:gap(p.entry),roomArea:positive(p.roomArea),
       storageArea:positive(p.storageArea),add:positive(p.add),reference:box(reference.room),
-      originalDoor:gap(reference.door),stamp};
+      originalDoor:gap(reference.door),stamp,...(layouts?{coordination:coordinates(layouts[i])}:{})};
   });
   return {op:'planDwg',source,plans:items};
 }
@@ -62,7 +77,8 @@ function check(x:unknown,requested:ReturnType<typeof payload>):Result{
   const files=x.files.map((f:unknown,i):DwgFile=>{
     const {plan}=requested.plans[i];
     if(!object(f)||f.plan!==plan||f.verified!==true||typeof f.name!=='string'||
-      !/^LV-LAB_Plan_\d{8}_\d{6}_[a-f0-9]{8}_[AB]\.dwg$/.test(f.name)||
+      !/^LV-LAB_(?:Plan|Coord)_\d{8}_\d{6}_[a-f0-9]{8}_[AB]\.dwg$/.test(f.name)||
+      !f.name.startsWith(requested.plans[i].coordination?'LV-LAB_Coord_':'LV-LAB_Plan_')||
       !f.name.endsWith('_'+plan+'.dwg')||f.name.toLowerCase()===requested.source.toLowerCase())
       throw new Error(unverified);
     return {plan,name:f.name,verified:true};
@@ -91,15 +107,17 @@ async function answer(r:Response){
 }
 
 let writing=false;
-export async function cadPlanDwg(source:string,stamp:string,reference:PlanSource,plans:InteriorPlan[],signal:AbortSignal):Promise<Result>{
+export async function cadPlanDwg(source:string,stamp:string,reference:PlanSource,plans:InteriorPlan[],signal:AbortSignal,layouts?:Layout[]):Promise<Result>{
   signal.throwIfAborted();
   if(writing)throw new Error(messages.busy);
-  const job=payload(source,stamp,reference,plans);
+  const job=payload(source,stamp,reference,plans,layouts);
   writing=true;
   try{
     const response=await ask('cad',job,signal);
     const result=await answer(response);
     signal.throwIfAborted();
+    if(layouts&&object(result)&&result.kind==='error'&&result.code==='invalid')
+      throw new Error('06-4를 지원하는 PC 연결 앱과 조정안의 치수·위치를 확인하세요.');
     return check(result,job);
   }catch(e){
     if(e instanceof Error&&['열린 도면과 범위를 확인하세요.','요청 형식을 확인하세요.'].includes(e.message))

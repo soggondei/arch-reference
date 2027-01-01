@@ -3,7 +3,7 @@ import test from 'node:test';
 import { registerHooks } from 'node:module';
 
 const hook=registerHooks({resolve:(id,context,next)=>next(
-  /^\.\/(building-plans|building-levels|overlay-cad|cad-union|cad-plan-source)$/.test(id)?id+'.ts':id,context)});
+  /^\.\/(building-plans|building-levels|overlay-cad|cad-union|cad-plan-source|cad-coordinate-source)$/.test(id)?id+'.ts':id,context)});
 const {makeBuildingStudy}=await import('../lib/building-study.ts');
 hook.deregister();
 

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 
 namespace LvLab
 {
@@ -17,12 +18,20 @@ namespace LvLab
         static readonly CultureInfo Inv=CultureInfo.InvariantCulture;
         const string Outer="LV63-EXT", Core="LV63-STAIR", Wall="LV63-WALL", Door="LV63-DOOR",
             Dim="LV63-DIM", Note="LV63-NOTE", Alert="LV63-CHECK";
-        static readonly string[] Names={Outer,Core,Wall,Door,Dim,Note,Alert};
+        const string Column="LV64-COLUMN", Window="LV64-WINDOW", Wc="LV64-WC", Basin="LV64-BASIN",
+            Pipe="LV64-PIPE", Riser="LV64-RISER", Review="LV64-NOTE";
+        readonly string[] Names={Outer,Core,Wall,Door,Dim,Note,Alert};
+        readonly short[] colors={7,9,3,2,4,7,30};
 
         internal PlanDrawing(PlanInput input,int original)
         {
             Input=input;
             originalCount=original;
+            if (input.Services!=null)
+            {
+                Names=Names.Concat(new[]{Column,Window,Wc,Basin,Pipe,Riser,Review}).ToArray();
+                colors=colors.Concat(new short[]{6,4,7,7,30,2,9}).ToArray();
+            }
         }
         static void Require(bool ok) { if(!ok)throw new InvalidDataException(); }
         static string N(double n) {return n.ToString("0.###",Inv);}
@@ -100,10 +109,10 @@ namespace LvLab
             for(int i=0;i<count;i++)
             {
                 string name=layers.Item(i).Name;
-                Require(!name.StartsWith("LV63-",StringComparison.OrdinalIgnoreCase));
+                Require(!name.StartsWith("LV63-",StringComparison.OrdinalIgnoreCase) &&
+                    !name.StartsWith("LV64-",StringComparison.OrdinalIgnoreCase));
                 if((bool)layers.Item(i).LayerOn) hidden.Add(name);
             }
-            short[] colors={7,9,3,2,4,7,30};
             for(int i=0;i<Names.Length;i++)
             {
                 dynamic layer=layers.Add(Names[i]);
@@ -111,6 +120,82 @@ namespace LvLab
                 if(i==0)d.ActiveLayer=layer;
             }
             foreach(string name in hidden) layers.Item(name).LayerOn=false;
+        }
+
+        // Use the measured fixture envelopes. The internal outlines are
+        // schematic symbols, not manufacturer details or connection sizes.
+        void Fixture(object model,string layer,double[] box)
+        {
+            double x=box[0],y=box[1],w=box[2]-x,h=box[3]-y;
+            Box(model,layer,x,y,x+w,y+h);
+            bool toilet=layer==Wc;
+            if (toilet) Path2(model,layer,new[]{x,y+h*.25,x+w,y+h*.25},false);
+            var oval=new double[32];
+            for (int i=0;i<16;i++)
+            {
+                double a=i*Math.PI/8;
+                oval[2*i]=x+w*(.5+.36*Math.Cos(a));
+                oval[2*i+1]=y+h*((toilet?.625:.5)+.30*Math.Sin(a));
+            }
+            Path2(model,layer,oval,true);
+        }
+        void DrawServices(object model,double left,double bottom,double top)
+        {
+            var s=Input.Services;
+            foreach (var c in s.Columns) Box(model,Column,c[0],c[1],c[2],c[3]);
+            foreach (var w in s.Windows)
+            {
+                Box(model,Window,w[0],w[1],w[2],w[3]);
+                double x=(w[0]+w[2])/2,y=(w[1]+w[3])/2;
+                Path2(model,Window,w[2]-w[0]>w[3]-w[1]?
+                    new[]{w[0],y,w[2],y}:new[]{x,w[1],x,w[3]},false);
+            }
+            Fixture(model,Wc,s.Fixtures[0]);
+            Fixture(model,Basin,s.Fixtures[1]);
+            foreach (var pipe in s.Pipes) Path2(model,Pipe,pipe.SelectMany(v=>v).ToArray(),false);
+            foreach (double y in s.SleeveY)
+                Box(model,Pipe,Input.Room[0]-Input.T,y-60,Input.Room[0],y+60);
+            for (int i=0;i<s.Risers.Length;i++)
+            {
+                // Diamond symbols at the source centres, never a shaft diameter.
+                double x=s.Risers[i][0],y=s.Risers[i][1];
+                Path2(model,Riser,new[]{x-50,y,x,y-50,x+50,y,x,y+50},true);
+                if(i==0) Label(model,Riser,x-790,y-45,105,"M1 REF");
+                if(i==2) Label(model,Riser,x-780,y-335,105,"M2 REF");
+            }
+            Label(model,Review,left,bottom-2540,110,
+                "RISER MARKS = PROJECTIONS   /   WALL BOXES = 120 mm STUDY WIDTH ONLY");
+            RoomLabel(model,left,top);
+        }
+        void RoomLabel(object model,double left,double top)
+        {
+            var s=Input.Services;
+            var r=Input.Room;
+            var d=Input.Door;
+            var obstacles=new List<double[]>(s.Fixtures);
+            obstacles.AddRange(s.Columns);
+            obstacles.Add(new[]{d[0],r[3]-d[1],d[0]+d[1],r[3]});
+            foreach (var pipe in s.Pipes)
+                for (int i=1;i<pipe.Length;i++)
+                {
+                    var a=pipe[i-1];var b=pipe[i];
+                    obstacles.Add(new[]{Math.Min(a[0],b[0])-1,Math.Min(a[1],b[1])-1,
+                        Math.Max(a[0],b[0])+1,Math.Max(a[1],b[1])+1});
+                }
+            string text="WC  "+N(Input.RoomArea)+" m2";
+            foreach(double height in new[]{115.0,95.0})
+            foreach(double fy in new[]{.50,.38,.62,.25,.75,.14,.86})
+            foreach(double fx in new[]{.50,.40,.60,.30,.70,.22,.78})
+            {
+                double width=text.Length*height;
+                double x=r[0]+fx*(r[2]-r[0])-width/2,y=r[1]+fy*(r[3]-r[1])-height/2;
+                var label=new[]{x-65,y-65,x+width+65,y+height+65};
+                if (label[0]<r[0] || label[2]>r[2] || label[1]<r[1] || label[3]>r[3] ||
+                    obstacles.Any(b=>PlanInput.Clash(b,label))) continue;
+                Label(model,Note,x,y,height,text);
+                return;
+            }
+            Label(model,Note,left+7900,top+955,135,text);
         }
 
         internal void Draw(object application,object document,string path)
@@ -156,14 +241,25 @@ namespace LvLab
             Label(model,Dim,col+130,(r[1]+r[3])/2,125,N(depth));
             Label(model,Note,s[0]+430,s[1]+420,150,"STAIR  /  FIXED");
             Label(model,Note,left+750,(s[1]+bottom)/2,180,"STORAGE  "+N(p.StorageArea)+" m2");
-            Label(model,Note,mid-Math.Min(500,width*.4),r[1]+170,Math.Min(120,width/14),"WC  "+N(p.RoomArea)+" m2");
+            if (p.Services==null)
+                Label(model,Note,mid-Math.Min(500,width*.4),r[1]+170,Math.Min(120,width/14),"WC  "+N(p.RoomArea)+" m2");
+            else DrawServices(model,left,bottom,top);
             Label(model,Dim,x,north+140,115,"W "+N(w));
-            Label(model,Note,left,top+940,225,"LV LAB    /    "+p.Floor+"F    /    PLAN "+p.Plan+"    /    06-3");
+            Label(model,Note,left,top+940,225,"LV LAB    /    "+p.Floor+"F    /    PLAN "+p.Plan+
+                (p.Services==null?"    /    06-3":"    /    06-4"));
             Label(model,Note,left,top+470,155,"ADDITION  "+N(p.Add)+" m2       |       WC  "+N(width)+" x "+N(depth)+"       |       PARTITION  T "+N(t));
             Label(model,Dim,left,bottom-1050,135,"WEST WALL  dX "+N(r[0]-p.Reference[0])+"    |    NORTH WALL  dY "+N(depth-p.Reference[3]+p.Reference[1])+"    |    DOOR  dX "+N(x-p.OriginalDoor[0])+"   (mm vs 06-2)");
             Label(model,Dim,left,bottom-1430,135,"DOOR  X "+N(x)+"    Y "+N(r[3])+"    W "+N(w)+"    |    WC  WEST JAMB OFFSET "+N(x-r[0])+"    |    WCS mm");
-            Label(model,Alert,left,bottom-1890,120,"REVIEW ONLY   /   CHECK COLUMN POSITIONS, WINDOWS, DOOR SWINGS AND SERVICES");
-            Label(model,Alert,left,bottom-2230,120,"SOURCE LAYERS OFF   /   PARTITIONS AND DOOR ON LV63-WALL AND LV63-DOOR");
+            if (p.Services==null)
+            {
+                Label(model,Alert,left,bottom-1890,120,"REVIEW ONLY   /   CHECK COLUMN POSITIONS, WINDOWS, DOOR SWINGS AND SERVICES");
+                Label(model,Alert,left,bottom-2230,120,"SOURCE LAYERS OFF   /   PARTITIONS AND DOOR ON LV63-WALL AND LV63-DOOR");
+            }
+            else
+            {
+                Label(model,Alert,left,bottom-1890,120,"PROPOSED ONLY   /   REVIEW STRUCTURE, BRACING, WINDOWS AND SERVICES");
+                Label(model,Alert,left,bottom-2230,120,"M1 SLEEVE AND TIE-IN UNCONFIRMED   /   M2 NOT EXTENDED   /   SOURCE LAYERS OFF");
+            }
             d.Regen(1);
             Require(PlanWriter.Owns((object)app.ActiveDocument,path));
             app.ZoomWindow(P(left-850,bottom-2800),P(right+1800,top+1750));
