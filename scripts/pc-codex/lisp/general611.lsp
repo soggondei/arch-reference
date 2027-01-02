@@ -141,7 +141,7 @@
                 records (cons (strcat "LV612P|" ident "|" (nth 2 spec) "|" (nth 3 spec) "|"
                                       (nth 4 spec) "|" (nth 5 spec)) records))
           (setq ok nil)))
-      (if ok (setq records (cons (lv612:header m (length specs)) (append records (lv611:records m links)))))
+      (if ok (setq records (cons (lv612:header m (length specs)) (append records (lv613:records m) (lv611:records m links)))))
       (foreach row (lv:val m 'rooms)
         (if (and ok (setq en (lv611:make trace (lv611:trace-data (nth 3 row)))))
           (setq fresh (cons en fresh)
@@ -164,7 +164,7 @@
     (prompt "\n[LVROOM] 인식한 실명 아래에 면적을 표시했습니다.")))
 (defun lv611:LVTABLE (m / x y row rows items v)
   (setq x (car (lv:val m 'base)) y (cadr (lv:val m 'base))
-        rows (list (list "LV LAB   /   06-12" "실별 면적과 창호 검토" 4)))
+        rows (list (list "LV LAB   /   06-13" "실별 면적과 창호 검토" 4)))
   (foreach row (lv:val m 'rooms)
     (setq rows (append rows (list (list (car row)
       (strcat (lv:fmt (lv611:area row) 4) " m2    /    " (lv611:method row)) 3)))))
@@ -173,6 +173,7 @@
     (list "인식 근거" (strcat "벽체 객체 " (itoa (length (lv:val m 'walls))) "개   실명 보류 "
       (lv611:count m 'unmatched) "   보조 제외 " (lv611:count m 'excluded)) 7)
     (list "확장 인식" (lv612:detail m) 7)
+    (list "배열 및 참조" (lv613:detail m) 7)
     (list "검토용" (if (> (lv:val m 'curves) 0) "곡선 근사값, 실측 및 법정 면적 별도 확인" "기존 및 계획 구분, 법정 면적 별도 확인") 2))))
   (foreach row rows
     (setq items (append (list
@@ -186,11 +187,11 @@
     (prompt "\n[LVTABLE] 모형 아래에 실별 면적과 창호 검토표를 갱신했습니다.")))
 (defun lv611:LVSYNC (m)
   (if (lv611:replace "LV611-SYNC" 8 nil m)
-    (prompt "\n[LVSYNC] 업무관리 사이트 06-12에서 결과를 대조하세요. 파일 저장은 별도입니다.")))
+    (prompt "\n[LVSYNC] 업무관리 사이트 06-13에서 결과를 대조하세요. 파일 저장은 별도입니다.")))
 (defun lv611:run (legacy general / m)
   (cond ((ssget "_X" '((8 . "LV63-EXT") (410 . "Model"))) (apply legacy nil))
         ((setq m (lv611:detect)) (lv612:notice m) (apply general (list m)))
-        (T (prompt "\n[06-12] 인식 보류. 모형 탭, mm 단위, 실명과 닫힌 경계 또는 연결된 벽선을 확인하세요.")))
+        (T (prompt "\n[06-13] 인식 보류. 모형 탭, mm 단위, 실명과 닫힌 경계 또는 연결된 벽선을 확인하세요.")))
   (princ))
 (defun c:LVAREA () (lv611:run 'lv610:LVAREA 'lv611:LVAREA))
 (defun c:LVROOM () (lv611:run 'lv610:LVROOM 'lv611:LVROOM))
@@ -199,5 +200,5 @@
 (defun c:LVCOMPARE () (lv611:run 'lv610:LVCOMPARE 'lv611:LVCOMPARE))
 (defun c:LVTABLE () (lv611:run 'lv610:LVTABLE 'lv611:LVTABLE))
 (defun c:LVSYNC () (lv611:run 'lv610:LVSYNC 'lv611:LVSYNC))
-(prompt "\nLV LAB 06-12  |  LVAREA  LVROOM  LVWIN  LVCLEAN  LVCOMPARE  LVTABLE  LVSYNC")
+(prompt "\nLV LAB 06-13  |  LVAREA  LVROOM  LVWIN  LVCLEAN  LVCOMPARE  LVTABLE  LVSYNC")
 (princ)

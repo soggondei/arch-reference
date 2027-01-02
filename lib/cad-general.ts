@@ -10,8 +10,14 @@ type Reference={
   handle:string;source:'model'|'block'|'xref';path:string;layer:string;
   role:Layer['kind']|'note'|'unknown';
 };
+type Resolution={root:string;status:keyof typeof resolutionNames;file:string};
+type Advanced={
+  splines:number;arrays:number;cells:number;clips:number;hidden:number;partial:number;
+  reloaded:number;missing:number;ambiguous:number;resolutions:Resolution[];
+};
 type Extension={
   blocks:number;xrefs:number;skipped:number;curves:number;slopes:number;references:Reference[];
+  advanced?:Advanced;
 };
 export type GeneralSummary={
   name:string;readAt:string;token:string;handle:string;rooms:Room[];layers:Layer[];openings:Opening[];
@@ -23,6 +29,9 @@ const sync='LV611-SYNC',traceLayer='LV611-TRACE-BOUNDARY';
 const refText='LV612-REF-TEXT',refBoundary='LV612-REF-BOUNDARY',refWall='LV612-WALL';
 const reserved=new Set([refText,refBoundary,refWall]);
 export const referenceNames={model:'모형',block:'블록',xref:'외부참조'};
+export const resolutionNames={
+  reloaded:'다시 로드',relinked:'새 경로로 연결',missing:'파일 없음',ambiguous:'후보 중복',held:'연결 보류'
+};
 export const referenceRoles={room:'실명',wall:'벽체',boundary:'실 경계',window:'창호',door:'문',note:'표기',unknown:'미분류'};
 export const roomMethods={closed:'폐합 경계',walls:'벽체 추정',curve:'곡선·경사 추적'};
 const key=(s:string)=>s.toUpperCase();
@@ -98,6 +107,37 @@ function frameWidth(ring:Point[]){
   return Math.max(...lengths);
 }
 
+// Recovery is performed by CAD. The browser only reconciles the event ledger
+// and never follows a drawing-supplied filename or accesses its filesystem.
+function readAdvanced(rows:{fields:string[]}[],references:Reference[]){
+  const headers=rows.filter(r=>r.fields[0]==='LV613');
+  const events=rows.filter(r=>r.fields[0]==='LV613X');
+  if(!headers.length&&!events.length)return;
+  check(headers.length===1,'06-13 인식 기록이 누락되거나 중복됐습니다.');
+  const f=headers[0].fields;
+  check(f.length===11&&f[1]==='1');
+  const [splines,arrays,cells,clips,hidden,partial,reloaded,missing,ambiguous]=f.slice(2).map(count);
+  const roots=new Set<string>(),resolutions:Resolution[]=[];
+  const loaded=new Set(references.filter(r=>r.source==='xref').map(r=>r.path.split(':')[0]));
+  const totals={reloaded:0,relinked:0,missing:0,ambiguous:0,held:0};
+  for(const {fields:r} of events){
+    const [,raw,status,file]=r;
+    check(r.length===4&&(status==='reloaded'||status==='relinked'||status==='missing'||status==='ambiguous'||status==='held'));
+    const root=id(raw);
+    check(!roots.has(root)&&!/^0+$/.test(root),'외부참조의 삽입 객체 번호가 중복되거나 잘못됐습니다.');
+    roots.add(root);
+    check(file.trim()&&file.length<=255&&!/[<>:"/\\|?*\p{Cc}]/u.test(file)&&file!=='.'&&file!=='..',
+      '외부참조 파일명을 확인하세요. 경로 정보는 표시하지 않습니다.');
+    if(status!=='reloaded'&&status!=='relinked')
+      check(!loaded.has(root),'연결되지 않은 외부참조에 이전 도형이 남아 있습니다.');
+    totals[status]++;
+    resolutions.push({root,status,file});
+  }
+  check(totals.reloaded+totals.relinked===reloaded&&totals.missing+totals.held===missing&&totals.ambiguous===ambiguous,
+    '외부참조 연결 결과와 파일별 기록이 다릅니다.');
+  return {splines,arrays,cells,clips,hidden,partial,reloaded,missing,ambiguous,resolutions};
+}
+
 // 06-12 keeps transformed geometry in the model so the existing PC reader can
 // measure it. A reference is a dated copy and never asserts live XREF access.
 function readExtension(rows:{fields:string[]}[],scan:CadScan){
@@ -116,7 +156,7 @@ function readExtension(rows:{fields:string[]}[],scan:CadScan){
     check(key(p.layer)===refWall&&p.points.length>=2);
     objects.set(id(p.handle),{layer:refWall,type:'path'});
   }
-  if(!headers.length&&!refs.length&&!objects.size)return;
+  if(!headers.length&&!refs.length&&!objects.size&&!rows.some(r=>r.fields[0]==='LV613'||r.fields[0]==='LV613X'))return;
   check(headers.length===1,'06-12 인식 기록이 누락되거나 중복됐습니다.');
   const f=headers[0].fields;
   check(f.length===8&&f[1]==='1');
@@ -142,7 +182,7 @@ function readExtension(rows:{fields:string[]}[],scan:CadScan){
     objects.delete(handle);
     references.push({handle,source,path:full,layer,role});
   }
-  return {blocks,xrefs,skipped,curves,slopes,references};
+  return {blocks,xrefs,skipped,curves,slopes,references,advanced:readAdvanced(rows,references)};
 }
 
 // Match two facing wall ends on the same horizontal or vertical line.
@@ -212,7 +252,7 @@ export function readGeneral(scan:CadScan):GeneralSummary{
   const labels=new Set<string>(),traces=new Set<string>(),groups=new Set<string>(),unverified=new Set<string>();
   for(const {fields:f} of rows){
     const [tag,kind,name]=f;
-    if(tag==='LV611'||tag==='LV612'||tag==='LV612P')continue;
+    if(tag==='LV611'||tag==='LV612'||tag==='LV612P'||tag==='LV613'||tag==='LV613X')continue;
     if(tag==='LV611L'){
       check(f.length===4&&(kind==='wall'||kind==='room'||kind==='door'||kind==='window'||kind==='boundary'));
       const k=kind+'|'+key(name),n=count(f[3]);
@@ -328,10 +368,16 @@ export function readGeneral(scan:CadScan):GeneralSummary{
     check(union&&Math.abs(union/1e6-sum)<=sum*1e-9,'실 경계가 겹치거나 검증할 수 있는 꼭짓점 수를 초과했습니다.');
   }
   const warnings:string[]=[];
+  const adv=extension?.advanced;
+  if(adv&&(adv.partial||adv.missing||adv.ambiguous||extension?.skipped))
+    warnings.push('일부 형상 또는 참조를 확인하지 못해 면적과 창호 수량이 불완전할 수 있습니다.');
+  if(adv?.missing)warnings.push('연결하지 못한 외부참조 '+adv.missing+'건은 검토에서 제외했습니다. 파일 위치와 로드 상태를 확인하세요.');
+  if(adv?.ambiguous)warnings.push('같은 이름의 후보가 여러 개인 외부참조 '+adv.ambiguous+'건은 자동 연결을 보류했습니다. ZYXCAD에서 올바른 파일을 선택하세요.');
+  if(adv?.partial)warnings.push('잘림 경계에 걸리거나 판정하기 어려운 객체 '+adv.partial+'건은 원도와 대조한 뒤 수량을 확정하세요.');
   if(extension?.skipped)warnings.push('읽지 못한 블록·외부참조 등 '+extension.skipped+'건은 검토를 보류했습니다. 참조 상태와 변환 조건을 확인하세요.');
-  if(extension?.curves)warnings.push('곡선을 짧은 선분으로 나누어 계산했습니다. 곡선이 포함된 실의 면적은 근삿값입니다.');
+  if(extension?.curves||adv?.splines)warnings.push('곡선을 짧은 선분으로 나누어 계산했습니다. 곡선이 포함된 실의 면적은 근삿값입니다.');
   if(scan.openPathSkipped)warnings.push('PC 연결 앱에서 열린 선 '+scan.openPathSkipped+'개를 읽지 못했습니다. 변환된 형상만 확인했으므로 원도 대조를 보류합니다.');
-  if(refs.size)warnings.push('변환 객체는 LVSYNC 실행 시점의 사본입니다. 원본·블록·외부참조의 변경 여부는 직접 대조할 수 없습니다. 수정 후 참조를 다시 불러오고 LVSYNC를 실행하세요.');
+  if(refs.size||adv?.resolutions.length)warnings.push('변환 객체와 참조 정보는 LVSYNC 실행 시점의 사본입니다. 원본·블록·외부참조의 변경 여부는 직접 대조할 수 없습니다. 수정 후 참조를 다시 불러오고 LVSYNC를 실행하세요.');
   if(!windows)warnings.push('창 미검출 · 창이 없는지 도면에서 확인하세요.');
   if(!doors)warnings.push('문 미검출 · 문이 없는지 도면에서 확인하세요.');
   if(unknown)warnings.push('종류 미확정 '+unknown+'개소는 창·문 수량에서 제외했습니다.');
@@ -346,7 +392,7 @@ export function readGeneral(scan:CadScan):GeneralSummary{
 
 export function generalCsv(row:GeneralSummary):string{
   const kinds={wall:'벽체',room:'실명',boundary:'경계',window:'창',door:'문',unknown:'종류 보류'};
-  const ext=row.extension;
+  const ext=row.extension,adv=ext?.advanced;
   const rows=[
     ['파일명','대조 시각','갱신 번호','LVSYNC 객체','인식 실 면적 합(㎡)','벽체 객체','창(개소)','문(개소)','종류 보류','미연결 실명','보조 도면 실명 제외'],
     [row.name,row.readAt,row.token,'#'+row.handle,row.totalArea,row.walls,row.windows||'미검출',row.doors||'미검출',row.unknown,row.unmatched,row.excluded],
@@ -362,8 +408,18 @@ export function generalCsv(row:GeneralSummary):string{
       [],['변환 객체','출처','원본 객체 경로','원본 도면층','역할'],
       ...ext.references.map(r=>['#'+r.handle,referenceNames[r.source],'#'+r.path,r.layer,referenceRoles[r.role]])
     ]:[],
+    ...adv?[
+      [],['자유곡선','배열','배열 요소','잘림 경계','숨김 객체','부분·판정 보류','다시 로드·연결','미연결','후보 중복'],
+      [adv.splines,adv.arrays,adv.cells,adv.clips,adv.hidden,adv.partial,adv.reloaded,adv.missing,adv.ambiguous],
+      [],['외부참조 파일명','삽입 객체','연결 결과'],
+      ...adv.resolutions.map(r=>[r.file,'#'+r.root,resolutionNames[r.status]])
+    ]:[],
     [],['확인 사항'],...row.warnings.map(w=>[w]),...row.unverified.map(h=>['형상 미대조','#'+h])
   ];
+  return cadTableCsv(rows);
+}
+
+export function cadTableCsv(rows:(string|number)[][]){
   return '\uFEFF'+rows.map(r=>r.map(v=>{
     if(typeof v==='number')return String(v);
     const safe=/^[\s\u0000-\u001f]*[=+\-@]/.test(v)?"'"+v:v;

@@ -241,3 +241,74 @@ test('06-12 only permits a partial wall scan with a transformed curve and an exp
   marker(plain,'LV611R|c1').text='LV611R|c1|curve|12|D1';
   assert.throws(()=>readGeneral(plain),/LVSYNC/);
 });
+
+function advancedModel(){
+  const s=nestedModel();
+  marker(s,'LV612P|E1').text='LV612P|E1|block|A2:B001:55:8A|A-GLAZ|window';
+  const rows=[
+    'LV613|1|2|1|6|2|3|1|2|2|1',
+    'LV613X|a1|reloaded|배치도.dwg',
+    'LV613X|A3|relinked|창호 계획, 신설.dwg',
+    'LV613X|A4|held|외부 참조.dwg',
+    'LV613X|A5|missing|계단실.dwg',
+    'LV613X|A6|ambiguous|=중복.dwg'
+  ];
+  s.texts.push(...rows.map((text,i)=>({handle:'AB'+i,layer:sync,text})));
+  return s;
+}
+
+test('06-13 reports freeforms, arrays, XCLIP and every recorded XREF disposition',()=>{
+  const row=readGeneral(advancedModel()),ext=row.extension;
+  assert.equal(ext.references[3].path,'A2:B001:55:8A');
+  const {resolutions,...summary}=ext.advanced;
+  assert.deepEqual(summary,{splines:2,arrays:1,cells:6,clips:2,hidden:3,partial:1,reloaded:2,missing:2,ambiguous:1});
+  assert.deepEqual(resolutions[0],{root:'A1',status:'reloaded',file:'배치도.dwg'});
+  assert.equal(resolutions.length,5);
+  assert.equal(row.totalArea,19.5);
+  for(const part of ['근삿값','잘림 경계','여러 개인 외부참조','연결하지 못한 외부참조','수량이 불완전'])
+    assert.ok(row.warnings.some(w=>w.includes(part)),part);
+  const csv=generalCsv(row);
+  for(const part of ['자유곡선','배열 요소','잘림 경계','숨김 객체','후보 중복','다시 로드','새 경로로 연결','파일 없음',
+    '연결 보류','"#A1"','"창호 계획, 신설.dwg"','"\'=중복.dwg"','#A2:B001:55:8A'])assert.ok(csv.includes(part),part);
+});
+
+test('06-13 zero counts do not turn a previous-generation drawing into a new scan',()=>{
+  const s=nestedModel();
+  assert.equal(readGeneral(s).extension.advanced,undefined);
+  assert.equal(readGeneral(model()).extension,undefined);
+  const empty={handle:'A8',layer:sync,text:'LV613|1|0|0|0|0|0|0|0|0|0'};
+  s.texts.push(empty);
+  assert.deepEqual(readGeneral(s).extension.advanced.resolutions,[]);
+  const old=model();
+  old.texts.push(empty);
+  assert.throws(()=>readGeneral(old),/LVSYNC/);
+  old.texts.push({handle:'A9',layer:sync,text:'LV612|1|0|0|0|0|0|0'});
+  const row=readGeneral(old);
+  assert.equal(row.extension.references.length,0);
+  assert.equal(row.extension.advanced.splines,0);
+  assert.equal(row.totalArea,19.5);
+});
+
+test('06-13 rejects missing, conflicting, duplicated or malformed file recovery records',()=>{
+  for(const edit of [
+    s=>s.texts.splice(-6,1),s=>s.texts.pop(),s=>s.texts.push({...marker(s,'LV613|'),handle:'ACA'}),
+    s=>marker(s,'LV613|').text+='|0',s=>marker(s,'LV613|').text='LV613|1|1|0|0|0|0|0|1|1|3',
+    s=>marker(s,'LV613|').text='LV613|2|2|1|6|2|3|1|2|2|1',
+    s=>marker(s,'LV613|').text='LV613|1|2|1|-6|2|3|1|2|2|1',
+    s=>marker(s,'LV613X|A3').text='LV613X|A1|relinked|복제.dwg',
+    s=>marker(s,'LV613X|A3').text='LV613X|A:3|relinked|test.dwg',
+    s=>marker(s,'LV613X|A3').text='LV613X|A3|unknown|test.dwg',
+    s=>marker(s,'LV613X|A3').text='LV613X|A3|constructor|test.dwg',
+    s=>marker(s,'LV613X|A3').text='LV613X|A3|missing|test.dwg',
+    s=>marker(s,'LV613X|A3').text='LV613X|A3|relinked|',
+    s=>marker(s,'LV613X|A3').text='LV613X|A3|relinked|C:\\drawings\\test.dwg',
+    s=>marker(s,'LV613X|A3').text='LV613X|A3|relinked|../test.dwg',
+    s=>marker(s,'LV613X|A3').text='LV613X|A3|relinked|0\ntest.dwg',
+    s=>marker(s,'LV613X|A3').text='LV613X|A3|relinked|test.dwg|path',
+    s=>marker(s,'LV612P|C2').text='LV612P|C2|xref|A5:42:B3|실명|room'
+  ]){
+    const s=advancedModel();
+    edit(s);
+    assert.throws(()=>readGeneral(s),/LVSYNC/,String(edit));
+  }
+});
