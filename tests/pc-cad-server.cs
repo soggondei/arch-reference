@@ -32,6 +32,10 @@ namespace LvLab
         {
             return new {kind="titles",source,count=plans.Length,sta=Thread.CurrentThread.GetApartmentState()==ApartmentState.STA};
         }
+        public static object Plot(string source,object[] plans)
+        {
+            return new {kind="plot",source,count=plans.Length,pages=plans.Length,sta=Thread.CurrentThread.GetApartmentState()==ApartmentState.STA};
+        }
         public static object Redlines(string source, object[] plans) { return new {kind="redlines"}; }
         public static object Write(string source, object[] plans)
         {
@@ -118,6 +122,8 @@ namespace LvLab
             Check(Call(Doc).Contains("403 Forbidden") && !File.Exists(Pair), "no initial pairing on write");
             var titles = Doc.Replace("planDwg","titleDwg");
             Check(Call(titles).Contains("403 Forbidden") && !File.Exists(Pair), "titles cannot pair");
+            var plot = Doc.Replace("planDwg","plotDwg");
+            Check(Call(plot).Contains("403 Forbidden") && !File.Exists(Pair), "plot cannot pair");
             Check(Call("{\"op\":\"list\"}").Contains("\"kind\":\"list\"") && File.Exists(Pair), "legacy list");
             Check(Call("{\"op\":\"scan\",\"name\":\"한글.dwg\",\"scope\":\"model\"}").Contains("\"kind\":\"result\""), "legacy scan");
             Check(Call("{\"op\":\"revisionScan\",\"name\":\"한글.dwg\",\"scope\":\"model\"}").Contains("\"kind\":\"result\""), "revision scan");
@@ -133,6 +139,17 @@ namespace LvLab
             string routed = Call(titles + new string(' ', 17000));
             Check(routed.Contains("\"kind\":\"titles\"") && routed.Contains("\"source\":\"한글.dwg\"") &&
                 routed.Contains("\"count\":2") && routed.Contains("\"sta\":true"), "paired title route and STA");
+            Check(Call("{}", "status").Contains("\"plotDwg\":1"), "batch plot capability");
+            Check(Call(plot, "status").Contains("400 Bad"), "no plot through status");
+            Check(Call(plot, key:'b').Contains("403 Forbidden"), "paired plots only");
+            Check(Call(plot, origin:"https://example.org").Contains("403 Forbidden"), "plot origin");
+            Check(Call(plot.Replace("한글","../test")).Contains("400 Bad"), "no plot source path");
+            Check(Call(plot.Replace("\"source\":","\"pdf\":\"file.pdf\",\"source\":")).Contains("400 Bad"), "no output path");
+            Check(Call(plot.Replace(",{\"plan\":\"B\"}", "")).Contains("400 Bad"), "plots require two drawings");
+            Check(Call(plot + new string(' ', 32*1024)).Contains("400 Bad"), "plot size limit");
+            string plotted = Call(plot + new string(' ', 17000));
+            Check(plotted.Contains("\"kind\":\"plot\"") && plotted.Contains("\"source\":\"한글.dwg\"") &&
+                plotted.Contains("\"pages\":2") && plotted.Contains("\"sta\":true"), "paired plot route and STA");
             Check(Call(Doc, "status").Contains("400 Bad"), "route");
             Check(Call(Doc, origin: "https://example.org").Contains("403 Forbidden"), "origin");
             Check(Call(Doc, key: 'f').Contains("403 Forbidden"), "other browser");
@@ -161,6 +178,7 @@ namespace LvLab
                 Call(slow, drop: true);
                 Check(CadServer.Writing && Call(Doc).Contains("409 Conflict"), "busy even after disconnect");
                 Check(Call(titles).Contains("409 Conflict"), "no titles during other writes");
+                Check(Call(plot).Contains("409 Conflict"), "no plots during other writes");
             }
             finally { PlanWriter.Resume.Set(); }
             Check(SpinWait.SpinUntil(() => !CadServer.Writing, 5000) && PlanWriter.Calls == 3, "worker finished");

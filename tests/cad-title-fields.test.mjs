@@ -24,8 +24,69 @@ function drawing(){
     }
     path(x,300);
   };
-  return {data,text,path,sheet};
+  const section=(x,y,id,axis='Y',height=35000)=>{
+    text(id,x,y);text(axis==='Y'?'단면도-2':'계단 단면도',x+900,y+1350);
+    text('1/100',x+9900,y+650);
+    text('SCALE 1 / 100',x+11900,y+2750);
+    text('기초 마감',x+18300,y+3400);
+    text('지상1층',x+500,y+9000);text('지상2층',x+500,y+13500);
+    text('GL+0',x+500,y+8600);text('GL+4500',x+500,y+13100);
+    data.openPaths.push({handle:handle(),layer:'WAL',points:[[x+8600,y+9000],[x+8600,y+18000]]});
+    for(const [n,u] of [[1,x+8600],[2,x+15200]]){
+      const v=y+height;
+      data.shapes.push({handle:handle(),layer:'AXIS',type:'circle',bounds:[u-300,v-300,u+300,v+300]});
+      text(axis,u-140,v);text(String(n),u+140,v);
+    }
+  };
+  return {data,text,path,sheet,section};
 }
+
+test('PIT의 중간 축이 생략돼도 실제 축선과 표제 두 곳으로 범위를 식별한다',()=>{
+  const {data,sheet,text}=drawing();
+  sheet(0,'B-202A','PIT 평면도');
+  const missing=data.texts.find(t=>t.text==='X2');
+  missing.text='X';missing.position[0]-=80;
+  text('4',7280,10000);
+  const {sheets:[a]}=titleFields(data,today);
+  assert.equal(a.number,'B-202A');
+  assert.equal(a.title,'PIT 평면도');
+  assert.equal(a.scale,'1:100');
+  assert.ok(a.bounds[2]>7400);
+  data.texts=data.texts.filter(t=>t.text!=='Y1');
+  assert.equal(titleFields(data,today).sheets.length,0);
+});
+
+test('평면·PIT·두 방향 단면을 도면번호 순으로 배치하고 단면 기초와 축선을 함께 출력한다',()=>{
+  const {data,sheet,section}=drawing();
+  section(145000,-10000,'S-402','X');section(117000,-10000,'S-401');
+  sheet(-30000,'S-201B','피트층 평면도');
+  for(let i=0;i<4;i++)sheet(i*30000,'S-20'+(i+1),(i+1)+'층 평면도');
+  const before=structuredClone(data);
+  const {sheets,warnings}=titleFields(data,today);
+  assert.deepEqual(sheets.map(s=>s.number),['S-201','S-201B','S-202','S-203','S-204','S-401','S-402']);
+  assert.deepEqual(sheets.slice(-2).map(s=>s.title),['단면도-2','계단 단면도']);
+  assert.equal(warnings.filter(w=>/1:100.*1:150/.test(w)).length,2);
+  for(const [i,row] of sheets.entries()){
+    const [l,b,r,t]=row.bounds,n=Number(row.scale.slice(2));
+    assert.equal(n,i<5?100:150);
+    assert.ok((r-l)/n<=392&&(t-b)/n<=241);
+    for(const other of sheets.slice(0,i))assert.ok(l>other.bounds[2]||r<other.bounds[0]);
+    if(i<5)continue;
+    assert.ok(l<row.x&&r>row.x+18300&&b<row.y+2750&&b>row.y+1350&&t>row.y+35300);
+    assert.match(row.basis,/1:100.*1:150/);
+  }
+  assert.deepEqual(data,before);
+});
+
+test('단면의 불일치 축척, 높이 근거 누락 및 출력 용지 초과를 구분한다',()=>{
+  const {data,section}=drawing();
+  section(12000,4000,'A-301','X',40500);
+  assert.equal(titleFields(data,today).sheets[0].scale,'1:200');
+  data.texts.find(t=>t.text==='1/100').text='1:75';
+  assert.equal(titleFields(data,today).sheets.length,0);
+  data.texts=data.texts.filter(t=>t.text!=='1:75'&&t.text!=='지상2층');
+  assert.equal(titleFields(data,today).sheets.length,0);
+});
 
 test('한 장에 여러 층이 표시돼도 표제 한 개와 원본 도면번호 위치만 반환한다',()=>{
   const {data,text,sheet}=drawing();

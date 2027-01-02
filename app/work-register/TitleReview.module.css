@@ -38,7 +38,22 @@
 .preview dd {margin:0;align-self:end;font-size:clamp(.85rem,2.45cqi,1.06rem);font-weight:700;line-height:1.35}
 .saved {display:grid;gap:.4rem;padding:.7rem .85rem;border-radius:6px;background:#e0f2e7;color:#175845}
 .saved p {font-size:.78rem}
+.sequence {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(6rem,100%),1fr));gap:.35rem}
+.sequence button {display:grid;align-content:start;text-align:left;font-size:.8rem;background:#f3f8f5;color:#204a3b;gap:.1rem;padding:.48rem .6rem}
+.sequence button[aria-pressed=true] {background:#175845;color:white}
+.sequence button span {font-size:.71rem;font-weight:500}
+.plot {display:grid;grid-template-columns:1fr 1fr minmax(15rem,1.45fr);align-items:center;gap:.75rem;padding:.75rem;background:#f2f7f4;border-radius:6px}
+.plot figure {margin:0;min-width:0}
+.plot svg {width:100%;height:auto;display:block;background:white;border:1px solid #adc9bd}
+.plot figcaption {text-align:center;margin-top:.3rem;font-size:.72rem;color:#3c5c50}
+.plot>div {display:grid;gap:.18rem}
+.plot p {font-size:.78rem}
+.plot strong {color:#15553e}
+.plot strong[data-fit=false] {color:#983115}
+.saved>div {border-top:1px solid #b3d7c4;padding-top:.5rem}
 @container (max-width:610px){
+  .plot {grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}
+  .plot>div {grid-column:1/-1}
   .inputs {grid-template-columns:minmax(0,1fr)}
   .common,.seriesTools {grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   .common label:first-child {grid-column:1/-1}

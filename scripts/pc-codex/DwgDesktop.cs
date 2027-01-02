@@ -61,7 +61,7 @@ namespace LvLab {
             state.Font=new Font(Font,FontStyle.Bold);
             Controls.Add(state);
             var guide = new Label {
-                Text="표준 도곽 적용 시 ZYXCAD에서 원본과 도곽 DWG를 함께 여세요.\r\n사본은 문서\\Codex\\LV-LAB-DWG 폴더에 저장됩니다.",
+                Text="표준 도곽 적용 시 ZYXCAD에서 원본과 도곽 DWG를 함께 여세요.\r\nDWG 사본과 PDF는 문서\\Codex\\LV-LAB-DWG에 저장됩니다.",
                 ForeColor=Color.FromArgb(69,88,85)
             };
             guide.SetBounds(24,104,506,50);

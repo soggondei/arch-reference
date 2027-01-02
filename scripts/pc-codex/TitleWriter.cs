@@ -4,6 +4,8 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace LvLab
@@ -11,6 +13,16 @@ namespace LvLab
     internal sealed class TitleFitException : Exception
     {
         internal TitleFitException(string message) : base(message) {}
+    }
+
+    internal sealed class TitlePlotException : Exception
+    {
+        internal string Code {get;private set;}
+        internal TitlePlotException(string code) : base(code)
+        {
+            // Only public status codes can leave the PC, never a CAD message.
+            Code=code=="merge"||code=="media"?code:"plot";
+        }
     }
 
     internal sealed class TitleSheet
@@ -30,6 +42,7 @@ namespace LvLab
         internal double[] Bounds;
         internal TitleSheet[] Sheets;
         internal string[] Korean=new string[0];
+        internal string[] Captions=new string[0];
 
         static void Check(bool ok) { if(!ok)throw new FormatException(); }
         static double Num(object value)
@@ -80,11 +93,21 @@ namespace LvLab
                     crop[axis]<bounds[axis+2]&&crop[axis+2]>bounds[axis]);
             return row;
         }
+        static string[] Handles(object raw,int limit,HashSet<string> unique)
+        {
+            var ids=(object[])raw;
+            Check(ids.Length<=limit);
+            string[] result=ids.Cast<string>().ToArray();
+            foreach(string id in result)
+                Check(Regex.IsMatch(id,@"\A[A-Fa-f0-9]{1,16}\z")&&unique.Add(id.TrimStart('0')));
+            return result;
+        }
         static TitleInput FileInput(object raw,bool source)
         {
             var r=(Dictionary<string,object>)raw;
             bool repair=source&&r.ContainsKey("korean");
-            Check(r.Count==(source?(repair?6:5):4));
+            bool captions=source&&r.ContainsKey("captions");
+            Check(r.Count==(source?5:4)+(repair?1:0)+(captions?1:0));
             double total=Num(r["total"]);
             Check(total>=1&&total<=100000&&total==Math.Floor(total));
             var p=new TitleInput{Name=(string)r["name"],Stamp=(string)r["stamp"],Total=(int)total,
@@ -92,13 +115,9 @@ namespace LvLab
             Check(CadServer.Drawing(p.Name)&&!p.Name.StartsWith("LV-LAB_Sheet_",StringComparison.OrdinalIgnoreCase));
             Check(Regex.IsMatch(p.Stamp,@"\A[0-9a-f]{64}\z"));
             if(source){
-                if(repair){
-                    var ids=(object[])r["korean"];
-                    Check(ids.Length<=512);
-                    p.Korean=ids.Cast<string>().ToArray();
-                    Check(p.Korean.All(h=>Regex.IsMatch(h,@"\A[A-Fa-f0-9]{1,16}\z"))&&
-                        p.Korean.Distinct(StringComparer.OrdinalIgnoreCase).Count()==ids.Length);
-                }
+                var unique=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                if(repair)p.Korean=Handles(r["korean"],512,unique);
+                if(captions)p.Captions=Handles(r["captions"],24,unique);
                 object[] rows=(object[])r["sheets"];
                 Check(rows.Length>=1&&rows.Length<=12);
                 p.Sheets=rows.Select(row=>Sheet(row,p.Bounds)).ToArray();
@@ -127,14 +146,45 @@ namespace LvLab
     {
         internal static object Titles(string source,object[] plans)
         {
+            return PrepareTitles(source,plans,false);
+        }
+
+        internal static object Plot(string source,object[] plans)
+        {
+            return PrepareTitles(source,plans,true);
+        }
+
+        static object PrepareTitles(string source,object[] plans,bool plot)
+        {
             TitleInput[] data;
             try{data=TitleInput.Parse(source,plans);}catch{return Error("invalid");}
             object cad;
             try{cad=Marshal.GetActiveObject("ZYXCAD.Application");}catch{return Error("offline");}
-            return WriteTitles(cad,data,Folder);
+            return WriteTitles(cad,data,Folder,plot);
         }
 
-        static object WriteTitles(object application,TitleInput[] data,Func<string> folder)
+        // The plotter checks individual layouts and page count. Bind the final
+        // bytes to the completed merge, independently of the saved DWG digest.
+        static string PdfDigest(string path)
+        {
+            var info=new FileInfo(path);
+            if(!info.Exists||info.Length<16||info.Length>512L*1024*1024||
+                (info.Attributes&FileAttributes.ReparsePoint)!=0)throw new TitlePlotException("merge");
+            using(var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read))
+            using(var sha=SHA256.Create()){
+                var header=new byte[5];
+                if(stream.Read(header,0,5)!=5||Encoding.ASCII.GetString(header)!="%PDF-")throw new TitlePlotException("merge");
+                var end=new byte[Math.Min(1024L,stream.Length)];
+                stream.Seek(-end.Length,SeekOrigin.End);
+                if(stream.Read(end,0,end.Length)!=end.Length||
+                    !Encoding.ASCII.GetString(end).TrimEnd().EndsWith("%%EOF",StringComparison.Ordinal))
+                    throw new TitlePlotException("merge");
+                stream.Position=0;
+                return Convert.ToBase64String(sha.ComputeHash(stream));
+            }
+        }
+
+        static object WriteTitles(object application,TitleInput[] data,Func<string> folder,bool plot=false)
         {
             dynamic cad=application;
             string stage="source",dir=null;
@@ -165,7 +215,9 @@ namespace LvLab
                 stage="copy";
                 string id=DateTime.Now.ToString("yyyyMMdd_HHmmss",Inv)+"_"+Guid.NewGuid().ToString("N").Substring(0,8);
                 string name="LV-LAB_Sheet_"+id+".dwg",path=Path.Combine(dir,name),final=Path.Combine(root,name);
-                if(File.Exists(final))throw new IOException();
+                string pdfName=Path.ChangeExtension(name,".pdf"),pdf=Path.Combine(dir,pdfName),finalPdf=Path.Combine(root,pdfName);
+                string pdfStamp=null;
+                if(File.Exists(final)||(plot&&File.Exists(finalPdf)))throw new IOException();
                 using(var input=new FileStream(from,FileMode.Open,FileAccess.Read,FileShare.ReadWrite))
                 using(var output=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None))input.CopyTo(output);
                 if(Digest(path)!=basis.Stamp||!fresh())return Error("stale");
@@ -178,6 +230,13 @@ namespace LvLab
                     TitleDrawing.CheckSource((object)copy,basis);
                     stage="draw";
                     drawing.Draw((object)cad,(object)copy,path,template,basis,title);
+                    if(plot){
+                        stage="plot";
+                        if(!Owns((object)copy,path)||File.Exists(pdf))throw new IOException();
+                        drawing.Plot((object)cad,(object)copy,path,pdf);
+                        stage="merge";
+                        pdfStamp=PdfDigest(pdf);
+                    }
                     stage="save-copy";
                     // In paper space ZYXCAD can return the active dirty copy's
                     // state for background documents. Check the on-disk inputs
@@ -194,6 +253,7 @@ namespace LvLab
                 string digest=Digest(path);
                 if(digest==null||digest==basis.Stamp)throw new IOException();
                 if(!fresh())return Error("stale");
+                if(plot&&PdfDigest(pdf)!=pdfStamp)throw new TitlePlotException("merge");
                 File.Move(path,final);
                 published=true;
                 stage="verify";
@@ -201,13 +261,26 @@ namespace LvLab
                 drawing.Verify(opened,final);
                 if(Digest(final)!=digest)throw new IOException();
                 if(!fresh())return Error("partial");
+                if(plot){
+                    stage="publish-pdf";
+                    if(PdfDigest(pdf)!=pdfStamp)throw new IOException();
+                    File.Move(pdf,finalPdf);
+                    if(PdfDigest(finalPdf)!=pdfStamp)throw new IOException();
+                }
                 try{File.Delete(Path.ChangeExtension(path,".bak"));Directory.Delete(dir,false);}catch(IOException){}
+                if(plot)return new {kind="plot",source=basis.Name,template=title.Name,name,verified=true,
+                    count=basis.Sheets.Length,pdf=pdfName,pages=basis.Sheets.Length};
                 return new {kind="titles",source=basis.Name,template=title.Name,name,verified=true,count=basis.Sheets.Length};
             }catch(Exception e){
                 if(dir!=null)try{
-                    using(var writer=new StreamWriter(new FileStream(Path.Combine(dir,"failure.txt"),FileMode.CreateNew,FileAccess.Write,FileShare.Read)))
+                    using(var writer=new StreamWriter(new FileStream(Path.Combine(dir,"failure.txt"),FileMode.CreateNew,FileAccess.Write,FileShare.Read))){
                         writer.WriteLine(stage+" "+e.GetBaseException().HResult.ToString("X8",Inv)+" "+e);
+                        if(e is TitlePlotException&&!String.IsNullOrEmpty(e.Source))writer.WriteLine(e.Source);
+                    }
                 }catch{}
+                if(stage=="publish-pdf")return Error("partial");
+                if(e is TitlePlotException)return Error(((TitlePlotException)e).Code);
+                if(stage=="plot"||stage=="merge")return Error(stage);
                 return Error(e is TitleFitException?"fit":stage=="anchor"?"anchor":stage=="template"?"template":
                     stage=="verify"?"verify":published?"partial":"write");
             }

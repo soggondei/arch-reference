@@ -1,5 +1,5 @@
 // From repository root in PowerShell. Compile against a mock TitleDrawing.
-// $src = (Get-ChildItem scripts/pc-codex/*.cs -Exclude TitleDrawing.cs).FullName
+// $src = (Get-ChildItem scripts/pc-codex/*.cs -Exclude TitleDrawing.cs,TitlePlot.cs).FullName
 // $exe = Join-Path $env:TEMP ("title-test-" + [guid]::NewGuid() + ".exe")
 // & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /warnaserror /main:LvLab.TitleHarness /reference:Microsoft.CSharp.dll,System.Web.Extensions.dll,System.Drawing.dll,System.Windows.Forms.dll "/out:$exe" $src tests\pc-title-writer.cs
 // if ($LASTEXITCODE -eq 0) { try { & $exe } finally { Remove-Item -LiteralPath $exe } }
@@ -23,6 +23,7 @@ namespace LvLab {
     public void Save() {
         Saves++;
         if(Input||!Drawn||Closed)throw new InvalidOperationException();
+        if(TitleDrawing.Failure=="post-save")File.WriteAllText(Path.ChangeExtension(FullName,".pdf"),"%PDF-1.7\nAfter save\n%%EOF\n",Encoding.ASCII);
         File.AppendAllText(FullName,"checked");
     }
     public void Close(bool save) {
@@ -45,6 +46,7 @@ namespace LvLab {
  }
  internal sealed class TitleDrawing {
     internal static string Failure;
+    string stagedPdf;
     internal static void CheckSource(object document,TitleInput source) {
         if(Failure=="anchor")throw new InvalidOperationException();
     }
@@ -59,8 +61,24 @@ namespace LvLab {
         if(Failure=="write")doc.FullName=((FakeDocument)template).FullName;
         doc.Drawn=true;
     }
+    internal void Plot(object cad,object copy,string path,string pdf) {
+        var doc=(FakeDocument)copy;
+        if(doc.Input||doc.Saves>0||!doc.Drawn||doc.FullName!=path||Path.ChangeExtension(path,".pdf")!=pdf)
+            throw new InvalidOperationException();
+        stagedPdf=pdf;
+        if(Failure=="media"||Failure=="plot"||Failure=="merge")throw new TitlePlotException(Failure);
+        if(Failure=="private")throw new TitlePlotException("private driver details"){Source="private plugin message"};
+        if(Failure=="absent")return;
+        string content=Failure=="empty"?"":Failure=="truncated"?"%PDF-1.7\nIncomplete\n":
+            Failure=="invalid"?"%TXT-1.7\nNot PDF\n%%EOF\n":"%PDF-1.7\nMock output\n%%EOF\n";
+        File.WriteAllText(pdf,content,Encoding.ASCII);
+    }
     internal void Verify(object opened,string final) {
         var doc=(FakeDocument)opened;
+        if(stagedPdf!=null){
+            if(File.Exists(Path.ChangeExtension(final,".pdf")))throw new InvalidOperationException("PDF published before DWG verification");
+            if(Failure=="post-open")File.WriteAllText(stagedPdf,"%PDF-1.7\nAfter reopen\n%%EOF\n",Encoding.ASCII);
+        }
         if(doc.Input||doc.Drawn||doc.Saves>0||doc.FullName!=final||!File.ReadAllText(final).EndsWith("checked")||Failure=="verify")
             throw new InvalidOperationException();
     }
@@ -68,8 +86,8 @@ namespace LvLab {
  // Test-only peer of PlanWriter, using temporary files and a simulated
  // application. Never request a CAD session, start the server or use Folder().
  internal static partial class PlanWriter {
-    internal static object Simulate(object app,TitleInput[] inputs,string root){
-        return WriteTitles(app,inputs,()=>root);
+    internal static object Simulate(object app,TitleInput[] inputs,string root,bool plot=false){
+        return WriteTitles(app,inputs,()=>root,plot);
     }
  }
  internal static class TitleHarness {
@@ -97,6 +115,15 @@ namespace LvLab {
         Check(Accept(payload.Replace("\"sheets\"","\"korean\":[\"FF1\",\"1B\"],\"sheets\"")),"optional text handles");
         Check(!Accept(payload.Replace("\"sheets\"","\"korean\":[\"FF1\",\"ff1\"],\"sheets\"")),"duplicate text handles");
         Check(!Accept(payload.Replace("\"sheets\"","\"korean\":[\"..\"],\"sheets\"")),"bad text handle");
+        Check(Accept(payload.Replace("\"sheets\"","\"captions\":[\"FF1\",\"1B\"],\"sheets\"")),"optional scale handles");
+        Check(Accept(payload.Replace("\"sheets\"","\"captions\":[\"FF1\"],\"korean\":[\"1B\"],\"sheets\"")),"scale and Korean handles");
+        Check(!Accept(payload.Replace("\"sheets\"","\"captions\":[\"FF1\",\"ff1\"],\"sheets\"")),"duplicate scale handles");
+        Check(!Accept(payload.Replace("\"sheets\"","\"captions\":[\"FF1\"],\"korean\":[\"0ff1\"],\"sheets\"")),"duplicate across repairs");
+        Check(!Accept(payload.Replace("\"sheets\"","\"captions\":[\"..\"],\"sheets\"")),"bad scale handle");
+        Check(!Accept(payload.Replace("\"total\":1","\"captions\":[],\"total\":1")),"no repairs on template");
+        var handles=Enumerable.Range(1,25).Select(n=>n.ToString("X")).ToArray();
+        Check(Accept(payload.Replace("\"sheets\"","\"captions\":"+ser.Serialize(handles.Take(24))+",\"sheets\"")),"24 caption handles");
+        Check(!Accept(payload.Replace("\"sheets\"","\"captions\":"+ser.Serialize(handles)+",\"sheets\"")),"caption limit");
         foreach(var swap in new[]{new[]{"A-102","a-101"},new[]{"A1E","a1f"},new[]{"NTS","1:2001"},new[]{"NTS","1:0.1"},
             new[]{"NTS","1:2000.001"},new[]{"1:150.5","1:2:3"},new[]{"2024-02-29","2025-02-29"},new[]{"A1E","AXE"},
             new[]{"A.01","R 1"},new[]{"A.01","R012345678901"},new[]{"A-101","A+101"},new[]{"2층 평면도","잘못된\\n문자"},
@@ -137,7 +164,42 @@ namespace LvLab {
                 if(failure!="stale")Check(Directory.GetFiles(root,"failure.txt",SearchOption.AllDirectories).Length==1,"missing local diagnostic");
             }
         }
-        Console.WriteLine(count+" isolated title checks passed.");
+        var plots=new Dictionary<string,string>{{"media","media"},{"plot","plot"},{"merge","merge"},{"private","plot"},
+            {"absent","merge"},{"empty","merge"},{"invalid","merge"},{"truncated","merge"},{"post-save","merge"},
+            {"verify","verify"},{"post-open","partial"},{"stale","stale"},{"success",null}};
+        foreach(var scenario in plots){
+            var app=new FakeCAD();
+            app.Documents.docs.Add(a);app.Documents.docs.Add(b);
+            string root=Directory.CreateDirectory(Path.Combine(FolderPath,"plot-"+scenario.Key)).FullName;
+            TitleDrawing.Failure=scenario.Key;
+            var inputs=TitleInput.Parse(a.Name,(object[])ser.DeserializeObject(payload));
+            var response=ser.Serialize(PlanWriter.Simulate(app,inputs,root,true));
+            Check(a.Saves==0&&b.Saves==0&&!a.Closed&&!b.Closed,"plot touched open inputs");
+            a.Saved=true;b.Saved=true;
+            Check(PlanWriter.Fingerprint(a)==aStamp&&PlanWriter.Fingerprint(b)==bStamp,"plot changed original");
+            Check(!response.Contains("private")&&!response.Contains("lv-title-test-"),"plot error disclosed");
+            if(scenario.Value==null){
+                var output=Directory.GetFiles(root,"*.dwg").Single();
+                var pdf=Path.ChangeExtension(output,".pdf");
+                Check(Directory.GetDirectories(root).Length==0&&Directory.GetFiles(root).Length==2,"plot staging cleanup");
+                Check(File.ReadAllText(pdf).Contains("Mock output"),"PDF output");
+                Check(response.Contains("\"kind\":\"plot\"")&&response.Contains("\"verified\":true")&&
+                    response.Contains("\"count\":2")&&response.Contains("\"pages\":2"),response);
+                Check(response.Contains("\"name\":\""+Path.GetFileName(output)+"\"")&&
+                    response.Contains("\"pdf\":\""+Path.GetFileName(pdf)+"\""),"matching DWG/PDF names");
+                Check(app.Documents.Count==4&&app.Documents.Item(2).Closed&&app.Documents.Item(2).Saves==1,"plot copy lifecycle");
+            }else{
+                Check(response.Contains("\"code\":\""+scenario.Value+"\""),scenario.Key+" expected "+scenario.Value+" got "+response);
+                Check(Directory.GetFiles(root,"*.pdf").Length==0,"premature PDF publication");
+                if(scenario.Key!="verify"&&scenario.Key!="post-open")
+                    Check(Directory.GetFiles(root,"*.dwg").Length==0,"premature DWG publication");
+                if(scenario.Key!="stale")
+                    Check(Directory.GetFiles(root,"failure.txt",SearchOption.AllDirectories).Length==1,"missing plot diagnostic");
+                if(scenario.Key=="private")
+                    Check(File.ReadAllText(Directory.GetFiles(root,"failure.txt",SearchOption.AllDirectories).Single()).Contains("private plugin message"),"missing local plot source");
+            }
+        }
+        Console.WriteLine(count+" isolated title and plot checks passed.");
     }
  }
 }
