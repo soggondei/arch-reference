@@ -1,5 +1,12 @@
 # LV LAB DWG 연결
 
+## 06-18 출력 영역 자동 인식 및 A3 PDF 일괄 출력
+
+1. 업무대장 → 대지 검토에서 06-17 표제란을 인식한다. 평면은 축선과 표제, PIT 평면은 보이는 축선 기호와 두 표제, 단면은 상부 투영 축선과 층별 레벨, 도면명과 내부 축척을 대조한다. 개별 도면이 겹치거나 근거가 부족하면 보류한다.
+2. 출력할 도면을 선택하고 06-18에서 배치 영역과 순서를 검토한다. 기준은 가로 A3 420×297 mm, 최대 표시 영역 392×241 mm이다. 단면이 원도 축척으로 들어가지 않으면 조정한 출력 축척을 확인한다. 사본 모형의 해당 범위에 있는 독립된 SCALE 문자와 표제란은 선택한 축척으로 맞춘다. 이미지를 출력 용지에 채우는 설정은 사용하지 않는다. 한글이 깨지면 사본의 한글 글꼴 보정을 선택한다.
+3. ‘A3 PDF 일괄 출력’을 누르면 최대 12장까지 선택한 순서대로 ZYXCAD PDF 플로터로 출력한다. 표준 DWG 사본과 여러 쪽을 합친 PDF 한 파일을 문서 폴더의 `Codex\LV-LAB-DWG`에 같은 이름으로 저장한다. 이전 파일이나 원본을 덮어쓰지 않는다. PC의 PDF24 설치 폴더 또는 Program Files의 qpdf 설치 폴더에 있는 qpdf를 사용한다. 브라우저에서 실행 파일이나 출력 경로를 지정할 수 없다.
+4. 출력 중에는 ZYXCAD 명령과 탭 전환을 피한다. 페이지 수와 A3 크기, PDF 구조, 보존한 원본의 해시, 다시 연 DWG의 배치와 축척을 확인한다. 실패한 작업의 진단 정보는 PC 임시 작업 폴더에 남는다. 결과를 제출하기 전 도면 주석, 치수선, 글꼴, 선가중치와 여백을 검토한다.
+
 ## 06-17 LV LAB 표준 도곽과 표제란
 
 1. ZYXCAD에서 저장된 mm 단위 원본과 표준 도곽 DWG를 함께 연다. 표준 파일의 모형에는 원점 기준으로 가로 420 mm, 세로 297 mm인 `LVLAB_A3` 속성 블록 한 개가 있어야 한다. 삽입 축척은 자동 보정된다. 기존 모형과 동일한 이름의 표준 블록이나 LV617 전용 도면층이 이미 있으면 신규 사본 생성을 중지한다.
@@ -46,7 +53,7 @@ Windows에서 ZYXCAD와 같은 사용자 권한으로 실행하는 .NET Framewor
 Windows에서 이 폴더를 열고 다음 명령으로 x64 GUI 실행 파일을 만든다. 저장소에는 원본 코드만 관리한다.
 
 ```powershell
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /codepage:65001 /warnaserror /optimize+ /reference:System.dll,System.Core.dll,Microsoft.CSharp.dll,System.Web.Extensions.dll,System.Drawing.dll,System.Windows.Forms.dll /out:LvLabDwg.exe DwgDesktop.cs CadReader.cs CadServer.cs PlanInput.cs PlanDrawing.cs PlanWriter.cs Coordination.cs Volume.cs Support.cs Evidence.cs SheetReview.cs RevisionViews.cs ChangeDrawing.cs RedlineWriter.cs RedlineDrawing.cs RevisionWriter.cs RevisionDrawing.cs TitleWriter.cs TitleDrawing.cs
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /codepage:65001 /warnaserror /optimize+ /reference:System.dll,System.Core.dll,Microsoft.CSharp.dll,System.Web.Extensions.dll,System.Drawing.dll,System.Windows.Forms.dll /out:LvLabDwg.exe DwgDesktop.cs CadReader.cs CadServer.cs PlanInput.cs PlanDrawing.cs PlanWriter.cs Coordination.cs Volume.cs Support.cs Evidence.cs SheetReview.cs RevisionViews.cs ChangeDrawing.cs RedlineWriter.cs RedlineDrawing.cs RevisionWriter.cs RevisionDrawing.cs TitleWriter.cs TitleDrawing.cs TitlePlot.cs
 ```
 
 앱이 실행 중이라면 창에서 앱 종료를 누른 후 동일 PC의 LV LAB 연결 프로그램 폴더에 LvLabDwg.exe와 start-pc.ps1을 설치한다. paired-browser 파일은 해당 PC에서만 유지한다. 파일을 다른 PC로 옮기거나 공유하지 않는다. 수동으로 앱을 실행하면 최근 연결 기록을 확인할 수 있다. 기존 로그인 바로가기는 앱을 알림 영역에 시작한다.

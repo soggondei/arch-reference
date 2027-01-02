@@ -70,7 +70,8 @@ namespace LvLab
                 var prior = undelivered.Find(r => r.Browser == browser && r.Request == request);
                 if (prior != null) return prior;
             }
-            object result = op=="titleDwg" ? PlanWriter.Titles(source,plans) :
+            object result = op=="plotDwg" ? PlanWriter.Plot(source,plans) :
+                op=="titleDwg" ? PlanWriter.Titles(source,plans) :
                 op=="revisionDwg" ? PlanWriter.Revision(source,plans) :
                 op=="redlineDwg" ? PlanWriter.Redlines(source,plans) : PlanWriter.Write(source, plans);
             var reply = new SavedReply { Browser = browser, Request = request, Age = Stopwatch.StartNew(),
@@ -309,9 +310,10 @@ namespace LvLab
                 var job = parser.DeserializeObject(request) as Dictionary<string,object>;
                 if (job == null) throw new FormatException();
                 op = Value(job, "op");
-                if (length > (op=="titleDwg" ? MaxTitleInput : op=="revisionDwg" ? MaxRevisionInput : MaxWriteInput))
+                bool sheets = op == "titleDwg" || op == "plotDwg";
+                if (length > (sheets ? MaxTitleInput : op=="revisionDwg" ? MaxRevisionInput : MaxWriteInput))
                     throw new FormatException();
-                bool write = op == "planDwg" || op == "redlineDwg" || op == "revisionDwg" || op == "titleDwg";
+                bool write = op == "planDwg" || op == "redlineDwg" || op == "revisionDwg" || sheets;
                 name = Value(job, write ? "source" : "name");
                 scope = Value(job, "scope");
                 bool list = op == "list" && job.Count == 1;
@@ -323,7 +325,7 @@ namespace LvLab
                     object raw;
                     if (status || job.Count != 3 || !Drawing(name) || !job.TryGetValue("plans", out raw) ||
                         (plans = raw as object[]) == null) throw new FormatException();
-                    if(op=="revisionDwg"||op=="titleDwg"){
+                    if(op=="revisionDwg"||sheets){
                         if(plans.Length!=2)throw new FormatException();
                     }else if(op=="redlineDwg"){
                         if(plans.Length<1||plans.Length>8)throw new FormatException();
@@ -343,7 +345,7 @@ namespace LvLab
             }
             if (status)
             {
-                Reply(stream, "200 OK", new { version = 1, cad = 1, planDwg = 1, titleDwg = 1, busy = Volatile.Read(ref busy) != 0 }, true);
+                Reply(stream, "200 OK", new { version = 1, cad = 1, planDwg = 1, titleDwg = 1, plotDwg = 1, busy = Volatile.Read(ref busy) != 0 }, true);
                 return;
             }
             if (Interlocked.CompareExchange(ref busy, plans == null ? 1 : 2, 0) != 0)
@@ -394,7 +396,8 @@ namespace LvLab
 
             try
             {
-                Notify(op=="titleDwg" ? "표준 도곽과 표제란을 적용한 DWG 사본 생성 및 검증 중" :
+                Notify(op=="plotDwg" ? "표준 도곽 DWG 작성 및 PDF 일괄 출력 중" :
+                    op=="titleDwg" ? "표준 도곽과 표제란을 적용한 DWG 사본 생성 및 검증 중" :
                     op=="revisionDwg" ? "다층 개정 비교 사본 생성 및 검증 중" :
                     writing ? "평면 DWG 사본 생성 및 대조 중" : op == "list" ? "열린 도면 목록 조회 중" : "도면과 면적 읽는 중");
                 Reply(stream, "200 OK", null, true);
@@ -429,6 +432,7 @@ namespace LvLab
                     if (line.Contains("\"kind\":\"redlines\"")) message = "검토 DWG 사본 저장 및 재개방 검증 완료";
                     if (line.Contains("\"kind\":\"revision\"")) message = "다층 개정 비교 DWG 저장 및 재개방 검증 완료";
                     if (line.Contains("\"kind\":\"titles\"")) message = "표준 도곽 DWG 저장 및 재개방 검증 완료";
+                    if (line.Contains("\"kind\":\"plot\"")) message = "표준 도곽 DWG 검증 및 PDF 일괄 출력 완료";
                     if (line.Contains("\"kind\":\"error\"")) message = "CAD 상태를 확인하세요";
                     if (line.Contains("\"kind\":\"result\"")) message = "도면 분석 완료";
                     if (line.Contains("\"kind\":\"list\"")) message = "도면 목록 조회 완료";

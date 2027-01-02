@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
 
 const hooks=registerHooks({resolve:(s,c,n)=>n(s.startsWith('./')&&!s.endsWith('.ts')&&c.parentURL?.includes('/lib/')?s+'.ts':s,c)});
-const {prepareTitles,checkTitles,writeTitles}=await import('../lib/cad-titles.ts');
+const {prepareTitles,checkTitles,writeTitles,plotWindow,sheetOrder,scaleCaptions}=await import('../lib/cad-titles.ts');
 hooks.deregister();
 
 const prev=Object.getOwnPropertyDescriptor(globalThis,'localStorage'),fetcher=globalThis.fetch;
@@ -39,6 +39,82 @@ function base(count=2){
 const koreaToday=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10);
 const reply=(obj,type='application/x-ndjson; charset=utf-8',end='\n')=>new Response(JSON.stringify(obj)+end,{headers:{'Content-Type':type}});
 const ok={kind:'titles',name:'LV-LAB_Sheet_20270102_121314_fedcba09.dwg',source:base().name,template:frame().name,verified:true,count:1};
+const plot={...ok,kind:'plot',pdf:ok.name.replace('.dwg','.pdf'),pages:1};
+
+test('가로 A3 뷰포트의 원본 영역, 축척, 중심, 자동 맞춤과 초과 검증',()=>{
+  const row={bounds:[30000,-5000,50000,10000],scale:'1:100'};
+  const p=plotWindow(row);
+  assert.deepEqual([p.modelWidth,p.modelHeight,p.width,p.height,p.x,p.y,p.fits],
+    [20000,15000,200,150,113.5,64,true]);
+  assert.equal(plotWindow({...row,scale:'1:50'}).fits,false);
+  assert.equal(plotWindow({...row,scale:'1:0'}).valid,false);
+  const auto=plotWindow({...row,scale:'NTS'});
+  assert.ok(auto.fits&&Math.abs(auto.height-241)<.00001);
+  assert.equal(plotWindow({bounds:[0,0,39200,24100],scale:'1:100'}).fits,true);
+});
+test('도면번호 순서로 시작하고 수정한 출력 순서대로 7장의 도곽과 PDF를 요청',async()=>{
+  const a=base(7);
+  const codes=['A-104','A-101A','A-101','A-107','A-103','A-109','A-102'];
+  a.texts.filter(t=>t.text.startsWith('A-')).forEach((t,i)=>{t.text=codes[i];});
+  const report=prepareTitles(a,frame());
+  assert.deepEqual(report.sheets.map(s=>s.number),['A-101','A-101A','A-102','A-103','A-104','A-107','A-109']);
+  assert.ok(sheetOrder({number:'A-9'},{number:'A-10'})<0);
+  const selection=[...report.sheets].reverse();
+  let payload;
+  globalThis.fetch=async(url,options)=>{payload=JSON.parse(options.body);return reply({...plot,count:7,pages:7});};
+  assert.deepEqual(await writeTitles(report,selection,true,true),{name:plot.name,verified:true,count:7,pdf:plot.pdf,pages:7});
+  assert.equal(payload.op,'plotDwg');
+  assert.deepEqual(payload.plans[0].sheets.map(row=>row[0]),selection.map(row=>row.number));
+  assert.ok(Array.isArray(payload.plans[0].korean));
+  assert.ok(!Object.hasOwn(payload.plans[0],'captions'));
+  assert.deepEqual(Object.keys(payload.plans[1]).sort(),['bounds','name','stamp','total']);
+});
+test('도곽과 PDF 모두 선택 구역 안의 SCALE 표기만 최대 24개 전송',async()=>{
+  const a=base();
+  const label=(handle,text,x)=>a.texts.push({handle,text,position:[x,2300],layer:'TEXT'});
+  label('F001','  sCaLe = 1 / 100.25  ',700);
+  label('f001','SCALE:1:100',700);
+  label('F002','SCALE 1/100',30000);
+  label('F003','종합 SCALE 1/100',700);
+  label('F004','SCALE 1/100 mm',700);
+  label('F005','SCALE 1/100',60000);
+  label('F006','SCALE 1/100.0001',700);
+  label('F007','1:100',700);
+  label('F008','SCALE : 1:200',700);
+  label('not-a-handle','SCALE 1/100',700);
+  for(let i=0;i<25;i++)label((0xab00+i).toString(16),'SCALE 1/100',31000+i);
+  a.total=a.shapes.length+a.texts.length;
+  const report=prepareTitles(a,frame());
+  const [first,second]=report.sheets,selected=[{...first,scale:'1:150'}];
+  assert.deepEqual(scaleCaptions(report,selected),['F001','F008']);
+  assert.equal(scaleCaptions(report,[second]).length,24);
+  let payload;
+  for(const pdf of [false,true]){
+    globalThis.fetch=async(url,options)=>{payload=JSON.parse(options.body);return reply(pdf?plot:ok);};
+    await writeTitles(report,selected,false,pdf);
+    assert.deepEqual(payload.plans[0].captions,['F001','F008']);
+    assert.equal(payload.plans[0].sheets[0][3],'1:150');
+    assert.ok(!Object.hasOwn(payload.plans[0],'korean'));
+    assert.ok(!Object.hasOwn(payload.plans[1],'captions'));
+    await writeTitles(report,[second],true,pdf);
+    assert.equal(payload.plans[0].captions.length,24);
+    assert.ok(payload.plans[0].captions.includes('F002'));
+  }
+});
+test('일괄 출력 결과의 파일명·종류·페이지 수와 플로터 오류 검증',async()=>{
+  const report=prepareTitles(base(),frame()),one=[report.sheets[0]];
+  for(const bad of [{kind:'titles'},{pages:0},{pages:2},{pages:'1'},{pdf:undefined},{pdf:'../'+plot.pdf},
+    {pdf:plot.pdf.replace('fedcba09','fedcba01')},{verified:false},{count:2},{source:'other.dwg'}]){
+    globalThis.fetch=async()=>reply({...plot,...bad});
+    await assert.rejects(writeTitles(report,one,false,true));
+  }
+  globalThis.fetch=async()=>reply(plot);
+  await assert.rejects(writeTitles(report,one));
+  for(const [code,pattern] of [['plot',/플로터/],['merge',/합치지/],['media',/용지/]]){
+    globalThis.fetch=async()=>reply({kind:'error',code});
+    await assert.rejects(writeTitles(report,one,false,true),pattern);
+  }
+});
 
 test('평면별 6개 항목, 한국 작성일 및 제외된 객체 경고',()=>{
   const a=base(),t=frame(),today=koreaToday();

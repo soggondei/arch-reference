@@ -6,7 +6,7 @@ using System.Linq;
 
 namespace LvLab
 {
-    internal sealed class TitleDrawing
+    internal sealed partial class TitleDrawing
     {
         static readonly CultureInfo Inv=CultureInfo.InvariantCulture;
         static void Require(bool test,string msg)
@@ -166,6 +166,12 @@ namespace LvLab
                         xy[0]>=s.Bounds[0]&&xy[1]>=s.Bounds[1]&&xy[0]<=s.Bounds[2]&&xy[1]<=s.Bounds[3]),"text outside sheet");
                     labels.Add(handle,value);
                     text.StyleName=KoreanStyle;
+                    // Malgun is wider than the narrow legacy SHX notes. Keep
+                    // their original insertion points and vertical sizes.
+                    if(kind=="AcDbText"&&value.Length>=4&&String.Equals((string)text.Layer,"TEX",StringComparison.OrdinalIgnoreCase)){
+                        double width=text.ScaleFactor;
+                        if(width>0.6)text.ScaleFactor=Math.Max(0.6,width*0.74);
+                    }
                     text.Update();
                 }
                 Require((string)text.StyleName==KoreanStyle&&(string)text.TextString==labels[handle],"model label");
@@ -196,6 +202,7 @@ namespace LvLab
             dynamic doc=copy,app=application;
             doc.Activate();
             ModelLabels(copy,true);
+            MatchScales(copy,true);
             Require(!Exists((object)doc.Blocks,Frame)&&!Exists((object)doc.Blocks,"LVLAB_LOGO")&&
                     !Exists((object)doc.Layers,ViewLayer),"existing standard");
             dynamic layer=doc.Layers.Add(ViewLayer);
@@ -252,6 +259,7 @@ namespace LvLab
             Require(PlanWriter.Owns(opened,final)&&pages.Count==original.Sheets.Length,"reopen");
             CheckSource(opened,original);
             ModelLabels(opened,false);
+            MatchScales(opened,false);
             dynamic doc=opened;
             foreach(var page in pages){
                 dynamic layout=doc.Layouts.Item(page.Layout);

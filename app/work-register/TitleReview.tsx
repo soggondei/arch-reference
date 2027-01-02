@@ -1,7 +1,7 @@
 'use client';
 
 import {useEffect,useRef,useState} from 'react';
-import {prepareTitles,checkTitles,writeTitles,type TitleSet,type TitleFields} from '@/lib/cad-titles';
+import {prepareTitles,checkTitles,writeTitles,plotWindow,sheetOrder,scaleCaptions,type TitleSet,type TitleFields} from '@/lib/cad-titles';
 import base from './CrossReview.module.css';
 import s from './TitleReview.module.css';
 
@@ -12,27 +12,56 @@ const common=['project','date','revision'] as const;
 const individual=['title','number','scale'] as const;
 const errorText=(e:unknown)=>e instanceof Error?e.message:'PC 연결 상태와 도면을 확인하세요.';
 
-// Pick one plan per above-ground floor before including repeated plans or details.
-function orderSheets(sheets:TitleFields[]){
-  const floors=new Map<number,TitleFields>(),plans:TitleFields[]=[],other:TitleFields[]=[];
-  for(const row of sheets){
-    const title=row.title.toUpperCase().replace(/\s/g,'');
-    if(!/평면|PLAN/.test(title)){other.push(row);continue;}
-    const floor=Number(title.match(/(?:^|[^\dB])0*([1-9]\d{0,2})(?:층|F)/)?.[1]);
-    if(floor&&!/지하|천장|천정|상세|확대|구조|설비|부분/.test(title)&&!floors.has(floor))floors.set(floor,row);
-    else plans.push(row);
-  }
-  return [...[...floors.keys()].sort((a,b)=>a-b).map(n=>floors.get(n)!),...plans,...other];
+const mm=(v:number)=>v.toLocaleString('ko-KR',{maximumFractionDigits:2});
+
+function PlotPreview({rows,current}:{rows:TitleFields[];current:TitleFields}){
+  const {modelWidth,modelHeight,valid,width,height,x,y,fits}=plotWindow(current);
+  const left=Math.min(...rows.map(r=>r.bounds[0])),bottom=Math.min(...rows.map(r=>r.bounds[1]));
+  const right=Math.max(...rows.map(r=>r.bounds[2])),top=Math.max(...rows.map(r=>r.bounds[3]));
+  const zoom=Math.min(388/(right-left),265/(top-bottom));
+  const dx=(420-(right-left)*zoom)/2,dy=(297-(top-bottom)*zoom)/2;
+  const [x0,y0,x1,y1]=current.bounds;
+  return <div className={s.plot}>
+    <figure>
+      <svg viewBox="0 0 420 297" role="img" aria-label={current.number+' 원본에서 인식한 범위'}>
+        {rows.map(r=><rect key={r.handle} x={dx+(r.bounds[0]-left)*zoom} y={dy+(top-r.bounds[3])*zoom}
+          width={(r.bounds[2]-r.bounds[0])*zoom} height={(r.bounds[3]-r.bounds[1])*zoom}
+          fill={r===current?'#26705b':'#deebe5'} stroke="#527b6b" strokeWidth="1.5"/>)}
+      </svg>
+      <figcaption>원본 내 위치 · {rows.length}장</figcaption>
+    </figure>
+    <figure>
+      <svg viewBox="0 0 420 297" role="img" aria-label={current.number+' A3 출력 범위'}>
+        <rect x="17.5" y="18.5" width="392" height="241" stroke="#729b8e" strokeDasharray="7 4" fill="#f5f9f7"/>
+        {valid&&<rect x={x} y={y} width={width} height={height} strokeWidth="2"
+          fill={fits?'#c0e2d5':'#f9d6c5'} stroke={fits?'#185440':'#963219'}/>}
+        <path d="M17.5 264H409.5V286H17.5ZM255 264V286M330 264V286" stroke="#729b8e" fill="none"/>
+      </svg>
+      <figcaption>A3 가로 · 420 × 297 mm</figcaption>
+    </figure>
+    <div>
+      <strong data-fit={fits}>{valid?fits?'출력 범위 적합':'도곽 범위 초과':'축척 확인 필요'}</strong>
+      <p>원본 영역 {mm(modelWidth)} × {mm(modelHeight)} mm</p>
+      <p>인쇄 영역 {valid?mm(width)+' × '+mm(height)+' mm':'미정'}</p>
+      <p>도곽 내부 한도 392 × 241 mm</p>
+      <details>
+        <summary>원본 좌표 확인 (mm)</summary>
+        <p>좌하단 X {mm(x0)} · Y {mm(y0)}</p>
+        <p>우상단 X {mm(x1)} · Y {mm(y1)}</p>
+      </details>
+    </div>
+  </div>;
 }
 
 function Editor({report,writing,setWriting}:{report:TitleSet;writing:boolean;setWriting:(v:boolean)=>void}){
-  const [initial]=useState(()=>orderSheets(report.sheets));
+  const initial=report.sheets;
   const [rows,setRows]=useState(initial);
   const [chosen,select]=useState(()=>initial.slice(0,cap).map((_,i)=>i));
   const [active,focus]=useState(0);
   const [useKorean,setKorean]=useState(false);
   const [error,fail]=useState('');
-  const [copies,save]=useState<{key:string;name:string;numbers:string[]}[]>([]);
+  const [copies,save]=useState<{key:string;name:string;numbers:string[];pdf?:string}[]>([]);
+  const [plotting,setPlotting]=useState(false);
   const lock=useRef(false);
   const pattern=initial[0].number.match(/^(.*?)(\d{1,6})$/);
   const [prefix,setPrefix]=useState(pattern?.[1]??'A-');
@@ -42,6 +71,9 @@ function Editor({report,writing,setWriting}:{report:TitleSet;writing:boolean;set
   const issues=selection.length?checkTitles(report,selection):['도곽을 적용할 도면을 한 장 이상 선택하세요.'];
   const key=JSON.stringify({selection,useKorean});
   const previous=copies.find(c=>c.key===key);
+  const plotted=copies.find(c=>c.key===key&&c.pdf);
+  const page=chosen.indexOf(active);
+  const captions=scaleCaptions(report,selection).length;
   const current=rows[active];
   const mixed=common.filter(k=>selection.some(r=>r[k]!==selection[0][k]));
   const serial=selection.map((_,n)=>prefix+(+start+n).toString().padStart(+digits,'0'));
@@ -58,17 +90,22 @@ function Editor({report,writing,setWriting}:{report:TitleSet;writing:boolean;set
     if(!chosen.includes(active))focus(chosen[0]);
   }
   function choose(indices:number[]){
-    select(indices.sort((a,b)=>a-b));fail('');
+    select(indices);fail('');
     if(indices.length&&!indices.includes(active))focus(indices[0]);
   }
-  async function generate(){
-    if(lock.current||writing||previous||issues.length)return;
-    lock.current=true;setWriting(true);fail('');
+  function move(delta:number){
+    const next=[...chosen];
+    next.splice(page,1);next.splice(page+delta,0,active);
+    choose(next);
+  }
+  async function generate(pdf:boolean){
+    if(lock.current||writing||(pdf?plotted:previous)||issues.length)return;
+    lock.current=true;setWriting(true);setPlotting(pdf);fail('');
     try{
-      const result=await writeTitles(report,selection,useKorean);
-      if(!result.verified||!result.name||result.count!==selection.length)
+      const result=await writeTitles(report,selection,useKorean,pdf);
+      if(!result.verified||!result.name||result.count!==selection.length||(pdf&&(!result.pdf||result.pages!==selection.length)))
         throw new Error('저장한 사본의 표제란 수를 검증하지 못했습니다. ZYXCAD에서 결과를 확인하세요.');
-      save(prev=>[{key,name:result.name,numbers:selection.map(r=>r.number)},...prev]);
+      save(prev=>[{key,name:result.name,pdf:result.pdf,numbers:selection.map(r=>r.number)},...prev]);
     }catch(e){fail(errorText(e));}
     finally{lock.current=false;setWriting(false);}
   }
@@ -76,12 +113,12 @@ function Editor({report,writing,setWriting}:{report:TitleSet;writing:boolean;set
     <div className={base.head}>
       <h4>표제란 편집 · {chosen.length} / {rows.length}장 선택</h4>
       <div className={base.tools}>
-        <button type="button" disabled={writing} onClick={()=>choose(rows.slice(0,cap).map((_,i)=>i))}>추천 선택</button>
+        <button type="button" disabled={writing} onClick={()=>choose(rows.slice(0,cap).map((_,i)=>i))}>{rows.length>cap?'앞 12장 선택':'전체 선택'}</button>
         <button type="button" disabled={writing||!chosen.length} onClick={()=>choose([])}>선택 해제</button>
         <button type="button" disabled={writing||rows===initial} onClick={()=>{setRows(initial);fail('');}}>인식값 복원</button>
       </div>
     </div>
-    <p>지상층 평면도부터 한 번에 최대 {cap}장을 선택합니다. 사본에 포함할 도면을 확인하세요.</p>
+    <p>도면번호 순으로 한 번에 최대 {cap}장까지 선택합니다. 아래에서 PDF 출력 순서를 조정할 수 있습니다.</p>
     {!!report.warnings.length&&<div className={base.notice}>
       <p>{report.warnings[0]}</p>
       {report.warnings.length>1&&<details><summary>추가 확인 사항 {report.warnings.length-1}건</summary>
@@ -110,7 +147,7 @@ function Editor({report,writing,setWriting}:{report:TitleSet;writing:boolean;set
       </div>
       {!validPrefix?<p role="alert">접두어에 한글, 영문, 숫자, 점, 밑줄, 붙임표만 사용하고 도면번호는 전체 24자 이내로 맞춰 주세요.</p>:
         !valid?<p role="alert">시작 번호와 마지막 번호가 자릿수 안에 들어오는지 확인하세요.</p>:!!chosen.length&&
-        <p>표 순서대로 번호를 바꿉니다. {serial.join(' · ')}</p>}
+        <p>출력 순서대로 번호를 바꿉니다. {serial.join(' · ')}</p>}
     </details>
     <div className={s.table} role="region" tabIndex={0} aria-label="도면별 편집 목록">
       <table aria-label="도면별 표제란">
@@ -135,9 +172,32 @@ function Editor({report,writing,setWriting}:{report:TitleSet;writing:boolean;set
       </table>
     </div>
     <div className={base.head}>
-      <strong>{active+1}번 표기 미리보기 · {chosen.includes(active)?'사본에 포함':'선택 안 함'}</strong>
+      <h4>06-18 출력 영역 자동 인식 · A3 PDF 일괄 출력</h4>
+      <button type="button" disabled={writing||chosen.length<2}
+        onClick={()=>choose([...chosen].sort((a,b)=>sheetOrder(rows[a],rows[b])))}>도면번호순 정렬</button>
+    </div>
+    {!!selection.length&&<>
+      <div className={s.sequence} role="group" aria-label="PDF 출력 순서">
+        {chosen.map((index,i)=><button type="button" key={index} aria-pressed={active===index} title={rows[index].title}
+          onClick={()=>focus(index)}><span>{i+1}쪽</span>{rows[index].number||'미입력'}</button>)}
+      </div>
+      <div className={base.head}>
+        <div className={base.tools}>
+          <button type="button" disabled={page<1} onClick={()=>focus(chosen[page-1])}>이전 쪽</button>
+          <strong>{page<0?'출력 제외':(page+1)+' / '+selection.length+'쪽'}</strong>
+          <button type="button" disabled={page>=selection.length-1} onClick={()=>focus(chosen[page+1])}>다음 쪽</button>
+        </div>
+        <div className={base.tools}>
+          <button type="button" disabled={writing||page<1} onClick={()=>move(-1)}>한 쪽 앞으로</button>
+          <button type="button" disabled={writing||page<0||page>=selection.length-1} onClick={()=>move(1)}>한 쪽 뒤로</button>
+        </div>
+      </div>
+    </>}
+    <div className={base.head}>
+      <strong>{current.number} · {current.title}{page<0?' · 선택 안 함':''}</strong>
       <span>원본 객체 #{current.handle}</span>
     </div>
+    <PlotPreview rows={rows} current={current}/>
     <dl className={s.preview} aria-label="표제란 미리보기">
       {(Object.keys(messages) as (keyof typeof messages)[]).map(k=><div key={k}>
         <dt>{messages[k]}</dt><dd>{current[k]||'입력 필요'}</dd>
@@ -147,6 +207,7 @@ function Editor({report,writing,setWriting}:{report:TitleSet;writing:boolean;set
       <p>{current.basis}</p>
       <p>{[...common,...individual].map(k=>messages[k]+' '+(initial[active][k]||'없음')).join(' · ')}</p>
     </details>
+    {captions>0&&<p>사본의 출력 범위 안 SCALE 문자 {captions}개도 선택한 축척으로 맞춥니다.</p>}
     {selection.some(r=>r.scale==='NTS')&&<p className={base.notice}>NTS로 표시한 도면은 도곽에 맞춰 크기를 조정합니다. 출력물에서 길이를 재야 한다면 축척을 지정하세요.</p>}
     <div className={base.picker}>
       <label className={base.check}>
@@ -159,16 +220,24 @@ function Editor({report,writing,setWriting}:{report:TitleSet;writing:boolean;set
     {!!issues.length&&<div className={base.notice} role="alert">
       {issues.map((v,i)=><p key={i}>{v}</p>)}
     </div>}
+    <p>PDF 일괄 출력은 도곽을 적용한 DWG 사본과 선택한 {selection.length}장을 순서대로 묶은 A3 PDF 한 파일을 함께 만듭니다.</p>
     <div className={base.tools}>
-      <button type="button" className="primary" disabled={writing||!!issues.length||!!previous} onClick={()=>void generate()}>도곽 적용 DWG 사본 생성</button>
-      {writing?<span role="status">사본에 도곽을 적용하고 표제란을 확인합니다…</span>:
-        previous?<span>같은 내용으로 저장한 사본이 있습니다.</span>:<span>선택 {selection.length}장 · 원본 유지</span>}
+      <button type="button" disabled={writing||!!issues.length||!!previous} onClick={()=>void generate(false)}>도곽 적용 DWG 사본 생성</button>
+      <button type="button" className="primary" disabled={writing||!!issues.length||!!plotted} onClick={()=>void generate(true)}>A3 PDF 일괄 출력</button>
     </div>
+    {writing?<div className={base.tools} role="status">
+      <progress className={s.progress} aria-label={plotting?'PDF 일괄 출력 중':'DWG 사본 생성 중'}/>
+      <span>{plotting?'ZYXCAD에서 도곽을 적용하고 '+selection.length+'장을 PDF로 출력합니다.':'사본에 도곽을 적용하고 표제란을 확인합니다.'} 완료될 때까지 도면을 열어 두세요.</span>
+    </div>:previous&&<p>같은 설정으로 {plotted?'DWG와 PDF를':'DWG 사본을'} 저장했습니다.</p>}
     {error&&<p className={base.notice} role="alert">{error}</p>}
     {!!copies.length&&<div role="status" className={s.saved}>
       <strong>DWG 사본 {copies.length}개 저장·검증 완료</strong>
       <p>문서 폴더의 Codex\LV-LAB-DWG에 저장했습니다. ZYXCAD 하단의 LV617-도면번호 배치 탭에서 각 도면을 확인하세요.</p>
-      {copies.map(c=><div key={c.name}>{c.name}<p>{c.numbers.length}장 · {c.numbers.join(' · ')}</p></div>)}
+      {copies.map(c=><div key={c.name}>
+        {c.pdf&&<strong>A3 PDF {c.numbers.length}쪽 · {c.pdf}</strong>}
+        <div>DWG · {c.name}</div>
+        <p>{c.numbers.length}장 · {c.numbers.join(' → ')}</p>
+      </div>)}
     </div>}
   </div>;
 }
@@ -237,6 +306,7 @@ export default function TitleReview(){
       <button type="button" disabled={busy} onClick={()=>void run(true)}>열린 DWG 불러오기</button>
     </div>
     <p>ZYXCAD에서 원본과 LVLAB_A3 블록이 담긴 표준 도곽 DWG를 함께 열어 두세요. 사본에 도면별 A3 배치 탭을 추가하고 첫 번째 비고란에 도면번호와 개정번호를 기록합니다.</p>
+    {!report&&<p><strong>06-18 출력 영역 자동 인식 · A3 PDF 일괄 출력</strong>　표제란을 인식하면 도면별 출력 범위와 순서를 확인할 수 있습니다.</p>}
     {!!files.length&&<div className={base.picker}>
       <div className={s.inputs}>
         <label>원본 DWG<select aria-label="원본 DWG" disabled={busy} value={source} title={source} onChange={e=>{reset();setSource(e.target.value);}}>
@@ -259,6 +329,6 @@ export default function TitleReview(){
     {info&&<p role="status">{info}</p>}
     {error&&<p role="alert" className={base.notice}>{error}</p>}
     {report&&<Editor report={report} writing={writing} setWriting={setWriting}/>}
-    <p className={base.foot}>원본과 표준 도곽은 그대로 유지합니다. 미리보기는 표기 내용만 보여 줍니다. 실제 배치와 출력 축척은 ZYXCAD 사본에서 확인하세요.</p>
+    <p className={base.foot}>원본과 표준 도곽은 그대로 유지합니다. 미리보기는 도면의 위치와 출력 영역을 도식화합니다. 실제 선과 문자는 ZYXCAD 사본이나 PDF에서 확인하세요.</p>
   </section>;
 }
