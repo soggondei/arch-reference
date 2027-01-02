@@ -16,7 +16,7 @@ export type CadScan = {
 };
 export type CadChoice = {value:string;source:string;text:string;details:string[]};
 export type CadListing = {active:string;documents:{name:string}[]};
-type Job = {op:'list'} | {op:'scan';name:string;scope:CadScan['scope']};
+type Job = {op:'list'} | {op:'scan';name:string;scope:CadScan['scope']} | {op:'revisionScan';name:string;scope:'model'};
 type Progress = (count:number,total:number)=>void;
 
 const messages: Record<string,string> = {
@@ -41,7 +41,7 @@ function listing(data: Record<string,unknown>):CadListing {
   return {documents:docs,active:docs.some(d=>d.name===data.active)?data.active:''};
 }
 
-function result(data:Record<string,unknown>,job:Extract<Job,{op:'scan'}>,expected:number):CadScan {
+function result(data:Record<string,unknown>,job:Exclude<Job,{op:'list'}>,expected:number):CadScan {
   const {name,scope,total,units,shapes,texts,skippedOpen,failed,omitted,readAt}=data;
   if(data.kind!=='result'||name!==job.name||scope!==job.scope||!count(total)||total!==expected||
     !(units===null||count(units,65535))||!count(skippedOpen,total)||!count(failed,total)||!count(omitted)||
@@ -85,15 +85,17 @@ function result(data:Record<string,unknown>,job:Extract<Job,{op:'scan'}>,expecte
   // Old connectors provide no evidence about open wall lines. An empty
   // array from a new connector means it found no supported linework.
   const {openPaths,openPathSkipped}=data;
+  const revision=job.op==='revisionScan';
+  if(revision&&(openPaths===undefined||openPathSkipped===undefined))invalid();
   if(openPaths!==undefined){
-    if(!Array.isArray(openPaths)||openPaths.length>3500||shapes.length+texts.length+openPaths.length>total||
+    if(!Array.isArray(openPaths)||openPaths.length>(revision?24000:3500)||shapes.length+texts.length+openPaths.length>total||
       (openPathSkipped!==undefined&&(!count(openPathSkipped,total)||openPathSkipped>omitted)))invalid();
     let vertices=0;
     scan.openPaths=openPaths.map((v:unknown):CadPath=>{
       if(!dict(v)||!Array.isArray(v.points)||v.points.length<2||v.points.length>96||!v.points.every(point))invalid();
       vertices+=v.points.length;
       const id=entity(v);
-      if(vertices>16000||!id.layer.trim()||/[\x00-\x1f]/.test(id.layer))invalid();
+      if(vertices>(revision?120000:16000)||!id.layer.trim()||/[\x00-\x1f]/.test(id.layer))invalid();
       const points=v.points;
       if(points.some(([x,y],i)=>i>0&&x===points[i-1][0]&&y===points[i-1][1]))invalid();
       return {...id,points};
@@ -132,7 +134,7 @@ async function request(job:Job,signal:AbortSignal,progress?:Progress) {
           if(Object.hasOwn(hints,d.reason))throw new Error(hints[d.reason]+' 명령을 마친 뒤 대상 도면을 다시 대조하세요.');
         }
         if(d.kind==='error')throw new Error(typeof d.code==='string'&&Object.hasOwn(messages,d.code)?messages[d.code]:messages.read);
-        if(d.kind==='begin'&&job.op==='scan'&&total<0&&d.name===job.name&&count(d.total)){
+        if(d.kind==='begin'&&job.op!=='list'&&total<0&&d.name===job.name&&count(d.total)){
           total=d.total;progress?.(0,total);
         }else if(d.kind==='progress'&&total>=0&&count(d.processed,total)&&d.processed>=done){
           done=d.processed;progress?.(done,total);
@@ -152,6 +154,10 @@ export async function cadDocuments(signal:AbortSignal):Promise<CadListing> {
 export async function cadScan(name:string,scope:CadScan['scope'],signal:AbortSignal,progress:Progress):Promise<CadScan> {
   if(!validName(name))invalid();
   return await request({op:'scan',name,scope},signal,progress) as CadScan;
+}
+export async function cadRevisionScan(name:string,signal:AbortSignal,progress?:Progress):Promise<CadScan> {
+  if(!validName(name))invalid();
+  return await request({op:'revisionScan',name,scope:'model'},signal,progress) as CadScan;
 }
 
 export function cadLabels(scan:CadScan) {

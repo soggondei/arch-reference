@@ -62,7 +62,7 @@ namespace LvLab
             tests++;
         }
 
-        private static object Read(Drawing d, Action<Drawing> during, Action<Drawing> verify = null, bool selection = false)
+        private static object Read(Drawing d, Action<Drawing> during, Action<Drawing> verify = null, bool selection = false, bool revision = false)
         {
             int begins = 0, processed = 0;
             bool repeat = false;
@@ -84,7 +84,10 @@ namespace LvLab
                     if (verify != null) verify(d);
                 }
             };
-            var value = Scan.Invoke(null, new object[] { d, d.Name, selection ? "selection" : "model", progress });
+            var value = revision
+                ? typeof(CadReader).GetMethod("ScanCore",BindingFlags.Static | BindingFlags.NonPublic)
+                    .Invoke(null,new object[]{d,d.Name,"model",progress,true})
+                : Scan.Invoke(null, new object[] { d, d.Name, selection ? "selection" : "model", progress });
             Assert(begins == 1, "one begin");
             return value;
         }
@@ -115,6 +118,14 @@ namespace LvLab
             var plain = Sample();
             dynamic ok = Read(plain, d => { });
             Assert(ok.kind == "result" && !ok.revalidated && plain.ModelSpace.Calls == 4, "stable fast path");
+            var diff=Sample();
+            foreach(var name in new[]{"A-WID","DOR","0","A-DIM","LV615-OLD","LV616-PIN","축선"})
+                diff.ModelSpace.Rows.Add(new Entity{ObjectName="AcDbLine",Layer=name,Handle=(diff.ModelSpace.Count+1).ToString("X")});
+            dynamic old=Read(diff,d=>{});
+            dynamic expanded=Read(diff,d=>{},revision:true);
+            Assert(old.openPaths.Count==1 && expanded.openPaths.Count==4, "revision linework and layer exclusions");
+            dynamic stale=Read(diff,Drift,d=>d.ModelSpace.Rows[4].EndPoint[1]++,revision:true);
+            Assert(stale.kind=="error" && stale.reason=="data", "changed window in second pass");
             var large = Sample();
             for (int i = 5; i <= 1674; i++) large.ModelSpace.Rows.Add(new Entity { Handle = i.ToString("X") });
             ok = Read(large, Drift, d=>d.Modified=24);

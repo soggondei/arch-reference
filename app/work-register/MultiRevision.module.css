@@ -1,0 +1,40 @@
+.inputs{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:end;gap:.6rem}
+.inputs select{min-width:0;font-size:.82rem;text-overflow:ellipsis}
+.inputs button{font-size:1.15rem;min-height:2.72rem;padding-inline:.9rem}
+.progress{flex:1 1 12rem;height:.65rem;accent-color:#19614b}
+.floors{display:flex;gap:.4rem;max-width:100%;overflow:auto;overscroll-behavior:contain;padding:.15rem}
+.floors button{display:grid;flex:1 0 max-content;gap:.1rem;padding:.48rem .7rem;text-align:left;background:#f7faf8;color:#204336;border-color:#cfdfd7}
+.floors button[aria-pressed=true]{background:#185542;color:#fff;border-color:#185542}
+.floors b{font-size:.93rem}
+.floors span{font-size:.75rem;font-weight:500}
+.table{max-height:29rem;overflow:auto;overscroll-behavior:contain;border:1px solid #dbe7e1;border-radius:6px}
+.table table{table-layout:fixed;width:100%;min-width:50rem;border-collapse:collapse;font-size:.79rem;line-height:1.53}
+.table th,.table td{border-bottom:1px solid #dbe7e1;text-align:left;vertical-align:top;white-space:normal;padding:.5rem .45rem}
+.table thead th{background:#eaf3ee;color:#275644;position:sticky;top:0;z-index:1}
+.table thead th:first-child{width:10%}
+.table thead th:nth-child(2){width:16%}
+.table thead th:nth-child(3){width:9%}
+.table thead th:last-child{width:22%}
+.table tr>:is(:nth-child(4),:nth-child(5),:nth-child(6)){text-align:right}
+.table tr:last-child td,.table tbody tr:last-child th{border-bottom:0}
+.table tr[data-checked=true]{background:#f5fbf8}
+.table td label{display:flex;align-items:center;gap:.28rem;min-height:1.4rem;cursor:pointer;color:#9b3522;font-size:.76rem}
+.table small,.copy small{display:block;color:#52675e;font-size:.74rem;font-weight:500}
+.table b{display:inline-block;padding:.1rem .37rem;background:#e2f2e9;color:#134c3a;border-radius:4px;font-size:.75rem}
+.table b:is([data-action="삭제"],[data-action="감소"]){background:#ffede7;color:#9d371e}
+.table b[data-action="보류"]{background:#fff2da;color:#784113}
+.table b[data-action="동일"]{background:#eef1f2;color:#445459}
+.copy,.saved{display:grid;gap:.62rem;min-width:0;border-radius:6px;padding:clamp(.62rem,1.6cqi,1rem)}
+.copy{background:#f7faf8;border:1px solid #cde2d4;border-left:3px solid #19614b}
+.copy .saved{background:#e0f2e7}
+.copy p,.saved p{font-size:.78rem}
+.legend{display:flex;flex-wrap:wrap;gap:.35rem .9rem;font-size:.76rem;font-weight:650}
+.legend span::before{content:'';display:inline-block;width:.55rem;height:.55rem;margin-right:.35rem;border-radius:50%;background:currentColor}
+.legend span:first-child{color:#9f4b09}
+.legend span:nth-child(2){color:#087049}
+.legend span:last-child{color:#ae3627}
+@container(max-width:570px){
+  .inputs{grid-template-columns:minmax(0,1fr);gap:.36rem}
+  .inputs button{min-height:2.1rem;justify-self:center}
+  .copy button{width:100%}
+}
