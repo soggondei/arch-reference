@@ -1,6 +1,6 @@
 // In-memory A/B sheet checks and projection round trip. No live ZYXCAD calls.
 // $test = Join-Path $env:TEMP ("revision-" + [Guid]::NewGuid() + ".exe")
-// & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /warnaserror /codepage:65001 /reference:Microsoft.CSharp.dll,System.Core.dll,System.Web.Extensions.dll "/out:$test" /main:TestRevision scripts\pc-codex\PlanInput.cs scripts\pc-codex\PlanDrawing.cs scripts\pc-codex\Coordination.cs scripts\pc-codex\PlanWriter.cs scripts\pc-codex\Volume.cs scripts\pc-codex\Support.cs scripts\pc-codex\Evidence.cs scripts\pc-codex\RevisionViews.cs scripts\pc-codex\SheetReview.cs tests\pc-coordination.cs tests\pc-volume.cs tests\pc-support.cs tests\pc-evidence.cs tests\pc-revision.cs
+// & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /warnaserror /codepage:65001 /reference:Microsoft.CSharp.dll,System.Core.dll,System.Web.Extensions.dll "/out:$test" /main:TestRevision scripts\pc-codex\PlanInput.cs scripts\pc-codex\PlanDrawing.cs scripts\pc-codex\Coordination.cs scripts\pc-codex\PlanWriter.cs scripts\pc-codex\Volume.cs scripts\pc-codex\Support.cs scripts\pc-codex\Evidence.cs scripts\pc-codex\RevisionViews.cs scripts\pc-codex\SheetReview.cs scripts\pc-codex\ChangeDrawing.cs tests\pc-coordination.cs tests\pc-volume.cs tests\pc-support.cs tests\pc-evidence.cs tests\pc-revision.cs
 // if ($LASTEXITCODE -eq 0) { try { & $test } finally { Remove-Item -LiteralPath $test } }
 
 using System;
@@ -21,7 +21,7 @@ internal static class TestRevision
     static void Near(double actual,double expected) {Check(Math.Abs(actual-expected)<.001);}
     static object[] Counts(Record t) {return (object[])t["counts"];}
     static object[] Marks(Record t) {return (object[])t["marks"];}
-    static Record Sample(string name)
+    internal static Record Sample(string name)
     {
         var p=TestEvidence.Sample(name);
         p["sheets"]=new Record {

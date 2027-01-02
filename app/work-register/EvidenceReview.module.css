@@ -40,5 +40,10 @@
 .sheets small{display:block;margin-top:.18rem}
 .sheets [data-issue=true]{color:#924707}
 .mobileHint{display:none}
+.comparePlan{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:1rem;align-items:center}
+.comparePlan>div{display:grid;gap:.55rem}
+.comparePlan svg{display:block;width:100%;background:#f6f9f8;border-radius:6px}
+.panel select.changeFile{width:100%;min-width:0;max-width:100%;text-overflow:ellipsis;font-size:.86rem;padding:.55rem;border:1px solid #bbd2cb;border-radius:5px;background:white;color:#184b41}
+@container(max-width:640px){.comparePlan{grid-template-columns:minmax(0,1fr)}}
 @container(max-width:620px){.mobileHint{display:block}}
 @container(max-width:560px){.cols{grid-template-columns:minmax(0,1fr)}.box,.cols>div,.cols>label,.notice{padding:.72rem}.tools button{max-width:100%;white-space:normal}.panel input::file-selector-button{max-width:100%}.panel h4 small{display:block}}

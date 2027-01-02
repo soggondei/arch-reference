@@ -89,6 +89,14 @@ function evidenceData(e:EvidencePayload){
       reserve[0]<=0||reserve.some(q=>q<0||q>100000))))invalid();
   return {flags,reserve,axis:vector(e.axis,7),forces:vector(e.forces,4),prior:vector(e.prior,2,true)};
 }
+export type ChangesPayload={bounds:number[];windows:Box[];duplicates:number};
+function changesData(v:ChangesPayload):ChangesPayload{
+  if(!v||!Array.isArray(v.bounds)||v.bounds.length!==6||!Array.isArray(v.windows)||v.windows.length>64||
+    !Number.isSafeInteger(v.duplicates)||v.duplicates<0||v.duplicates>10000)invalid();
+  const [w,s,e,h,u,t]=Array.from(v.bounds,position);
+  if(!(w<u&&u<e&&s<t&&t<h)||e-w>100||h-s>100)invalid();
+  return {bounds:[w,s,e,h,u,t],windows:Array.from(v.windows,box),duplicates:v.duplicates};
+}
 export type SheetPayload={template:0|1;counts:number[];marks:number[]};
 function sheetData(v:SheetPayload):SheetPayload{
   const vector=(a:number[],max:number)=>{
@@ -112,7 +120,7 @@ function sheetData(v:SheetPayload):SheetPayload{
   }
   return {template:v.template,counts,marks};
 }
-function payload(source:string,stamp:string,reference:PlanSource,plans:InteriorPlan[],layouts?:Layout[],volumes?:Volume[],supports?:Support[],evidence?:EvidencePayload[],sheets?:SheetPayload){
+function payload(source:string,stamp:string,reference:PlanSource,plans:InteriorPlan[],layouts?:Layout[],volumes?:Volume[],supports?:Support[],evidence?:EvidencePayload[],sheets?:SheetPayload,changes?:ChangesPayload[]){
   if(typeof source!=='string'||source.length>255||!/^[^\\/:*?"<>|\x00-\x1f]+\.dwg$/i.test(source)||
     typeof stamp!=='string'||!/^[0-9a-f]{64}$/.test(stamp))throw new Error(updateDwg);
   if(!Array.isArray(plans)||plans.length<1||plans.length>2||!reference)invalid();
@@ -122,6 +130,7 @@ function payload(source:string,stamp:string,reference:PlanSource,plans:InteriorP
   if(evidence!==undefined&&(!supports||!Array.isArray(evidence)||evidence.length!==plans.length))invalid();
   if(sheets!==undefined&&!evidence)invalid();
   const review=sheets===undefined?undefined:sheetData(sheets);
+  if(changes!==undefined&&(!review||!Array.isArray(changes)||changes.length!==plans.length))invalid();
   const items=plans.map((p,i)=>{
     if(!p||(p.plan!=='A'&&p.plan!=='B')||(plans.length===2&&p.plan!==(i?'B':'A'))||
       !Number.isSafeInteger(p.floor)||p.floor<1||p.floor!==plans[0].floor)invalid();
@@ -131,7 +140,8 @@ function payload(source:string,stamp:string,reference:PlanSource,plans:InteriorP
       storageArea:positive(p.storageArea),add:positive(p.add),reference:box(reference.room),
       originalDoor:gap(reference.door),stamp,...(layouts?{coordination:coordinates(layouts[i])}:{}),
       ...(volumes?{volume:spatial(volumes[i])}:{}),...(supports?{support:supportData(supports[i])}:{}),
-      ...(evidence?{evidence:evidenceData(evidence[i])}:{}),...(review?{sheets:review}:{})};
+      ...(evidence?{evidence:evidenceData(evidence[i])}:{}),...(review?{sheets:review}:{}),
+      ...(changes?{changes:changesData(changes[i])}:{})};
   });
   return {op:'planDwg',source,plans:items};
 }
@@ -145,8 +155,8 @@ function check(x:unknown,requested:ReturnType<typeof payload>):Result{
   const files=x.files.map((f:unknown,i):DwgFile=>{
     const {plan}=requested.plans[i];
     if(!object(f)||f.plan!==plan||f.verified!==true||typeof f.name!=='string'||
-      !/^LV-LAB_(?:Plan|Coord|Volume|Support|Evidence|Revision)_\d{8}_\d{6}_[a-f0-9]{8}_[AB]\.dwg$/.test(f.name)||
-      !f.name.startsWith(requested.plans[i].sheets?'LV-LAB_Revision_':requested.plans[i].evidence?'LV-LAB_Evidence_':requested.plans[i].support?'LV-LAB_Support_':requested.plans[i].volume?'LV-LAB_Volume_':requested.plans[i].coordination?'LV-LAB_Coord_':'LV-LAB_Plan_')||
+      !/^LV-LAB_(?:Plan|Coord|Volume|Support|Evidence|Revision|Changes)_\d{8}_\d{6}_[a-f0-9]{8}_[AB]\.dwg$/.test(f.name)||
+      !f.name.startsWith(requested.plans[i].changes?'LV-LAB_Changes_':requested.plans[i].sheets?'LV-LAB_Revision_':requested.plans[i].evidence?'LV-LAB_Evidence_':requested.plans[i].support?'LV-LAB_Support_':requested.plans[i].volume?'LV-LAB_Volume_':requested.plans[i].coordination?'LV-LAB_Coord_':'LV-LAB_Plan_')||
       !f.name.endsWith('_'+plan+'.dwg')||f.name.toLowerCase()===requested.source.toLowerCase())
       throw new Error(unverified);
     return {plan,name:f.name,verified:true};
@@ -175,21 +185,21 @@ async function answer(r:Response){
 }
 
 let writing=false;
-export async function cadPlanDwg(source:string,stamp:string,reference:PlanSource,plans:InteriorPlan[],signal:AbortSignal,layouts?:Layout[],volumes?:Volume[],supports?:Support[],evidence?:EvidencePayload[],sheets?:SheetPayload):Promise<Result>{
+export async function cadPlanDwg(source:string,stamp:string,reference:PlanSource,plans:InteriorPlan[],signal:AbortSignal,layouts?:Layout[],volumes?:Volume[],supports?:Support[],evidence?:EvidencePayload[],sheets?:SheetPayload,changes?:ChangesPayload[]):Promise<Result>{
   signal.throwIfAborted();
   if(writing)throw new Error(messages.busy);
-  const job=payload(source,stamp,reference,plans,layouts,volumes,supports,evidence,sheets);
+  const job=payload(source,stamp,reference,plans,layouts,volumes,supports,evidence,sheets,changes);
   writing=true;
   try{
     const response=await ask('cad',job,signal);
     const result=await answer(response);
     signal.throwIfAborted();
     if(layouts&&object(result)&&result.kind==='error'&&result.code==='invalid')
-      throw new Error((sheets?'06-8':evidence?'06-7':supports?'06-6':volumes?'06-5':'06-4')+'를 지원하는 PC 연결 앱과 조정안의 치수·위치를 확인하세요.');
+      throw new Error((changes?'06-9':sheets?'06-8':evidence?'06-7':supports?'06-6':volumes?'06-5':'06-4')+'를 지원하는 PC 연결 앱과 조정안의 치수·위치를 확인하세요.');
     return check(result,job);
   }catch(e){
     if(e instanceof Error&&['열린 도면과 범위를 확인하세요.','요청 형식을 확인하세요.'].includes(e.message))
-      throw new Error(sheets?'PC의 DWG 연결 앱을 06-8 지원 버전으로 업데이트하고 도면을 다시 대조하세요.':updateDwg);
+      throw new Error(changes?'PC 연결 앱을 06-9 지원 버전으로 업데이트하세요.':sheets?'PC의 DWG 연결 앱을 06-8 지원 버전으로 업데이트하고 도면을 다시 대조하세요.':updateDwg);
     throw e;
   }finally{writing=false;}
 }

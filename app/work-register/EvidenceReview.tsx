@@ -10,7 +10,7 @@ import {compareEvidence,type EvidencePdf,type EvidenceCheck} from '@/lib/cad-evi
 import {reserveRows,reserveSummary,reserveFields,type Margin} from '@/lib/cad-evidence-reserve';
 import s from './EvidenceReview.module.css';
 import SheetReview from './SheetReview';
-import type {SheetPayload} from '@/lib/cad-plan-dwg';
+import type {SheetPayload,ChangesPayload} from '@/lib/cad-plan-dwg';
 
 type Item={p:InteriorPlan;changed:boolean;r:SupportResult;result:CoordResult;review:VolumeResult};
 type Props={items:Item[];frame:Frame65;detail:SupportDetail;base:CadScan['texts'];src:PlanSource;source?:string;stamp?:string;
@@ -146,10 +146,10 @@ export default function EvidenceReview(props:Props){
     finally{read(false);request.current=null;}
   }
   const payloads=data.map(v=>encodeEvidence(reg,check,prior,eligible?reserveSummary(margins,v.p.plan):[]));
-  async function generate(sheets?:SheetPayload){
+  async function generate(sheets?:SheetPayload,changes?:ChangesPayload[]){
     if(!source||!stamp||blocked.length||dirty)throw new Error('평면 수정과 원본 대조 상태를 확인하세요.');
     const out=await cadPlanDwg(source,stamp,src,data.map(v=>v.p),AbortSignal.timeout(630000),data.map(v=>v.review.layout),
-      data.map(v=>v.review.volume),data.map(v=>v.r.support),payloads,sheets);
+      data.map(v=>v.review.volume),data.map(v=>v.r.support),payloads,sheets,changes);
     return out.files;
   }
   async function write(){
@@ -225,6 +225,7 @@ export default function EvidenceReview(props:Props){
     <small>원본을 유지하고 문서 / Codex / LV-LAB-DWG에 새 파일을 만듭니다. DWG에는 조합 1의 전달력과 조합 2의 인발 민감도, 자료 확인 상태가 표시됩니다. 저장 검증은 도면의 파일과 도형에 한정됩니다.</small>
   </section>
     <SheetReview key={JSON.stringify([source,stamp,frame.name,detail.name,payloads])}
+      src={src} revisions={data.map(({p,review})=>({p,windows:review.layout.windows}))}
       basis={{source:source||'',stamp:stamp||'',address:reg.address,frame,lower:{name:detail.name,notes:base}}}
       plans={data.map(({p,r})=>({name:p.plan,move:mm(r.shift),span:mm(r.span),before:mm(reg.axis[0]),offset:mm(r.offsets[0])}))}
       csv={csv} busy={busy} blocked={!!blocked.length} generate={generate} setPending={setPending}/>

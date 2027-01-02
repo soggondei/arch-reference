@@ -1,6 +1,9 @@
 import {useEffect,useRef,useState,type ChangeEvent} from 'react';
 import {cadScan} from '@/lib/cad-client';
-import type {DwgFile,SheetPayload} from '@/lib/cad-plan-dwg';
+import type {DwgFile,SheetPayload,ChangesPayload} from '@/lib/cad-plan-dwg';
+import type {PlanSource} from '@/lib/cad-plan-types';
+import type {ChangePlan} from '@/lib/cad-changes';
+import ChangeReview from './ChangeReview';
 import {defaultSheets,parseSheetCsv,sheetFields,type SheetRef} from '@/lib/cad-sheet-audit';
 import {encodeSheets,reviewSheets,sheetReport,type SheetBasis,type SheetCheck} from '@/lib/cad-sheet-review';
 import s from './EvidenceReview.module.css';
@@ -8,13 +11,14 @@ import s from './EvidenceReview.module.css';
 type Props={
   basis:SheetBasis;busy:boolean;blocked:boolean;setPending:(name:string)=>void;
   plans:{name:string;move:number;span:number;before:number;offset:number}[];
-  generate:(sheets:SheetPayload)=>Promise<DwgFile[]>;
+  src:PlanSource;revisions:ChangePlan[];
+  generate:(sheets:SheetPayload,changes?:ChangesPayload[])=>Promise<DwgFile[]>;
   csv:(name:string,rows:(string|number)[][])=>void;
 };
 const fail=(e:unknown)=>e instanceof Error?e.message:'도면목록 대조를 완료하지 못했습니다.';
 const baseName='기본 목록 · 연계 도면 10종';
 
-export default function SheetReview({basis,busy,blocked,setPending,plans,generate,csv}:Props){
+export default function SheetReview({basis,busy,blocked,setPending,plans,generate,csv,src,revisions}:Props){
   const [reference,setRef]=useState<SheetRef[]>(),[list,setList]=useState(baseName);
   const [checked,setChecked]=useState<SheetCheck>(),[saved,setSaved]=useState<DwgFile[]>([]);
   const [error,setError]=useState(''),[status,show]=useState(''),[reading,setReading]=useState(false);
@@ -64,7 +68,7 @@ export default function SheetReview({basis,busy,blocked,setPending,plans,generat
       show('');setError(ctl.signal.aborted?'대조를 취소했습니다.':fail(e));
     }finally{task.current=null;setReading(false);setPending('');}
   }
-  return <section id="sheet-review" aria-label="도면목록 대조와 변경 표시" className={s.panel}>
+  return <><section id="sheet-review" aria-label="도면목록 대조와 변경 표시" className={s.panel}>
     <div className={s.line}><h3>06-8　도면목록 대조와 변경 표시</h3><span>{basis.address}</span></div>
     <p>기본평면·기둥 이설 검토도·하부벽 상세도의 LV LAB 표제란을 읽습니다. 구조자료 본문에 인용한 개정번호는 제외합니다.</p>
     <div className={s.box}>
@@ -115,5 +119,10 @@ export default function SheetReview({basis,busy,blocked,setPending,plans,generat
         <div role="status" className={s.box}><b>변경 표시 DWG 저장·검증 완료</b>
           {saved.map(f=><p key={f.plan}>{f.plan}안　{f.name}</p>)}<small>문서 / Codex / LV-LAB-DWG　·　추가 생성은 도면목록을 다시 대조하세요.</small></div>}
     </>}
-  </section>;
+  </section>
+    {checked?<ChangeReview source={basis.source} stamp={basis.stamp} src={src} plans={revisions} busy={disabled}
+      blocked={blocked} setPending={setPending} csv={csv} generate={generate}
+      recheck={async(signal,notify)=>encodeSheets((await reviewSheets(basis,reference,cadScan,signal,notify,checked)).audit)}/>:
+      <p>06-8 도면목록 대조 후 06-9에서 원본과 수정 DWG의 면적·창호를 비교할 수 있습니다.</p>}
+  </>;
 }
