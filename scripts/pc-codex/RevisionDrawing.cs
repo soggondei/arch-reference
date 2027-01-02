@@ -25,15 +25,30 @@ namespace LvLab
             Require((int)doc.ModelSpace.Count==p.Total);
             foreach(var m in p.Marks){
                 if(m.Missing)continue;
-                dynamic entity=RedEntity(document,m.Handle);
-                double[] box=RevisionMark.Box(m.Points);
-                object low,high;
-                entity.GetBoundingBox(out low,out high);
-                double[] a=XYArray(low),b=XYArray(high);
-                if(RevisionMark.Intersects(box,new[]{a[0],a[1],b[0],b[1]}))continue;
-                // A right-justified text insertion may be outside its ink box.
-                double[] text=XYArray((object)entity.InsertionPoint);
-                Require(RevisionMark.Intersects(box,new[]{text[0],text[1],text[0],text[1]}));
+                try{
+                    object value=RedEntity(document,m.Handle);
+                    dynamic entity=value;
+                    double[] box=RevisionMark.Box(m.Points);
+                    int stride,calls=500;
+                    string kind=CadReader.EntityKind(value,out stride);
+                    // Use the same WCS vertices as the original revision scan.
+                    // A horizontal or vertical line may have a zero-area box.
+                    if(kind=="line"||(kind=="polyline"&&!(bool)entity.Closed)){
+                        double[][] path=CadReader.OpenPath(value,stride,ref calls);
+                        Require(path!=null&&path.Length>=2);
+                        Require(RevisionMark.Intersects(box,RevisionMark.Box(path.SelectMany(pt=>pt).ToArray())));
+                        continue;
+                    }
+                    object low,high;
+                    entity.GetBoundingBox(out low,out high);
+                    double[] a=XYArray(low),b=XYArray(high);
+                    if(RevisionMark.Intersects(box,new[]{a[0],a[1],b[0],b[1]}))continue;
+                    // A right-justified text insertion may be outside its ink box.
+                    double[] text=XYArray((object)entity.InsertionPoint);
+                    Require(RevisionMark.Intersects(box,new[]{text[0],text[1],text[0],text[1]}));
+                }catch(Exception ex){
+                    throw new System.IO.InvalidDataException(m.Code+" #"+m.Handle,ex);
+                }
             }
         }
         static string DiffCenter(double[] points)
