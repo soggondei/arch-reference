@@ -152,7 +152,7 @@ namespace LvLab
             }
         }
 
-        private static string EntityKind(dynamic entity, out int stride)
+        internal static string EntityKind(dynamic entity, out int stride)
         {
             stride = 0;
             // ObjectName works on generic entity dispatches as well as typed
@@ -329,7 +329,7 @@ namespace LvLab
 
         // Open linework is separate evidence. Never close a path, bridge a
         // gap, approximate a bulge by its chord, or include it in CAD areas.
-        private static double[][] OpenPath(dynamic entity, int stride, ref int calls)
+        internal static double[][] OpenPath(dynamic entity, int stride, ref int calls)
         {
             if (calls < 4) return null;
             calls -= 4;

@@ -4,6 +4,7 @@ import {useEffect,useRef,useState,type ChangeEvent} from 'react';
 import type {CadScan} from '@/lib/cad-client';
 import {categories,views,type Check,type Report,type Fact,type Status,type View} from '@/lib/cad-cross-types';
 import {crossReview,crossCsv,crossTemplate,parseCrossCsv} from '@/lib/cad-cross';
+import RedlineReview from './RedlineReview';
 import s from './CrossReview.module.css';
 
 const fmt=(v:number)=>v.toLocaleString('ko-KR',{maximumFractionDigits:6});
@@ -40,7 +41,7 @@ function Evidence({row}:{row:Check}){
   </details>;
 }
 
-function Results({report,failures}:{report:Report;failures:string[]}){
+function Results({report,failures,scans,onWriting}:{report:Report;failures:string[];scans:CadScan[];onWriting:(value:boolean)=>void}){
   const [category,byCategory]=useState(''),[status,byStatus]=useState(''),[floor,byFloor]=useState('');
   const [limit,show]=useState(40);
   const {rows,facts}=report;
@@ -79,6 +80,7 @@ function Results({report,failures}:{report:Report;failures:string[]}){
         {warnings.slice(1).map((w,i)=><p key={i}>{w}</p>)}
       </details>}
     </div>}
+    <RedlineReview report={report} scans={scans} onWriting={onWriting}/>
     {rows.length>0?<><div className={s.filters}>
       <div className={s.tools} role="group" aria-label="판정별 보기">
         {['',...statuses].map(st=><button key={st} type="button" data-status={st}
@@ -118,7 +120,6 @@ function Results({report,failures}:{report:Report;failures:string[]}){
 }
 
 type Supplemental={name:string;facts:Fact[]};
-type SourceInfo=Pick<CadScan,'name'|'scope'|'total'|'readAt'|'units'|'failed'|'omitted'>;
 
 export default function CrossReview(){
   const [files,setFiles]=useState<string[]>([]),[active,setActive]=useState('');
@@ -126,9 +127,10 @@ export default function CrossReview(){
   const [selection,changeSelection]=useState(false);
   const [supplement,add]=useState<Supplemental>();
   const [tolerance,changeTolerance]=useState('3');
-  const [report,setReport]=useState<Report>(),[sources,setSources]=useState<SourceInfo[]>([]);
+  const [report,setReport]=useState<Report>(),[sources,setSources]=useState<CadScan[]>([]);
   const [failures,setFailures]=useState<string[]>([]),[error,fail]=useState('');
-  const [busy,setBusy]=useState(false),[status,show]=useState('');
+  const [reading,setBusy]=useState(false),[writing,setWriting]=useState(false),[status,show]=useState('');
+  const busy=reading||writing;
   const task=useRef<AbortController|null>(null);
   useEffect(()=>()=>task.current?.abort(),[]);
 
@@ -180,7 +182,7 @@ export default function CrossReview(){
       signal.throwIfAborted();
       setFailures(notes);
       if(!scans.length&&!supplement)throw new Error('선택한 DWG를 읽지 못했습니다. 연결 상태와 읽기 범위를 확인하세요.');
-      setSources(scans.map(({name,scope,total,readAt,units,failed,omitted})=>({name,scope,total,readAt,units,failed,omitted})));
+      setSources(scans);
       const result=crossReview(scans,supplement?.facts??[],Number(tolerance));
       const extra=[...notes,...scans.filter(d=>d.scope==='selection').map(d=>d.name+' · CAD에서 선택한 객체만 읽었습니다.')];
       setReport({...result,warnings:[...extra,...result.warnings]});
@@ -253,7 +255,7 @@ export default function CrossReview(){
       <label className={s.tolerance}>허용차(mm)<input type="number" min="0" max="100" step="any" value={tolerance}
         aria-invalid={!valid} disabled={busy} onChange={e=>{reset();changeTolerance(e.target.value);}}/></label>
       <button type="button" className="primary" disabled={busy||!ready} onClick={()=>void action('review')}>교차 대조 실행</button>
-      {busy&&<button type="button" onClick={()=>task.current?.abort()}>작업 취소</button>}
+      {reading&&<button type="button" onClick={()=>task.current?.abort()}>작업 취소</button>}
       {!valid&&<span role="alert">허용차는 0~100 mm로 입력하세요.</span>}
     </div>
     {status&&<p role="status">{status}</p>}
@@ -263,7 +265,8 @@ export default function CrossReview(){
     {!!sources.length&&<details><summary>읽은 도면과 범위 · {sources.length}개</summary>
       {sources.map(d=><p key={d.name}>{d.name} · {d.scope==='model'?'모형 전체':'선택 범위'} {fmt(d.total)}개 · {d.units===4?'mm':'단위 확인 필요'} · {new Date(d.readAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})} KST</p>)}
     </details>}
-    {report&&<Results report={report} failures={failures}/>}
+    {report?<Results report={report} failures={failures} scans={sources} onWriting={setWriting}/>:
+      <p id="cad-redline-review"><strong>06-15 불일치 표시와 검토 DWG</strong>　대조를 마치면 아래에서 수정 전후를 비교하고 ZYXCAD에 검토 사본을 만들 수 있습니다.</p>}
     <p className={s.foot}>판정은 확인된 근거에 한정됩니다. 좌표 기준과 축척, 누락된 도면은 원도에서 확인하세요. 도면을 수정한 뒤에는 다시 대조하세요.</p>
   </section>;
 }

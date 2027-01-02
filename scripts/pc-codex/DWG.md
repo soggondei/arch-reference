@@ -1,5 +1,13 @@
 # LV LAB DWG 연결
 
+## 06-15 불일치 표시와 수정 후보 비교용 사본
+
+1. ZYXCAD에서 대조할 원본들을 저장된 상태로 열어 둔다. 업무관리 → 대지 검토 → 다층 도면 교차 대조에서 열린 도면을 불러와 선택한 뒤 대조한다.
+2. 불일치 표시와 검토 DWG에서 도면명, 층, 수정 전과 후보의 기준 방향, 차이와 보류 항목을 확인한다. 창호는 같은 축을 기준으로 양 끝 벽선이 확인되는 경우 두 폭과 중심선을 겹쳐 본다. 기존 평면을 따를지 다른 표기를 따를지 결정하기 전에는 후보로만 취급한다.
+3. 검토 DWG 사본 생성을 누르면 PC 연결 앱이 원본 파일의 해시와 대응 객체를 재확인한다. 파일이 바뀌었거나 위치를 확인할 수 없으면 다시 대조한다. 실제 DWG 좌표가 없는 표 자료와 보류 항목은 사본에 임의로 배치하지 않는다.
+4. 문서/Codex/LV-LAB-DWG 폴더에 원본별로 LV-LAB_Redline_날짜_시간_식별자_순번.dwg를 새로 만든다. 다시 연 뒤 표식과 도면층을 검사한다. 양쪽의 같은 R 번호로 근거를 찾고 도면 아래쪽 표로 전후 수치와 차이를 확인한다.
+5. LV615-OLD(주황)와 LV615-NEW(초록)를 각각 켜고 끄면 두 상태를 비교할 수 있다. LV615-PIN은 위치, LV615-LEAD는 지시선, LV615-TEXT와 LV615-FRAME은 문자와 표를 담는다. 원본 벽체와 창호는 유지한다. 최종 변경 전에는 축 원점과 개정 이력, 창호 일람표, 현장 치수를 확인한다.
+
 ## 06-14 다층 도면 교차 대조
 
 업무대장 대지·건축물대장 화면의 다층 도면 교차 대조에서 같은 현장·개정의 DWG를 최대 8개 선택합니다. 모형은 실척 1:1, INSUNITS 4(mm)가 필요합니다. 기존 PC 연결 앱에서 도면 목록과 모형을 읽습니다. DWG 변경, 리습 실행이나 서버 업로드 없이 브라우저 안에서 비교합니다.
@@ -11,7 +19,7 @@
 
 ## 기존 연결 앱 설치
 
-06-9를 사용하려면 기존 연결 앱을 종료한 뒤 아래 열세 개 소스로 다시 빌드한 LvLabDwg.exe를 설치한다. 기존 조회와 면적표, 배치도 중첩은 그대로 사용할 수 있다.
+06-15를 사용하려면 기존 연결 앱을 종료한 뒤 아래 열다섯 개 소스로 다시 빌드한 LvLabDwg.exe를 설치한다. 기존 조회와 면적표, 배치도 중첩은 그대로 사용할 수 있다.
 
 Windows에서 ZYXCAD와 같은 사용자 권한으로 실행하는 .NET Framework 4.8 앱이다. 사용자가 열어 둔 도면은 읽기 전용으로 다룬다. 06-3부터 06-9까지 각 단계에서 생성을 누를 때만 새 사본을 만들어 열고 저장한다. 사이트에서는 원본의 이름과 확인값, 수정 평면의 수치와 도면목록 대조 결과 코드만 받는다. 파일 경로·도면 명령·실행 파일은 받지 않는다.
 
@@ -20,7 +28,7 @@ Windows에서 ZYXCAD와 같은 사용자 권한으로 실행하는 .NET Framewor
 Windows에서 이 폴더를 열고 다음 명령으로 x64 GUI 실행 파일을 만든다. 저장소에는 원본 코드만 관리한다.
 
 ```powershell
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /codepage:65001 /warnaserror /optimize+ /reference:System.dll,System.Core.dll,Microsoft.CSharp.dll,System.Web.Extensions.dll,System.Drawing.dll,System.Windows.Forms.dll /out:LvLabDwg.exe DwgDesktop.cs CadReader.cs CadServer.cs PlanInput.cs PlanDrawing.cs PlanWriter.cs Coordination.cs Volume.cs Support.cs Evidence.cs SheetReview.cs RevisionViews.cs ChangeDrawing.cs
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /codepage:65001 /warnaserror /optimize+ /reference:System.dll,System.Core.dll,Microsoft.CSharp.dll,System.Web.Extensions.dll,System.Drawing.dll,System.Windows.Forms.dll /out:LvLabDwg.exe DwgDesktop.cs CadReader.cs CadServer.cs PlanInput.cs PlanDrawing.cs PlanWriter.cs Coordination.cs Volume.cs Support.cs Evidence.cs SheetReview.cs RevisionViews.cs ChangeDrawing.cs RedlineWriter.cs RedlineDrawing.cs
 ```
 
 앱이 실행 중이라면 창에서 앱 종료를 누른 후 동일 PC의 LV LAB 연결 프로그램 폴더에 LvLabDwg.exe와 start-pc.ps1을 설치한다. paired-browser 파일은 해당 PC에서만 유지한다. 파일을 다른 PC로 옮기거나 공유하지 않는다. 수동으로 앱을 실행하면 최근 연결 기록을 확인할 수 있다. 기존 로그인 바로가기는 앱을 알림 영역에 시작한다.

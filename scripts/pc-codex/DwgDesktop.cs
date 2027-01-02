@@ -55,13 +55,13 @@ namespace LvLab {
             BackColor=Color.White;
             ForeColor=dark;
             TitleLabel("LV LAB     /     ZYXCAD",22,18,230,26,10,teal);
-            TitleLabel("DWG 도면 검토와 평면 사본",22,51,490,43,19,dark);
+            TitleLabel("DWG 도면 검토와 사본 생성",22,51,490,43,19,dark);
             state.SetBounds(278,21,248,28);
             state.TextAlign=ContentAlignment.TopRight;
             state.Font=new Font(Font,FontStyle.Bold);
             Controls.Add(state);
             var guide = new Label {
-                Text="ZYXCAD에서 도면을 열고 회사 사이트에서 검토하세요. 원본은 유지합니다.\r\n06-3~06-9 한글 표기 사본은 문서\\Codex\\LV-LAB-DWG 폴더에 저장됩니다.",
+                Text="ZYXCAD에서 도면을 열고 회사 사이트에서 검토하세요. 원본은 유지합니다.\r\n06-15 검토 사본은 문서\\Codex\\LV-LAB-DWG 폴더에 저장됩니다.",
                 ForeColor=Color.FromArgb(69,88,85)
             };
             guide.SetBounds(24,104,506,50);

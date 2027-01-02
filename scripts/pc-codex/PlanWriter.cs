@@ -9,7 +9,7 @@ namespace LvLab
 {
     // The open source is never activated, saved, or passed to a mutating method.
     // No browser-supplied path, script, file bytes or CAD command is accepted.
-    internal static class PlanWriter
+    internal static partial class PlanWriter
     {
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
         static object Error(string code) { return new {kind="error",code}; }

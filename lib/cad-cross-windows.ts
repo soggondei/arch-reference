@@ -1,5 +1,5 @@
 import {labelsOf,nearest,type Layout} from './cad-cross-multilevel';
-import type {Source,Fact} from './cad-cross-types';
+import type {Source,Fact,OpeningAnchor} from './cad-cross-types';
 
 type Labels=ReturnType<typeof labelsOf>;
 type Segment={a:number;b:number;y:number};
@@ -26,7 +26,8 @@ function jambs(s:Source,ox:number,oy:number,at:number,margin:number){
   if(![left.lo,left.hi].every(y=>walls.some(w=>Math.abs(w.y-y)<1&&Math.abs(w.b-left.x)<1&&w.a<left.x-10)&&
     walls.some(w=>Math.abs(w.y-y)<1&&Math.abs(w.a-right.x)<1&&w.b>right.x+10)))return;
   if(walls.some(w=>w.a<right.x-1&&w.b>left.x+1&&Math.abs(w.y)<1+Math.max(left.hi,-left.lo)))return;
-  return {a:clean(left.x),b:clean(right.x),handle:left.handle+' / '+right.handle};
+  return {a:clean(left.x),b:clean(right.x),handle:left.handle+' / '+right.handle,
+    baseline:oy+(left.lo+left.hi+right.lo+right.hi)/4};
 }
 
 function reference(s:Source,labels:Labels){
@@ -61,7 +62,8 @@ function reference(s:Source,labels:Labels){
       const hold=Math.abs(w-b+a)>.01||!actual||Math.abs(actual.a-a)>1||Math.abs(actual.b-b)>1?
         '대조도 표기와 양쪽 벽선 끝을 함께 확인할 수 없습니다.':undefined;
       const initial:Fact[]=floors.flatMap(floor=>{
-        const z={file:s.name,view:'평면' as const,category:'창호' as const,floor,member,sheet:sheet.text,
+        const opening:OpeningAnchor|undefined=actual&&!hold?{origin:origin.x,baseline:actual.baseline,ends:[a,b],jambs:actual.handle,reference:true}:undefined;
+        const z={file:s.name,view:'평면' as const,category:'창호' as const,floor,member,sheet:sheet.text,opening,
           handle:label.handle+' / '+c.handle,note,hold};
         return [{...z,metric:'폭' as const,mm:w,datum:'벽선 개구'},{...z,metric:'X' as const,mm:(a+b)/2,datum:'개구 중심 · 좌측축'}];
       });
@@ -83,7 +85,8 @@ export function crossWindows(inputs:{s:Source;labels:Labels;plans:Layout[]}[]){
           if(!measured)continue;
           const {a,b,handle}=measured;
           if(a<0||b>p.span)continue;
-          const z={file:s.name,view:'평면' as const,category:'창호' as const,floor:p.floor,member:ref.member,sheet:p.sheet.code,handle,
+          const opening:OpeningAnchor={origin:p.ox,baseline:measured.baseline,ends:[a,b],jambs:handle,reference:false};
+          const z={file:s.name,view:'평면' as const,category:'창호' as const,floor:p.floor,member:ref.member,sheet:p.sheet.code,handle,opening,
             note:'X1·Y1 기준 X '+a+'~'+b+' · 양쪽 벽선 끝 추정. 축 간격 '+clean(p.span)+' × '+clean(p.depth)+' 일치. 원점 대응과 창호도 확인 필요'};
           facts.push({...z,metric:'폭',mm:clean(b-a),datum:'벽선 개구'},{...z,metric:'X',mm:clean((a+b)/2),datum:'개구 중심 · 좌측축'});
         }

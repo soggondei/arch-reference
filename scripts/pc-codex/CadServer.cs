@@ -60,7 +60,7 @@ namespace LvLab
         }
         static readonly List<SavedReply> undelivered = new List<SavedReply>();
 
-        static SavedReply SavePlans(string browser, string request, string source, object[] plans)
+        static SavedReply SavePlans(string browser, string request, string source, object[] plans, bool redline)
         {
             lock (undelivered)
             {
@@ -68,9 +68,9 @@ namespace LvLab
                 var prior = undelivered.Find(r => r.Browser == browser && r.Request == request);
                 if (prior != null) return prior;
             }
-            object result = PlanWriter.Write(source, plans);
+            object result = redline ? PlanWriter.Redlines(source,plans) : PlanWriter.Write(source, plans);
             var reply = new SavedReply { Browser = browser, Request = request, Age = Stopwatch.StartNew(),
-                Result = result, Lifetime = WriteDeadline(plans) };
+                Result = result, Lifetime = redline ? 900000 : WriteDeadline(plans) };
             lock (undelivered)
             {
                 if (undelivered.Count >= 8) undelivered.RemoveAt(0);
@@ -218,7 +218,7 @@ namespace LvLab
             return data.TryGetValue(key, out raw) ? raw as string : null;
         }
 
-        static bool Drawing(string name)
+        internal static bool Drawing(string name)
         {
             return name != null && name.Length > 4 && name.Length <= 255 &&
                 name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && name.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase);
@@ -299,7 +299,7 @@ namespace LvLab
                 var job = parser.DeserializeObject(request) as Dictionary<string,object>;
                 if (job == null) throw new FormatException();
                 op = Value(job, "op");
-                bool write = op == "planDwg";
+                bool write = op == "planDwg" || op == "redlineDwg";
                 name = Value(job, write ? "source" : "name");
                 scope = Value(job, "scope");
                 bool list = op == "list" && job.Count == 1;
@@ -308,7 +308,10 @@ namespace LvLab
                 {
                     object raw;
                     if (status || job.Count != 3 || !Drawing(name) || !job.TryGetValue("plans", out raw) ||
-                        !PlanList(plans = raw as object[])) throw new FormatException();
+                        (plans = raw as object[]) == null) throw new FormatException();
+                    if(op=="redlineDwg"){
+                        if(plans.Length<1||plans.Length>8)throw new FormatException();
+                    }else if(!PlanList(plans))throw new FormatException();
                 }
                 else if (length > 2048 || (status ? job.Count != 0 : !(list || scan))) throw new FormatException();
             }
@@ -352,7 +355,7 @@ namespace LvLab
                     if (writing)
                     {
                         cancel.Token.ThrowIfCancellationRequested();
-                        saved = SavePlans(browser, request, name, plans);
+                        saved = SavePlans(browser, request, name, plans, op=="redlineDwg");
                         emit(saved.Result);
                     }
                     else emit(CadReader.Read(op, name, scope, emit));
@@ -379,7 +382,7 @@ namespace LvLab
                 Reply(stream, "200 OK", null, true);
                 var serializer = new JavaScriptSerializer { MaxJsonLength = MaxOutput, RecursionLimit = 12 };
                 var clock = Stopwatch.StartNew();
-                long last = 0, limit = writing ? WriteDeadline(plans) : op == "list" ? 25000 : 900000;
+                long last = 0, limit = op=="redlineDwg" ? 900000 : writing ? WriteDeadline(plans) : op == "list" ? 25000 : 900000;
                 int bytes = 0;
                 string message = "연결 대기 중";
                 while (!queue.IsCompleted)
@@ -405,6 +408,7 @@ namespace LvLab
                     Write(stream, line);
                     if (saved != null) lock (undelivered) undelivered.Remove(saved);
                     if (line.Contains("\"kind\":\"dwg\"")) message = "평면 DWG 사본 저장 및 대조 완료";
+                    if (line.Contains("\"kind\":\"redlines\"")) message = "검토 DWG 사본 저장 및 재개방 검증 완료";
                     if (line.Contains("\"kind\":\"error\"")) message = "CAD 상태를 확인하세요";
                     if (line.Contains("\"kind\":\"result\"")) message = "도면 분석 완료";
                     if (line.Contains("\"kind\":\"list\"")) message = "도면 목록 조회 완료";
