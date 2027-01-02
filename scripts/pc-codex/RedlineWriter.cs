@@ -166,7 +166,7 @@ namespace LvLab
             for(int i=0;i<Names.Length;i++){
                 dynamic layer=layers.Add(Names[i]);
                 layer.Color=colors[i];
-                if(i==0)d.ActiveLayer=layer;
+                if(Names[i]==RedPin)d.ActiveLayer=layer;
             }
             PrepareNotes(document);
             double[] b=(double[])plan.Bounds.Clone();
