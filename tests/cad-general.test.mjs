@@ -153,3 +153,91 @@ test('CSV preserves Korean text and neutralizes formula-like file, layer and roo
   for(const text of ['"\' =formula,""A"".dwg"','"\'+cmd"','"\'@calc"','면적(㎡)','벽체','폭(mm)','형상 미대조','#E2','1250'])
     assert.ok(csv.includes(text),text);
 });
+
+function nestedModel(){
+  const s=model();
+  const rows=[
+    'LV612|1|2|1|1|1|3|5',
+    'LV612P|C2|xref|A1:42:B3|실명|room',
+    'LV612P|E0|xref|A1:42:B4|참조/A-ROOM|boundary',
+    'LV612P|B1|model|81|A-WALL|wall',
+    'LV612P|E1|block|A2:55:8A|A-GLAZ|window',
+    'LV612P|C4|block|A2:55:89|D-NOTE|note'
+  ];
+  marker(s,'LV611R|c1').text='LV611R|c1|curve|12|D1';
+  marker(s,'LV611L|boundary').text='LV611L|boundary|참조/A-ROOM|1';
+  s.texts[1].layer=s.texts[3].layer='LV612-REF-TEXT';
+  s.shapes[2].layer='LV612-REF-BOUNDARY';
+  s.openPaths[0].layer='LV612-WALL';
+  // 1250 x 100 frame at atan(3/4), deliberately narrower in projection.
+  s.shapes[3]={handle:'E1',layer:'LV612-REF-BOUNDARY',type:'polyline',area:125000,
+    bounds:[-60,3000,1000,3830],ring:[[0,3000],[1000,3750],[940,3830],[-60,3080]]};
+  s.texts.push(...rows.map((text,i)=>({handle:'F'+i,layer:sync,text})));
+  return s;
+}
+
+test('06-12 maps one nested instance per handle path, checks true frame widths and reports held references',()=>{
+  const scan=nestedModel();
+  const row=readGeneral(scan);
+  const ext=row.extension;
+  assert.deepEqual([ext.blocks,ext.xrefs,ext.skipped,ext.curves,ext.slopes,ext.references.length],[2,1,1,1,3,5]);
+  assert.equal(ext.references[1].path,'A1:42:B4');
+  assert.equal(ext.references[1].layer,'참조/A-ROOM');
+  assert.equal(row.rooms[0].method,'curve');
+  assert.equal(row.openings[1].width,1250);
+  assert.ok(row.warnings.some(w=>w.includes('근삿값')));
+  assert.ok(row.warnings.some(w=>w.includes('검토를 보류')));
+  assert.ok(row.warnings.some(w=>w.includes('시점의 사본')));
+  const csv=generalCsv(row);
+  for(const phrase of ['#A1:42:B3','참조/A-ROOM','외부참조','곡선·경사 추적','원본 객체 경로'])assert.ok(csv.includes(phrase));
+  marker(scan,'LV611O|window').text='LV611O|window|1060|E1';
+  assert.throws(()=>readGeneral(scan),/LVSYNC/);
+});
+
+test('06-12 keeps a nested insert with no measured width as a candidate only',()=>{
+  const s=nestedModel();
+  s.shapes.splice(3,1);
+  s.texts.push({handle:'E1',layer:'LV612-REF-TEXT',text:'LV612-INSERT',position:[150,3000]});
+  assert.throws(()=>readGeneral(s),/LVSYNC/);
+  marker(s,'LV611O|window').text='LV611O|window|0|E1';
+  const row=readGeneral(s);
+  assert.equal(row.windows,1);
+  assert.ok(row.warnings.some(w=>w.includes('폭이 기록되지 않은')));
+  s.texts.at(-1).text='OFFICE';
+  assert.throws(()=>readGeneral(s),/LVSYNC/);
+});
+
+test('06-12 rejects incomplete proxy sets, malformed paths, stale geometry and mismatched layers or roles',()=>{
+  for(const edit of [
+    s=>s.texts.splice(-6,1),s=>s.texts.pop(),s=>s.texts.push({...marker(s,'LV612|'),handle:'FF'}),
+    s=>marker(s,'LV612|').text='LV612|1|2|1|1|1|3|4',
+    s=>marker(s,'LV612|').text='LV612|1|2|0|1|1|3|5',
+    s=>marker(s,'LV612P|E0').text='LV612P|E0|xref|A1:42:B3|참조/A-ROOM|boundary',
+    s=>marker(s,'LV612P|C2').text='LV612P|C2|xref|A1::B3|실명|room',
+    s=>marker(s,'LV612P|C2').text='LV612P|C2|xref|A1:42:B3|LV611-SYNC|room',
+    s=>marker(s,'LV612P|C2').text='LV612P|C2|xref|A1:42:B3|실명|note',
+    s=>marker(s,'LV612P|C2').text='LV612P|C2|xref|A1:42:B3|기타|room',
+    s=>marker(s,'LV612P|B1').text='LV612P|B1|model|81|A-WALL|room',
+    s=>s.texts[1].layer='실명',s=>s.shapes[2].layer='참조/A-ROOM',
+    s=>s.openPaths[0].points[0][0]++,s=>s.shapes[2].ring[0][0]++,
+    s=>s.texts.push({handle:'AA',layer:'LV612-REF-TEXT',text:'LOBBY',position:[43,15]})
+  ]){
+    const s=nestedModel();
+    edit(s);
+    assert.throws(()=>readGeneral(s),/LVSYNC/,String(edit));
+  }
+});
+
+test('06-12 only permits a partial wall scan with a transformed curve and an explicit warning',()=>{
+  const s=nestedModel();
+  s.omitted=s.openPathSkipped=1;
+  assert.ok(readGeneral(s).warnings.some(w=>w.includes('열린 선')));
+  s.omitted=2;
+  assert.throws(()=>readGeneral(s),/LVSYNC/);
+  s.omitted=1;
+  marker(s,'LV612|').text='LV612|1|2|1|1|0|3|5';
+  assert.throws(()=>readGeneral(s),/LVSYNC/);
+  const plain=model();
+  marker(plain,'LV611R|c1').text='LV611R|c1|curve|12|D1';
+  assert.throws(()=>readGeneral(plain),/LVSYNC/);
+});

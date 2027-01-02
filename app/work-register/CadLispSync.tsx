@@ -2,7 +2,7 @@
 
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {isRevisionFile,preferredLispFiles,readLispFiles,readLispModel,lispCsv,type LispSummary} from '@/lib/cad-lisp-sync';
-import {generalCsv,isGeneral,readGeneral,type GeneralSummary} from '@/lib/cad-general';
+import {generalCsv,isGeneral,readGeneral,referenceNames,referenceRoles,roomMethods,type GeneralSummary} from '@/lib/cad-general';
 import s from './CadLispSync.module.css';
 
 const commands=[
@@ -36,7 +36,7 @@ function RoomPlan({rooms}:{rooms:GeneralSummary['rooms']}){
           const x=xy.map(p=>p[0]),y=xy.map(p=>p[1]);
           const w=Math.max(...x)-Math.min(...x),h=Math.max(...y)-Math.min(...y);
           return <g key={trace}>
-            <polygon className={method==='walls'?s.inferred:s.closed} points={xy.map(p=>p.join(',')).join(' ')}>
+            <polygon className={method==='closed'?s.closed:s.inferred} points={xy.map(p=>p.join(',')).join(' ')}>
               <title>{i+1}. {name} · {number(area)}㎡</title>
             </polygon>
             {w>24&&h>16&&<text x={Math.min(...x)+w/2} y={Math.min(...y)+h/2} textAnchor="middle" dy=".35em">{i+1}</text>}
@@ -66,6 +66,8 @@ function ResultTable({title,columns,data}:{title:string;columns:string[];data:st
 }
 
 function GeneralResults({row}:{row:GeneralSummary}){
+  const ext=row.extension;
+  const origin=new Map(ext?.references.map(r=>[r.handle,referenceNames[r.source]+' #'+r.path]));
   return <div className={s.card} aria-label="일반 DWG 인식 결과" role="region">
     <div className={s.head}><b>{row.name}</b><small>{time(row.readAt)} KST</small></div>
     <dl className={s.metrics}>
@@ -76,7 +78,9 @@ function GeneralResults({row}:{row:GeneralSummary}){
       <div><dt>문</dt><dd>{row.doors?number(row.doors)+'개소':'미검출'}</dd></div>
       <div><dt>창호 미분류</dt><dd>{number(row.unknown)}개소</dd></div>
     </dl>
-    {!!row.rooms.length&&<strong>인식한 실의 면적 합계 {number(row.totalArea)}㎡</strong>}
+    {ext?<p className={s.coverage}>블록 {number(ext.blocks)}개 · 외부참조 {number(ext.xrefs)}개 · 곡선 {number(ext.curves)}개 · 경사선 {number(ext.slopes)}개 · 인식 보류 {number(ext.skipped)}건</p>
+      :<p>06-11 기록입니다. 곡선·경사 벽체와 블록·외부참조를 포함하려면 06-12 리습으로 LVSYNC를 실행하세요.</p>}
+    {!!row.rooms.length&&<strong>인식한 실의 면적 합계 {number(row.totalArea)}㎡{ext?.curves?' · 곡선 근사 적용':''}</strong>}
     <p>모형 전체에서 인식한 후보입니다. 같은 평면이 여러 곳에 있으면 중복될 수 있어 층별 합계와 확정 물량은 보류합니다.</p>
     {(row.unverified.length>0||row.warnings.length>0)&&<div className={s.notice}>
       <strong>추가 확인 필요</strong>
@@ -88,14 +92,20 @@ function GeneralResults({row}:{row:GeneralSummary}){
     <div className={s.results}>
       <RoomPlan rooms={row.rooms}/>
       <ResultTable title="실별 면적" columns={['실명','산출 기준','면적(㎡)']}
-        data={row.rooms.map((r,i)=>[(i+1)+'. '+r.name,r.method==='closed'?'폐합 경계':'벽체 추정',number(r.area)])}/>
+        data={row.rooms.map((r,i)=>[(i+1)+'. '+r.name+(origin.has(r.label)?' · '+origin.get(r.label):''),roomMethods[r.method],number(r.area)])}/>
     </div>
     <div className={s.results}>
       <ResultTable title="도면층별 인식" columns={['도면층','역할','객체 수']}
         data={row.layers.map(l=>[l.name,l.kind==='window'?'창호 객체':roles[l.kind],number(l.count)])}/>
       <ResultTable title="창호 상세" columns={['객체 번호','구분','폭(mm)']}
-        data={row.openings.map(o=>[o.handles.map(h=>'#'+h).join(' · '),roles[o.kind],o.width>0?number(o.width):'보류'])}/>
+        data={row.openings.map(o=>[o.handles.map(h=>origin.get(h)??'#'+h).join(' · '),roles[o.kind],o.width>0?number(o.width):'보류'])}/>
     </div>
+    {ext&&ext.references.length>0&&<details className={s.references}>
+      <summary>변환 객체의 원본 경로 {number(ext.references.length)}건</summary>
+      <p>객체 번호는 모형의 삽입 객체부터 내부 객체까지 순서대로 표시합니다.</p>
+      <ResultTable title="원본 대조 근거" columns={['출처와 객체 경로','도면층','역할','변환 번호']}
+        data={ext.references.map(r=>[referenceNames[r.source]+' #'+r.path,r.layer,referenceRoles[r.role],'#'+r.handle])}/>
+    </details>}
     <small>LVSYNC #{row.handle}　·　갱신 번호 {row.token}</small>
   </div>;
 }
@@ -178,10 +188,10 @@ export default function CadLispSync(){
       <button type="button" disabled={busy} onClick={()=>void run('list')}>리습 도면 불러오기</button>
     </div>
     <div className={s.modes} role="group" aria-label="도면 유형">
-      <button type="button" disabled={busy} aria-pressed={general} onClick={()=>{setMode('general');if(!general)reset();}}>06-11 일반 설계 DWG</button>
+      <button type="button" disabled={busy} aria-pressed={general} onClick={()=>{setMode('general');if(!general)reset();}}>06-12 일반 설계 DWG</button>
       <button type="button" disabled={busy} aria-pressed={!general} onClick={()=>{setMode('revision');if(general)reset();}}>06-10 수정 사본</button>
     </div>
-    {general?<p>ZYXCAD에서 일반 도면의 작업 사본을 열고 <b>모형 탭(mm)</b>에서 <b>LVSYNC</b>를 실행하세요. 06-9 양식 없이도 도면층·실명·벽체·창호를 인식합니다.</p>
+    {general?<p>ZYXCAD에서 작업 사본과 외부참조를 열고 <b>모형 탭(mm)</b>에서 <b>LVSYNC</b>를 실행하세요. 곡선·경사 벽체와 중첩 블록·외부참조 속 실명, 창호까지 인식합니다.</p>
       :<p>ZYXCAD에서 LV LAB 06-9 수정 사본을 열고 각 도면에 <b>LVSYNC</b>를 실행하세요. PC 연결 앱으로 모형을 읽어 수량을 대조합니다.</p>}
     <details><summary>리습 명령어 7개와 대조 기준</summary>
       <dl className={s.commands}>{commands.map(([command,label,revision])=>
@@ -203,7 +213,7 @@ export default function CadLispSync(){
         <button type="button" className="primary" disabled={busy||!selected} onClick={()=>void run('check')}>LVSYNC 결과 대조</button>
         <label className={s.watch}><input type="checkbox" checked={watch} disabled={!selected||(busy&&!watch)}
           onChange={e=>{setWatch(e.target.checked);if(e.target.checked)void run('check');else current.current?.abort();}}/>자동 갱신</label>
-        {(report||rows.length>0)&&<button type="button" onClick={()=>report?save(generalCsv(report),'LV-LAB_LVSYNC_611.csv'):save(lispCsv(rows),'LV-LAB_LVSYNC.csv')}>리습 대조표 CSV 저장</button>}
+        {(report||rows.length>0)&&<button type="button" onClick={()=>report?save(generalCsv(report),report.extension?'LV-LAB_LVSYNC_612.csv':'LV-LAB_LVSYNC_611.csv'):save(lispCsv(rows),'LV-LAB_LVSYNC.csv')}>리습 대조표 CSV 저장</button>}
       </div>
     </>}
     {busy&&<div><button type="button" onClick={()=>{setWatch(false);current.current?.abort();}}>대조 취소</button></div>}

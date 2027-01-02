@@ -32,6 +32,10 @@
 .panel .error {padding:.55rem .8rem;color:#804216;background:#ffefdb;border-radius:6px}
 .card .metrics {grid-template-columns:repeat(6,minmax(0,1fr))}
 .card .results {margin:.85rem 0}
+.card .coverage {margin:.4rem 0 .8rem;padding:.35rem .6rem;background:#eff6f3;color:#225744;border-radius:4px;font-variant-numeric:tabular-nums}
+.card .references {margin:.65rem 0}
+.references .tableBlock {margin-top:.5rem}
+.references .scroll table {min-width:28rem}
 .notice {margin:.6rem 0;padding:.6rem .8rem;border-radius:5px;background:#fff5e6;color:#82441d;font-size:.8rem}
 .notice p {color:inherit;margin-top:.25rem}
 .tableBlock {min-width:0}
