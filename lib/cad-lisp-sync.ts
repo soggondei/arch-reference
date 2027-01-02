@@ -6,6 +6,11 @@ function check(value:unknown,message:string):asserts value{
   if(!value)throw new Error(message+' '+format);
 }
 const key=(name:string)=>name.toUpperCase();
+// File names only suggest which panel to open. The selected reader always
+// checks the actual LVSYNC marker and model, including for renamed drawings.
+export function isRevisionFile(name:string){
+  return /^(?:LV-LAB_Changes_|LV610_TEST_).+_[AB]\.dwg$/i.test(name);
+}
 // Select an intact pair only. Never infer an alternative from WCS geometry
 // or mix two partial sets when a drawing has been closed.
 export function preferredLispFiles({active,documents}:CadListing):[string,string]{
@@ -25,6 +30,8 @@ export function preferredLispFiles({active,documents}:CadListing):[string,string
 export function readLispSync(scan:CadScan){
   check(scan.scope==='model'&&scan.units===4&&!scan.failed&&!scan.omitted&&!scan.openPathSkipped,'전체 모형과 mm 단위를 확인하세요.');
   const markers=scan.texts.filter(t=>key(t.layer)==='LV610-SYNC');
+  if(!markers.length&&scan.texts.some(t=>key(t.layer)==='LV611-SYNC'))
+    throw new Error('06-11 표식이 있습니다. 일반 설계 DWG 모드에서 이 도면을 대조하세요.');
   check(markers.length===1,markers.length?'LVSYNC 표식이 중복됐습니다.':'LVSYNC 표식이 없습니다.');
   const parts=markers[0].text.split('|');
   check(parts.length===8&&parts[0]==='LV610'&&parts[1]==='1','LVSYNC 형식 또는 버전이 다릅니다.');
@@ -52,17 +59,21 @@ function background(scan:CadScan){
   return JSON.stringify([scan.shapes,scan.openPaths??[],scan.texts].map(rows=>
     rows.filter(r=>!/^LV6(?:[3-9]|10)-/i.test(r.layer))));
 }
+export async function readLispModel(name:string,scan:typeof cadScan,signal:AbortSignal,progress:(message:string)=>void){
+  signal.throwIfAborted();
+  progress(name+' · 모형을 읽는 중입니다.');
+  const drawing=await scan(name,'model',signal,(n,total)=>progress(name+' · '+n+' / '+total));
+  signal.throwIfAborted();
+  if(drawing.name!==name)throw new Error('선택한 도면과 응답이 다릅니다. 목록을 다시 불러오세요.');
+  return drawing;
+}
 export async function readLispFiles(names:string[],scan:typeof cadScan,signal:AbortSignal,progress:(message:string)=>void){
   if(!names.length||names.length>2||names.some(n=>!n)||new Set(names.map(key)).size!==names.length)
     throw new Error('서로 다른 DWG 한 개 또는 두 개를 선택하세요.');
   const items:LispSummary[]=[];
   let source='';
   for(const name of names){
-    signal.throwIfAborted();
-    progress(name+' · 모형을 읽는 중입니다.');
-    const drawing=await scan(name,'model',signal,(n,total)=>progress(name+' · '+n+' / '+total));
-    signal.throwIfAborted();
-    if(drawing.name!==name)throw new Error('선택한 도면과 응답이 다릅니다. 목록을 다시 불러오세요.');
+    const drawing=await readLispModel(name,scan,signal,progress);
     const item=readLispSync(drawing);
     if(items.length){
       if(item.plan===items[0].plan||item.floor!==items[0].floor||background(drawing)!==source)
