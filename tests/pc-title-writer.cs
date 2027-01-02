@@ -1,5 +1,5 @@
 // From repository root in PowerShell. Compile against a mock TitleDrawing.
-// $src = (Get-ChildItem scripts/pc-codex/*.cs -Exclude TitleDrawing.cs,TitlePlot.cs).FullName
+// $src = (Get-ChildItem scripts/pc-codex/*.cs -Exclude TitleDrawing.cs,TitlePlot.cs,TitlePreflight.cs).FullName
 // $exe = Join-Path $env:TEMP ("title-test-" + [guid]::NewGuid() + ".exe")
 // & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /warnaserror /main:LvLab.TitleHarness /reference:Microsoft.CSharp.dll,System.Web.Extensions.dll,System.Drawing.dll,System.Windows.Forms.dll "/out:$exe" $src tests\pc-title-writer.cs
 // if ($LASTEXITCODE -eq 0) { try { & $exe } finally { Remove-Item -LiteralPath $exe } }
@@ -47,6 +47,8 @@ namespace LvLab {
  internal sealed class TitleDrawing {
     internal static string Failure;
     string stagedPdf;
+    string[] notes;
+    internal object Review {get;private set;}
     internal static void CheckSource(object document,TitleInput source) {
         if(Failure=="anchor")throw new InvalidOperationException();
     }
@@ -59,6 +61,7 @@ namespace LvLab {
         if(Failure=="fit")throw new TitleFitException("fit");
         if(Failure=="stale")((FakeDocument)template).Saved=false;
         if(Failure=="write")doc.FullName=((FakeDocument)template).FullName;
+        notes=source.Notes;
         doc.Drawn=true;
     }
     internal void Plot(object cad,object copy,string path,string pdf) {
@@ -66,6 +69,12 @@ namespace LvLab {
         if(doc.Input||doc.Saves>0||!doc.Drawn||doc.FullName!=path||Path.ChangeExtension(path,".pdf")!=pdf)
             throw new InvalidOperationException();
         stagedPdf=pdf;
+        if(notes!=null){
+            if(Failure=="review")throw new TitlePlotException("review");
+            if(Failure=="large")Review=new {label=new string('가',2100)};
+            else if(Failure=="huge")Review=new {label=new string('x',6144)};
+            else if(Failure!="missing")Review=new {checkedNotes=notes.Length};
+        }
         if(Failure=="media"||Failure=="plot"||Failure=="merge")throw new TitlePlotException(Failure);
         if(Failure=="private")throw new TitlePlotException("private driver details"){Source="private plugin message"};
         if(Failure=="absent")return;
@@ -92,11 +101,11 @@ namespace LvLab {
  }
  internal static class TitleHarness {
     static int count;
-    static readonly string FolderPath=Path.Combine(Path.GetTempPath(),"lv-title-test-"+Guid.NewGuid().ToString("N"));
+    static readonly string FolderPath=Path.Combine(Path.GetTempPath(),"lv-"+Guid.NewGuid().ToString("N").Substring(0,16));
     static JavaScriptSerializer ser=new JavaScriptSerializer();
     static void Check(bool condition,string description) { count++; if(!condition)throw new Exception(description); }
-    static bool Accept(string body){
-        try{ return TitleInput.Parse("원본.dwg",(object[])ser.DeserializeObject(body)).Length==2; }catch{return false;}
+    static bool Accept(string body,bool preflight=false){
+        try{ return TitleInput.Parse("원본.dwg",(object[])ser.DeserializeObject(body),preflight).Length==2; }catch{return false;}
     }
     const string row=@"[""A-101"",""1층 평면도 [근린생활시설] · 영업부"",""건축사사무소 1-3 증축 공사"",""1:150.5"",""2024-02-29"",""R00"",""A1F"",200,500,-14900,1000,8000,21000]";
     const string second=@"[""A-102"",""2층 평면도"",""건축사사무소 1-3 증축 공사"",""NTS"",""2024-02-29"",""A.01"",""A1E"",1200,1500,8000,100,11800,21000]";
@@ -124,6 +133,18 @@ namespace LvLab {
         var handles=Enumerable.Range(1,25).Select(n=>n.ToString("X")).ToArray();
         Check(Accept(payload.Replace("\"sheets\"","\"captions\":"+ser.Serialize(handles.Take(24))+",\"sheets\"")),"24 caption handles");
         Check(!Accept(payload.Replace("\"sheets\"","\"captions\":"+ser.Serialize(handles)+",\"sheets\"")),"caption limit");
+        string reviewed=payload.Replace("\"sheets\"","\"notes\":[\"AF\",\"B2\"],\"korean\":[\"AF\"],\"captions\":[\"B2\"],\"sheets\"");
+        Check(Accept(reviewed,true),"notes may include Korean and scale repairs");
+        Check(!Accept(reviewed),"notes forbidden in legacy requests");
+        Check(!Accept(payload,true),"preflight requires notes");
+        Check(!Accept(reviewed.Replace("\"total\":1","\"notes\":[\"CC\"],\"total\":1"),true),"no template notes");
+        foreach(var badNotes in new[]{"[]","null","[0]","[\"00\"]","[\"../note\"]","[\"ABCDEF01234567890\"]","[\"AF\",\"0af\"]"})
+            Check(!Accept(reviewed.Replace("[\"AF\",\"B2\"]",badNotes),true),"bad notes "+badNotes);
+        var all=Enumerable.Range(1,1401).Select(i=>i.ToString("X16")).ToArray();
+        string large=payload.Replace("\"total\":3","\"total\":1600").Replace("\"sheets\"","\"notes\":"+ser.Serialize(all.Take(1400))+",\"sheets\"");
+        Check(Accept(large,true),"1400 full-width handles");
+        Check(!Accept(large.Replace(ser.Serialize(all.Take(1400)),ser.Serialize(all)),true),"preflight handle limit");
+        Check(TitleInput.Parse(a.Name,(object[])ser.DeserializeObject(payload))[0].Notes==null,"legacy default notes");
         foreach(var swap in new[]{new[]{"A-102","a-101"},new[]{"A1E","a1f"},new[]{"NTS","1:2001"},new[]{"NTS","1:0.1"},
             new[]{"NTS","1:2000.001"},new[]{"1:150.5","1:2:3"},new[]{"2024-02-29","2025-02-29"},new[]{"A1E","AXE"},
             new[]{"A.01","R 1"},new[]{"A.01","R012345678901"},new[]{"A-101","A+101"},new[]{"2층 평면도","잘못된\\n문자"},
@@ -142,7 +163,7 @@ namespace LvLab {
             TitleDrawing.Failure=failure;
             var inputs=TitleInput.Parse(a.Name,(object[])ser.DeserializeObject(payload));
             var response=ser.Serialize(PlanWriter.Simulate(App,inputs,root));
-            Check(!response.Contains("Exception")&&!response.Contains("lv-title-test-"),"private error disclosed");
+            Check(!response.Contains("Exception")&&!response.Contains("lv-"),"private error disclosed");
             Check(a.Saves==0&&b.Saves==0&&!a.Closed&&!b.Closed,"input modified "+failure);
             a.Saved=true;b.Saved=true;
             Check(PlanWriter.Fingerprint(a)==aStamp&&PlanWriter.Fingerprint(b)==bStamp,"input changed");
@@ -177,7 +198,7 @@ namespace LvLab {
             Check(a.Saves==0&&b.Saves==0&&!a.Closed&&!b.Closed,"plot touched open inputs");
             a.Saved=true;b.Saved=true;
             Check(PlanWriter.Fingerprint(a)==aStamp&&PlanWriter.Fingerprint(b)==bStamp,"plot changed original");
-            Check(!response.Contains("private")&&!response.Contains("lv-title-test-"),"plot error disclosed");
+            Check(!response.Contains("private")&&!response.Contains("lv-"),"plot error disclosed");
             if(scenario.Value==null){
                 var output=Directory.GetFiles(root,"*.dwg").Single();
                 var pdf=Path.ChangeExtension(output,".pdf");
@@ -199,7 +220,29 @@ namespace LvLab {
                     Check(File.ReadAllText(Directory.GetFiles(root,"failure.txt",SearchOption.AllDirectories).Single()).Contains("private plugin message"),"missing local plot source");
             }
         }
-        Console.WriteLine(count+" isolated title and plot checks passed.");
+        foreach(string mode in new[]{"missing","large","huge","review","ok"}){
+            var app=new FakeCAD();
+            app.Documents.docs.Add(a);app.Documents.docs.Add(b);
+            string root=Directory.CreateDirectory(Path.Combine(FolderPath,"r-"+mode)).FullName;
+            TitleDrawing.Failure=mode;
+            var inputs=TitleInput.Parse(a.Name,(object[])ser.DeserializeObject(reviewed),true);
+            Check(inputs[0].Notes.SequenceEqual(new[]{"AF","B2"})&&inputs[1].Notes==null,"source notes only");
+            string response=ser.Serialize(PlanWriter.Simulate(app,inputs,root,true));
+            Check(a.Saves==0&&b.Saves==0&&!a.Closed&&!b.Closed,"preflight input state");
+            Check(PlanWriter.Fingerprint(a)==aStamp&&PlanWriter.Fingerprint(b)==bStamp,"preflight input digests");
+            if(mode=="ok"){
+                Check(Directory.GetDirectories(root).Length==0&&Directory.GetFiles(root).Length==2,"preflight staging cleanup");
+                Check(response.Contains("\"kind\":\"preflight\"")&&response.Contains("\"verified\":true")&&
+                    response.Contains("\"review\":{\"checkedNotes\":2}")&&response.Contains("\"pages\":2"),response);
+                var output=Directory.GetFiles(root,"*.dwg").Single();
+                Check(File.Exists(Path.ChangeExtension(output,".pdf")),"preflight pair");
+            }else{
+                Check(response.Contains("\"code\":\"review\""),mode+" code "+response);
+                Check(Directory.GetFiles(root).Length==0&&app.Documents.docs.All(d=>d.Saves==0),"review required before save");
+                Check(Directory.GetFiles(root,"failure.txt",SearchOption.AllDirectories).Length==1,"review diagnostic");
+            }
+        }
+        Console.WriteLine(count+" isolated title, plot and preflight checks passed.");
     }
  }
 }

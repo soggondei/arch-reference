@@ -51,6 +51,16 @@
 .plot strong {color:#15553e}
 .plot strong[data-fit=false] {color:#983115}
 .saved>div {border-top:1px solid #b3d7c4;padding-top:.5rem}
+.preflight,.review {display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;min-width:0}
+.preflight {border-radius:6px;padding:.8rem;background:#f3f8f5;border:1px solid #c9dfd4}
+.preflight strong,.preflight span {font-size:.78rem;color:#285943}
+.review {margin-top:.55rem}
+.review>div {overflow:auto;overscroll-behavior:contain;border:1px solid #c9dfd4;border-radius:5px}
+.review table {width:100%;min-width:38rem;border-collapse:collapse;background:white;font-size:.78rem}
+.review :is(th,td) {text-align:right;padding:.43rem .4rem;border-bottom:1px solid #dce9e2}
+.review thead th {background:#edf6f1;white-space:nowrap}
+.review tr>:first-child {text-align:left;max-width:9rem;position:sticky;left:0;background:#f4faf7}
+.review td[data-warning=true] {font-weight:700;background:#fff1dd;color:#8f370a}
 @container (max-width:610px){
   .plot {grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}
   .plot>div {grid-column:1/-1}

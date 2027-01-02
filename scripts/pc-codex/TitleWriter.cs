@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Web.Script.Serialization;
 
 namespace LvLab
 {
@@ -21,7 +22,7 @@ namespace LvLab
         internal TitlePlotException(string code) : base(code)
         {
             // Only public status codes can leave the PC, never a CAD message.
-            Code=code=="merge"||code=="media"?code:"plot";
+            Code=code=="merge"||code=="media"||code=="review"?code:"plot";
         }
     }
 
@@ -43,6 +44,7 @@ namespace LvLab
         internal TitleSheet[] Sheets;
         internal string[] Korean=new string[0];
         internal string[] Captions=new string[0];
+        internal string[] Notes;
 
         static void Check(bool ok) { if(!ok)throw new FormatException(); }
         static double Num(object value)
@@ -102,12 +104,12 @@ namespace LvLab
                 Check(Regex.IsMatch(id,@"\A[A-Fa-f0-9]{1,16}\z")&&unique.Add(id.TrimStart('0')));
             return result;
         }
-        static TitleInput FileInput(object raw,bool source)
+        static TitleInput FileInput(object raw,bool source,bool preflight)
         {
             var r=(Dictionary<string,object>)raw;
             bool repair=source&&r.ContainsKey("korean");
             bool captions=source&&r.ContainsKey("captions");
-            Check(r.Count==(source?5:4)+(repair?1:0)+(captions?1:0));
+            Check(r.Count==(source?5:4)+(repair?1:0)+(captions?1:0)+(source&&preflight?1:0));
             double total=Num(r["total"]);
             Check(total>=1&&total<=100000&&total==Math.Floor(total));
             var p=new TitleInput{Name=(string)r["name"],Stamp=(string)r["stamp"],Total=(int)total,
@@ -118,6 +120,12 @@ namespace LvLab
                 var unique=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 if(repair)p.Korean=Handles(r["korean"],512,unique);
                 if(captions)p.Captions=Handles(r["captions"],24,unique);
+                if(preflight){
+                    // Notes cover all text in the selected crops, including
+                    // any text already marked for a font or scale repair.
+                    p.Notes=Handles(r["notes"],1400,new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+                    Check(p.Notes.Length>0&&p.Notes.All(id=>id.TrimStart('0').Length>0));
+                }
                 object[] rows=(object[])r["sheets"];
                 Check(rows.Length>=1&&rows.Length<=12);
                 p.Sheets=rows.Select(row=>Sheet(row,p.Bounds)).ToArray();
@@ -132,11 +140,11 @@ namespace LvLab
             }
             return p;
         }
-        internal static TitleInput[] Parse(string source,object[] plans)
+        internal static TitleInput[] Parse(string source,object[] plans,bool preflight=false)
         {
             Check(plans!=null&&plans.Length==2);
-            var a=FileInput(plans[0],true);
-            var b=FileInput(plans[1],false);
+            var a=FileInput(plans[0],true,preflight);
+            var b=FileInput(plans[1],false,false);
             Check(a.Name==source&&!String.Equals(a.Name,b.Name,StringComparison.OrdinalIgnoreCase));
             return new[]{a,b};
         }
@@ -154,10 +162,15 @@ namespace LvLab
             return PrepareTitles(source,plans,true);
         }
 
-        static object PrepareTitles(string source,object[] plans,bool plot)
+        internal static object Preflight(string source,object[] plans)
+        {
+            return PrepareTitles(source,plans,true,true);
+        }
+
+        static object PrepareTitles(string source,object[] plans,bool plot,bool preflight=false)
         {
             TitleInput[] data;
-            try{data=TitleInput.Parse(source,plans);}catch{return Error("invalid");}
+            try{data=TitleInput.Parse(source,plans,preflight);}catch{return Error("invalid");}
             object cad;
             try{cad=Marshal.GetActiveObject("ZYXCAD.Application");}catch{return Error("offline");}
             return WriteTitles(cad,data,Folder,plot);
@@ -193,6 +206,8 @@ namespace LvLab
                 if(Convert.ToInt32(cad.ActiveDocument.GetVariable("CMDACTIVE"),Inv)!=0)return Error("busy");
                 var basis=data[0];
                 var title=data[1];
+                bool preflight=basis.Notes!=null;
+                if(preflight&&!plot)return Error("invalid");
                 object original=Find((object)cad.Documents,basis.Name);
                 object template=Find((object)cad.Documents,title.Name);
                 if(original==null||template==null)return Error("missing");
@@ -234,6 +249,12 @@ namespace LvLab
                         stage="plot";
                         if(!Owns((object)copy,path)||File.Exists(pdf))throw new IOException();
                         drawing.Plot((object)cad,(object)copy,path,pdf);
+                        if(preflight){
+                            stage="review";
+                            var serializer=new JavaScriptSerializer {MaxJsonLength=6144,RecursionLimit=10};
+                            if(drawing.Review==null||Encoding.UTF8.GetByteCount(serializer.Serialize(drawing.Review))>6144)
+                                throw new TitlePlotException("review");
+                        }
                         stage="merge";
                         pdfStamp=PdfDigest(pdf);
                     }
@@ -268,6 +289,8 @@ namespace LvLab
                     if(PdfDigest(finalPdf)!=pdfStamp)throw new IOException();
                 }
                 try{File.Delete(Path.ChangeExtension(path,".bak"));Directory.Delete(dir,false);}catch(IOException){}
+                if(preflight)return new {kind="preflight",source=basis.Name,template=title.Name,name,verified=true,
+                    count=basis.Sheets.Length,pdf=pdfName,pages=basis.Sheets.Length,review=drawing.Review};
                 if(plot)return new {kind="plot",source=basis.Name,template=title.Name,name,verified=true,
                     count=basis.Sheets.Length,pdf=pdfName,pages=basis.Sheets.Length};
                 return new {kind="titles",source=basis.Name,template=title.Name,name,verified=true,count=basis.Sheets.Length};
@@ -280,7 +303,7 @@ namespace LvLab
                 }catch{}
                 if(stage=="publish-pdf")return Error("partial");
                 if(e is TitlePlotException)return Error(((TitlePlotException)e).Code);
-                if(stage=="plot"||stage=="merge")return Error(stage);
+                if(stage=="plot"||stage=="merge"||stage=="review")return Error(stage);
                 return Error(e is TitleFitException?"fit":stage=="anchor"?"anchor":stage=="template"?"template":
                     stage=="verify"?"verify":published?"partial":"write");
             }

@@ -36,6 +36,11 @@ namespace LvLab
         {
             return new {kind="plot",source,count=plans.Length,pages=plans.Length,sta=Thread.CurrentThread.GetApartmentState()==ApartmentState.STA};
         }
+        public static object Preflight(string source,object[] plans)
+        {
+            return new {kind="preflight",source,count=plans.Length,pages=plans.Length,review=new {checkedNotes=10},
+                sta=Thread.CurrentThread.GetApartmentState()==ApartmentState.STA};
+        }
         public static object Redlines(string source, object[] plans) { return new {kind="redlines"}; }
         public static object Write(string source, object[] plans)
         {
@@ -119,11 +124,16 @@ namespace LvLab
             Check(CadServer.WriteDeadline(new[]{volume})==600000, "volume time limit");
             Check(CadServer.WriteDeadline(new[]{volume,service})==300000, "mixed time limit");
             Check(CadServer.WriteDeadline(new[]{invalid})==300000, "invalid time limit");
+            Check(CadServer.JobDeadline("preflightDwg",null)==1200000, "preflight time limit");
+            Check(CadServer.JobDeadline("plotDwg",null)==900000&&CadServer.JobDeadline("list",null)==25000,
+                "plot and list time limits");
             Check(Call(Doc).Contains("403 Forbidden") && !File.Exists(Pair), "no initial pairing on write");
             var titles = Doc.Replace("planDwg","titleDwg");
             Check(Call(titles).Contains("403 Forbidden") && !File.Exists(Pair), "titles cannot pair");
             var plot = Doc.Replace("planDwg","plotDwg");
             Check(Call(plot).Contains("403 Forbidden") && !File.Exists(Pair), "plot cannot pair");
+            var preflight = Doc.Replace("planDwg","preflightDwg").Replace("\"plan\":\"A\"","\"notes\":[\"A1\"]");
+            Check(Call(preflight).Contains("403 Forbidden") && !File.Exists(Pair), "preflight cannot pair");
             Check(Call("{\"op\":\"list\"}").Contains("\"kind\":\"list\"") && File.Exists(Pair), "legacy list");
             Check(Call("{\"op\":\"scan\",\"name\":\"한글.dwg\",\"scope\":\"model\"}").Contains("\"kind\":\"result\""), "legacy scan");
             Check(Call("{\"op\":\"revisionScan\",\"name\":\"한글.dwg\",\"scope\":\"model\"}").Contains("\"kind\":\"result\""), "revision scan");
@@ -150,6 +160,18 @@ namespace LvLab
             string plotted = Call(plot + new string(' ', 17000));
             Check(plotted.Contains("\"kind\":\"plot\"") && plotted.Contains("\"source\":\"한글.dwg\"") &&
                 plotted.Contains("\"pages\":2") && plotted.Contains("\"sta\":true"), "paired plot route and STA");
+            Check(Call("{}", "status").Contains("\"preflightDwg\":1"), "preflight capability");
+            Check(Call(preflight, "status").Contains("400 Bad"), "no preflight through status");
+            Check(Call(preflight, key:'b').Contains("403 Forbidden"), "paired preflight only");
+            Check(Call(preflight, origin:"https://example.org").Contains("403 Forbidden"), "preflight origin");
+            Check(Call(preflight.Replace("한글","../test")).Contains("400 Bad"), "no preflight source path");
+            Check(Call(preflight.Replace("\"source\":","\"pdf\":\"file.pdf\",\"source\":")).Contains("400 Bad"), "no preflight output path");
+            Check(Call(preflight.Replace(",{\"plan\":\"B\"}", "")).Contains("400 Bad"), "preflight requires two drawings");
+            Check(Call(preflight + new string(' ', 64*1024)).Contains("400 Bad"), "preflight size limit");
+            string reviewed = Call(preflight + new string(' ', 33*1024));
+            Check(reviewed.Contains("\"kind\":\"preflight\"") && reviewed.Contains("\"source\":\"한글.dwg\"") &&
+                reviewed.Contains("\"pages\":2") && reviewed.Contains("\"review\":") &&
+                reviewed.Contains("\"sta\":true"), "paired preflight route and STA");
             Check(Call(Doc, "status").Contains("400 Bad"), "route");
             Check(Call(Doc, origin: "https://example.org").Contains("403 Forbidden"), "origin");
             Check(Call(Doc, key: 'f').Contains("403 Forbidden"), "other browser");
@@ -179,6 +201,7 @@ namespace LvLab
                 Check(CadServer.Writing && Call(Doc).Contains("409 Conflict"), "busy even after disconnect");
                 Check(Call(titles).Contains("409 Conflict"), "no titles during other writes");
                 Check(Call(plot).Contains("409 Conflict"), "no plots during other writes");
+                Check(Call(preflight).Contains("409 Conflict"), "no preflight during other writes");
             }
             finally { PlanWriter.Resume.Set(); }
             Check(SpinWait.SpinUntil(() => !CadServer.Writing, 5000) && PlanWriter.Calls == 3, "worker finished");

@@ -33,6 +33,7 @@ namespace LvLab
         const int WriteLimit = 300000;
         const int MaxWriteInput = 16 * 1024;
         const int MaxTitleInput = 32 * 1024;
+        const int MaxPreflightInput = 64 * 1024;
         const int MaxRevisionInput = 192 * 1024;
 
         // Only a complete 06-5 request needs the additional time to create
@@ -48,6 +49,13 @@ namespace LvLab
                     return WriteLimit;
             }
             return 600000;
+        }
+
+        internal static int JobDeadline(string op,object[] plans)
+        {
+            if(op=="planDwg")return WriteDeadline(plans);
+            if(op=="preflightDwg")return 1200000;
+            return op=="list"?25000:900000;
         }
 
         // Retain an undelivered response briefly if the browser disconnects
@@ -70,12 +78,13 @@ namespace LvLab
                 var prior = undelivered.Find(r => r.Browser == browser && r.Request == request);
                 if (prior != null) return prior;
             }
-            object result = op=="plotDwg" ? PlanWriter.Plot(source,plans) :
+            object result = op=="preflightDwg" ? PlanWriter.Preflight(source,plans) :
+                op=="plotDwg" ? PlanWriter.Plot(source,plans) :
                 op=="titleDwg" ? PlanWriter.Titles(source,plans) :
                 op=="revisionDwg" ? PlanWriter.Revision(source,plans) :
                 op=="redlineDwg" ? PlanWriter.Redlines(source,plans) : PlanWriter.Write(source, plans);
             var reply = new SavedReply { Browser = browser, Request = request, Age = Stopwatch.StartNew(),
-                Result = result, Lifetime = op=="planDwg" ? WriteDeadline(plans) : 900000 };
+                Result = result, Lifetime = JobDeadline(op,plans) };
             lock (undelivered)
             {
                 if (undelivered.Count >= 8) undelivered.RemoveAt(0);
@@ -310,8 +319,9 @@ namespace LvLab
                 var job = parser.DeserializeObject(request) as Dictionary<string,object>;
                 if (job == null) throw new FormatException();
                 op = Value(job, "op");
-                bool sheets = op == "titleDwg" || op == "plotDwg";
-                if (length > (sheets ? MaxTitleInput : op=="revisionDwg" ? MaxRevisionInput : MaxWriteInput))
+                bool sheets = op == "titleDwg" || op == "plotDwg" || op == "preflightDwg";
+                if (length > (op=="preflightDwg" ? MaxPreflightInput : sheets ? MaxTitleInput :
+                              op=="revisionDwg" ? MaxRevisionInput : MaxWriteInput))
                     throw new FormatException();
                 bool write = op == "planDwg" || op == "redlineDwg" || op == "revisionDwg" || sheets;
                 name = Value(job, write ? "source" : "name");
@@ -345,7 +355,8 @@ namespace LvLab
             }
             if (status)
             {
-                Reply(stream, "200 OK", new { version = 1, cad = 1, planDwg = 1, titleDwg = 1, plotDwg = 1, busy = Volatile.Read(ref busy) != 0 }, true);
+                Reply(stream, "200 OK", new { version = 1, cad = 1, planDwg = 1, titleDwg = 1, plotDwg = 1,
+                    preflightDwg = 1, busy = Volatile.Read(ref busy) != 0 }, true);
                 return;
             }
             if (Interlocked.CompareExchange(ref busy, plans == null ? 1 : 2, 0) != 0)
@@ -396,14 +407,15 @@ namespace LvLab
 
             try
             {
-                Notify(op=="plotDwg" ? "표준 도곽 DWG 작성 및 PDF 일괄 출력 중" :
+                Notify(op=="preflightDwg" ? "주석 겹침과 잘림 검토 및 PDF 출력 중" :
+                    op=="plotDwg" ? "표준 도곽 DWG 작성 및 PDF 일괄 출력 중" :
                     op=="titleDwg" ? "표준 도곽과 표제란을 적용한 DWG 사본 생성 및 검증 중" :
                     op=="revisionDwg" ? "다층 개정 비교 사본 생성 및 검증 중" :
                     writing ? "평면 DWG 사본 생성 및 대조 중" : op == "list" ? "열린 도면 목록 조회 중" : "도면과 면적 읽는 중");
                 Reply(stream, "200 OK", null, true);
                 var serializer = new JavaScriptSerializer { MaxJsonLength = MaxOutput, RecursionLimit = 12 };
                 var clock = Stopwatch.StartNew();
-                long last = 0, limit = op=="planDwg" ? WriteDeadline(plans) : op == "list" ? 25000 : 900000;
+                long last = 0, keepAlive = 0, limit = JobDeadline(op,plans);
                 int bytes = 0;
                 string message = "연결 대기 중";
                 while (!queue.IsCompleted)
@@ -416,7 +428,17 @@ namespace LvLab
                         return;
                     }
                     object record;
-                    if (!queue.TryTake(out record, 300)) continue;
+                    if (!queue.TryTake(out record, 300))
+                    {
+                        // Keep the single NDJSON result line valid while the
+                        // CAD host reopens and verifies a large batch.
+                        if (op=="preflightDwg" && clock.ElapsedMilliseconds-keepAlive>30000)
+                        {
+                            Write(stream, " ");
+                            keepAlive = clock.ElapsedMilliseconds;
+                        }
+                        continue;
+                    }
                     last = clock.ElapsedMilliseconds;
                     string line = serializer.Serialize(record) + "\n";
                     bytes += Utf8.GetByteCount(line);
@@ -433,6 +455,7 @@ namespace LvLab
                     if (line.Contains("\"kind\":\"revision\"")) message = "다층 개정 비교 DWG 저장 및 재개방 검증 완료";
                     if (line.Contains("\"kind\":\"titles\"")) message = "표준 도곽 DWG 저장 및 재개방 검증 완료";
                     if (line.Contains("\"kind\":\"plot\"")) message = "표준 도곽 DWG 검증 및 PDF 일괄 출력 완료";
+                    if (line.Contains("\"kind\":\"preflight\"")) message = "출력 전 검토와 DWG 사본 검증 및 PDF 출력 완료";
                     if (line.Contains("\"kind\":\"error\"")) message = "CAD 상태를 확인하세요";
                     if (line.Contains("\"kind\":\"result\"")) message = "도면 분석 완료";
                     if (line.Contains("\"kind\":\"list\"")) message = "도면 목록 조회 완료";

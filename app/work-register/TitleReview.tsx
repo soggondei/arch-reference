@@ -1,7 +1,8 @@
 'use client';
 
 import {useEffect,useRef,useState} from 'react';
-import {prepareTitles,checkTitles,writeTitles,plotWindow,sheetOrder,scaleCaptions,type TitleSet,type TitleFields} from '@/lib/cad-titles';
+import {prepareTitles,checkTitles,writeTitles,plotWindow,sheetOrder,scaleCaptions,preflightInfo,
+  type TitleSet,type TitleFields,type AnnotationReview} from '@/lib/cad-titles';
 import base from './CrossReview.module.css';
 import s from './TitleReview.module.css';
 
@@ -53,6 +54,28 @@ function PlotPreview({rows,current}:{rows:TitleFields[];current:TitleFields}){
   </div>;
 }
 
+function ReviewResults({items}:{items:AnnotationReview[]}){
+  const sum=(field:'before'|'after'|'moved'|'keys')=>items.reduce((n,row)=>n+row[field],0);
+  const unresolved=items.filter(row=>row.after>0);
+  return <div className={s.review}>
+    <strong>주석 검토 · 의심 {sum('before')}개 → 잔여 {sum('after')}개 · 문자 이동 {sum('moved')}개 · 참조번호 {sum('keys')}개</strong>
+    {unresolved.length>0&&<p className={base.notice} role="alert">
+      {unresolved.map(r=>r.number).join(' · ')}에 겹침이나 잘림 의심 항목이 남았습니다. 배포 전 수정 사본과 PDF를 대조하세요.
+    </p>}
+    <div role="region" aria-label="도면별 주석 검토 결과" tabIndex={0}>
+      <table aria-label="재배치 전후 주석 검토">
+        <thead><tr>{['도면번호','검토','문자','치수선','지시선','잘림','이동 전','이동','참조번호','잔여'].map(label=>
+          <th scope="col" key={label}>{label}</th>)}</tr></thead>
+        <tbody>{items.map(r=><tr key={r.number}>
+          <th scope="row">{r.number}</th><td>{r.checked}</td><td>{r.text}</td><td>{r.dimension}</td><td>{r.leader}</td>
+          <td>{r.clip}</td><td>{r.before}</td><td>{r.moved}</td><td>{r.keys}</td><td data-warning={r.after>0}>{r.after}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>
+    <p>문자·치수선·지시선·잘림은 이동 전 의심 유형이며 한 주석이 여러 유형에 포함될 수 있습니다. 전체 건수에는 다른 선과의 겹침도 포함합니다.</p>
+  </div>;
+}
+
 function Editor({report,writing,setWriting}:{report:TitleSet;writing:boolean;setWriting:(v:boolean)=>void}){
   const initial=report.sheets;
   const [rows,setRows]=useState(initial);
@@ -60,8 +83,8 @@ function Editor({report,writing,setWriting}:{report:TitleSet;writing:boolean;set
   const [active,focus]=useState(0);
   const [useKorean,setKorean]=useState(false);
   const [error,fail]=useState('');
-  const [copies,save]=useState<{key:string;name:string;numbers:string[];pdf?:string}[]>([]);
-  const [plotting,setPlotting]=useState(false);
+  const [copies,save]=useState<{key:string;name:string;numbers:string[];pdf?:string;review?:AnnotationReview[]}[]>([]);
+  const [action,setAction]=useState<'dwg'|'plot'|'review'>('dwg');
   const lock=useRef(false);
   const pattern=initial[0].number.match(/^(.*?)(\d{1,6})$/);
   const [prefix,setPrefix]=useState(pattern?.[1]??'A-');
@@ -70,8 +93,10 @@ function Editor({report,writing,setWriting}:{report:TitleSet;writing:boolean;set
   const selection=chosen.map(i=>rows[i]);
   const issues=selection.length?checkTitles(report,selection):['도곽을 적용할 도면을 한 장 이상 선택하세요.'];
   const key=JSON.stringify({selection,useKorean});
-  const previous=copies.find(c=>c.key===key);
-  const plotted=copies.find(c=>c.key===key&&c.pdf);
+  const previous=copies.find(c=>c.key===key&&!c.review);
+  const plotted=copies.find(c=>c.key===key&&c.pdf&&!c.review);
+  const reviewed=copies.find(c=>c.key===key&&c.review);
+  const notes=preflightInfo(report,selection);
   const page=chosen.indexOf(active);
   const captions=scaleCaptions(report,selection).length;
   const current=rows[active];
@@ -98,14 +123,14 @@ function Editor({report,writing,setWriting}:{report:TitleSet;writing:boolean;set
     next.splice(page,1);next.splice(page+delta,0,active);
     choose(next);
   }
-  async function generate(pdf:boolean){
-    if(lock.current||writing||(pdf?plotted:previous)||issues.length)return;
-    lock.current=true;setWriting(true);setPlotting(pdf);fail('');
+  async function generate(pdf:boolean,preflight=false){
+    if(lock.current||writing||(preflight?reviewed||notes.issue:pdf?plotted:previous)||issues.length)return;
+    lock.current=true;setWriting(true);setAction(preflight?'review':pdf?'plot':'dwg');fail('');
     try{
-      const result=await writeTitles(report,selection,useKorean,pdf);
+      const result=await writeTitles(report,selection,useKorean,pdf,preflight);
       if(!result.verified||!result.name||result.count!==selection.length||(pdf&&(!result.pdf||result.pages!==selection.length)))
         throw new Error('저장한 사본의 표제란 수를 검증하지 못했습니다. ZYXCAD에서 결과를 확인하세요.');
-      save(prev=>[{key,name:result.name,pdf:result.pdf,numbers:selection.map(r=>r.number)},...prev]);
+      save(prev=>[{key,name:result.name,pdf:result.pdf,review:result.review,numbers:selection.map(r=>r.number)},...prev]);
     }catch(e){fail(errorText(e));}
     finally{lock.current=false;setWriting(false);}
   }
@@ -225,10 +250,26 @@ function Editor({report,writing,setWriting}:{report:TitleSet;writing:boolean;set
       <button type="button" disabled={writing||!!issues.length||!!previous} onClick={()=>void generate(false)}>도곽 적용 DWG 사본 생성</button>
       <button type="button" className="primary" disabled={writing||!!issues.length||!!plotted} onClick={()=>void generate(true)}>A3 PDF 일괄 출력</button>
     </div>
-    {writing?<div className={base.tools} role="status">
-      <progress className={s.progress} aria-label={plotting?'PDF 일괄 출력 중':'DWG 사본 생성 중'}/>
-      <span>{plotting?'ZYXCAD에서 도곽을 적용하고 '+selection.length+'장을 PDF로 출력합니다.':'사본에 도곽을 적용하고 표제란을 확인합니다.'} 완료될 때까지 도면을 열어 두세요.</span>
-    </div>:previous&&<p>같은 설정으로 {plotted?'DWG와 PDF를':'DWG 사본을'} 저장했습니다.</p>}
+    {previous&&<p>같은 설정으로 {plotted?'DWG와 PDF를':'DWG 사본을'} 저장했습니다.</p>}
+    <div className={s.preflight}>
+      <div className={base.head}>
+        <h4>06-19 출력 전 문자·치수선·지시선 검토</h4>
+        <strong>선택 {selection.length}장 · 문자 {notes.count.toLocaleString('ko-KR')}개</strong>
+      </div>
+      <p>겹치거나 잘린 재료 주석을 사본의 바깥쪽 여백으로 옮기고 참조번호로 연결합니다. 원래 지시선 끝점과 치수값은 유지합니다.</p>
+      <p>치수선과 지시선의 간섭은 선분을 기준으로 추정합니다. 이동 후에도 남은 항목은 도면별로 표시합니다.</p>
+      {notes.issue&&!!selection.length&&<p className={base.notice}>{notes.issue}</p>}
+      <div className={base.tools}>
+        <button type="button" className="primary" disabled={writing||!!issues.length||!!reviewed||!!notes.issue}
+          onClick={()=>void generate(true,true)}>자동 검토·재배치 후 A3 PDF 출력</button>
+        <span>{reviewed?'같은 설정으로 검토 완료':'수정 DWG 사본과 A3 PDF 저장'}</span>
+      </div>
+    </div>
+    {writing&&<div className={base.tools} role="status">
+      <progress className={s.progress} aria-label={action==='review'?'주석 검토 및 재배치 중':action==='plot'?'PDF 일괄 출력 중':'DWG 사본 생성 중'}/>
+      <span>{action==='review'?'사본에서 주석을 검토하고 재배치한 뒤 PDF로 출력합니다.':
+        action==='plot'?'ZYXCAD에서 도곽을 적용하고 '+selection.length+'장을 PDF로 출력합니다.':'사본에 도곽을 적용하고 표제란을 확인합니다.'} 완료될 때까지 도면을 열어 두세요.</span>
+    </div>}
     {error&&<p className={base.notice} role="alert">{error}</p>}
     {!!copies.length&&<div role="status" className={s.saved}>
       <strong>DWG 사본 {copies.length}개 저장·검증 완료</strong>
@@ -237,6 +278,7 @@ function Editor({report,writing,setWriting}:{report:TitleSet;writing:boolean;set
         {c.pdf&&<strong>A3 PDF {c.numbers.length}쪽 · {c.pdf}</strong>}
         <div>DWG · {c.name}</div>
         <p>{c.numbers.length}장 · {c.numbers.join(' → ')}</p>
+        {c.review&&<ReviewResults items={c.review}/>}
       </div>)}
     </div>}
   </div>;
@@ -307,6 +349,7 @@ export default function TitleReview(){
     </div>
     <p>ZYXCAD에서 원본과 LVLAB_A3 블록이 담긴 표준 도곽 DWG를 함께 열어 두세요. 사본에 도면별 A3 배치 탭을 추가하고 첫 번째 비고란에 도면번호와 개정번호를 기록합니다.</p>
     {!report&&<p><strong>06-18 출력 영역 자동 인식 · A3 PDF 일괄 출력</strong>　표제란을 인식하면 도면별 출력 범위와 순서를 확인할 수 있습니다.</p>}
+    {!report&&<p><strong>06-19 출력 전 문자·치수선·지시선 검토</strong>　주석의 겹침과 잘림을 찾아 사본에서 재배치합니다.</p>}
     {!!files.length&&<div className={base.picker}>
       <div className={s.inputs}>
         <label>원본 DWG<select aria-label="원본 DWG" disabled={busy} value={source} title={source} onChange={e=>{reset();setSource(e.target.value);}}>
