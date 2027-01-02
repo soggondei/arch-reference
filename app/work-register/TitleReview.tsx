@@ -30,6 +30,7 @@ function Editor({report,writing,setWriting}:{report:TitleSet;writing:boolean;set
   const [rows,setRows]=useState(initial);
   const [chosen,select]=useState(()=>initial.slice(0,cap).map((_,i)=>i));
   const [active,focus]=useState(0);
+  const [useKorean,setKorean]=useState(false);
   const [error,fail]=useState('');
   const [copies,save]=useState<{key:string;name:string;numbers:string[]}[]>([]);
   const lock=useRef(false);
@@ -39,7 +40,7 @@ function Editor({report,writing,setWriting}:{report:TitleSet;writing:boolean;set
   const [digits,setDigits]=useState(String(pattern?.[2].length??3));
   const selection=chosen.map(i=>rows[i]);
   const issues=selection.length?checkTitles(report,selection):['도곽을 적용할 도면을 한 장 이상 선택하세요.'];
-  const key=JSON.stringify(selection);
+  const key=JSON.stringify({selection,useKorean});
   const previous=copies.find(c=>c.key===key);
   const current=rows[active];
   const mixed=common.filter(k=>selection.some(r=>r[k]!==selection[0][k]));
@@ -64,7 +65,7 @@ function Editor({report,writing,setWriting}:{report:TitleSet;writing:boolean;set
     if(lock.current||writing||previous||issues.length)return;
     lock.current=true;setWriting(true);fail('');
     try{
-      const result=await writeTitles(report,selection);
+      const result=await writeTitles(report,selection,useKorean);
       if(!result.verified||!result.name||result.count!==selection.length)
         throw new Error('저장한 사본의 표제란 수를 검증하지 못했습니다. ZYXCAD에서 결과를 확인하세요.');
       save(prev=>[{key,name:result.name,numbers:selection.map(r=>r.number)},...prev]);
@@ -147,6 +148,14 @@ function Editor({report,writing,setWriting}:{report:TitleSet;writing:boolean;set
       <p>{[...common,...individual].map(k=>messages[k]+' '+(initial[active][k]||'없음')).join(' · ')}</p>
     </details>
     {selection.some(r=>r.scale==='NTS')&&<p className={base.notice}>NTS로 표시한 도면은 도곽에 맞춰 크기를 조정합니다. 출력물에서 길이를 재야 한다면 축척을 지정하세요.</p>}
+    <div className={base.picker}>
+      <label className={base.check}>
+        <input type="checkbox" checked={useKorean} disabled={writing}
+          onChange={e=>{setKorean(e.target.checked);fail('');}}/>
+        사본의 출력 범위 안 한글에 맑은 고딕 적용
+      </label>
+      <p>기존 SHX 글꼴 때문에 한글이 ‘???’로 보이면 선택하세요. 선택한 도면 범위에서 인식한 모형 공간의 한글 문자 객체를 최대 512개까지 바꿉니다. 원본은 유지합니다.</p>
+    </div>
     {!!issues.length&&<div className={base.notice} role="alert">
       {issues.map((v,i)=><p key={i}>{v}</p>)}
     </div>}

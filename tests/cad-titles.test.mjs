@@ -88,6 +88,7 @@ test('인식 당시의 원본·도곽 식별값과 객체 위치 보존 및 선�
   assert.deepEqual(result,{name:ok.name,count:1,verified:true});
   assert.equal(payload.op,'titleDwg');assert.equal(payload.source,ok.source);assert.equal(payload.plans.length,2);
   const [source,template]=payload.plans;
+  assert.ok(!Object.hasOwn(source,'korean'));
   assert.deepEqual(template,{name:ok.template,stamp:'a'.repeat(64),total:1,bounds:[0,0,420,297]});
   assert.equal(source.stamp,'b'.repeat(64));assert.equal(source.name,ok.source);
   assert.deepEqual(source.bounds,[-5000,-6200,45000,10200]);
@@ -101,6 +102,40 @@ test('인식 당시의 원본·도곽 식별값과 객체 위치 보존 및 선�
   report.sheets[1].bounds[0]++;
   await assert.rejects(writeTitles(report,[second]));
   assert.equal(payload,undefined);
+});
+test('한글 글꼴 보정은 선택한 출력 영역 안 한글 객체 번호만 원본 사본 작업에 전달',async()=>{
+  const a=base();
+  const label=(handle,text,position)=>a.texts.push({handle,text,position,layer:'NOTE'});
+  label('AB01','거실',[1000,2000]);label('ab01','거실',[1000,2000]);
+  label('AB02','전기실',[32000,2000]);label('AB03','외부',[0,50000]);
+  label('AB04','ROOM',[2000,1500]);label('AB05','누락',undefined);
+  label('not-hex','제외',[1000,2000]);label('FF'.repeat(9),'제외',[1000,2000]);
+  a.total=a.shapes.length+a.texts.length;
+  const report=prepareTitles(a,frame()),[one,two]=report.sheets;
+  const item=a.texts.find(t=>t.handle==='AB01');
+  item.position[0]=32000;item.text='none';item.handle='AB99';
+  let payload;
+  globalThis.fetch=async(url,options)=>{payload=JSON.parse(options.body);return reply(ok);};
+  await writeTitles(report,[one],false);
+  assert.ok(!Object.hasOwn(payload.plans[0],'korean'));
+  await writeTitles(report,[one],true);
+  assert.deepEqual(payload.plans[0].korean,['AB01']);
+  assert.ok(!Object.hasOwn(payload.plans[1],'korean'));
+  assert.ok(!JSON.stringify(payload).includes('거실'));
+  await writeTitles(report,[two],true);
+  assert.deepEqual(payload.plans[0].korean,['AB02']);
+});
+test('한글 글꼴 보정 한도는 사본 전체 512개',async()=>{
+  const a=base();
+  for(let i=0;i<515;i++)a.texts.push({handle:(0xab00+i).toString(16),text:'사무실',layer:'NOTE',position:[100+i%2*31000,1500]});
+  a.total=a.shapes.length+a.texts.length;
+  const report=prepareTitles(a,frame());
+  let payload;
+  globalThis.fetch=async(url,options)=>{payload=JSON.parse(options.body);return reply({...ok,count:2});};
+  await writeTitles(report,report.sheets,true);
+  const {korean}=payload.plans[0];
+  assert.equal(korean.length,512);assert.equal(new Set(korean).size,512);
+  assert.equal(korean[0],'ab00');assert.equal(korean[511],'acff');
 });
 test('응답의 원본·도곽·사본명·검증 결과와 단일 NDJSON 확인',async()=>{
   const report=prepareTitles(base(),frame()),one=[report.sheets[0]];

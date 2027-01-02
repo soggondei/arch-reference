@@ -64,8 +64,11 @@ function planCandidate(plan:Layout,handles:Set<string>,geo:Geometry[],labels:Lab
   const caption=labels.filter(l=>l.text===title.text&&l.x>=left&&l.x<=label.x+500&&Math.abs(l.y-label.y)<Math.min(5000,(oy-label.y)*.65));
   const edge=Math.max(title.y,label.y,...caption.map(l=>l.y));
   const radius=(grid[0].b[2]-grid[0].b[0])/2;
-  const bounds:Box=[left-2*radius,Math.max(edge+radius,oy-(top-maxY)*.6),
-    right+Math.min((ox-left)*.8,(label.x-right)*.88),top+2*radius];
+  // Dimension strings can sit beyond the last grid line even when the CAD
+  // scanner omits DIMENSION entities. Leave one bubble diameter above the
+  // captions and reserve the final fifth of the right gap for the title.
+  const bounds:Box=[left-2*radius,Math.max(edge+2*radius,oy-(top-maxY)*1.12),
+    right+Math.min((ox-left)*1.33,(label.x-right)*.8),top+2*radius];
   if(bounds[1]>=oy||!geo.some(({handle,b})=>!handles.has(handle)&&
     inside(bounds,b[0],b[1])&&inside(bounds,b[2],b[3])&&
     b[2]>ox-radius&&b[0]<right&&b[3]>oy-radius&&b[1]<maxY))return;
@@ -84,7 +87,7 @@ function headerCandidate(label:Label,geo:Geometry[],labels:Label[]):Candidate|un
   if(!title||!/(?:도|평면|층|상세|대조|PLAN|DETAIL|SECTION)/i.test(title.text))return;
   const footer=nearest(labels.filter(t=>Math.abs(t.x-x)<width*.025&&t.y<y-width*.2&&!!scaleValue(t.text)),t=>y-t.y,width*1.5);
   if(!footer)return;
-  const bounds:Box=[brand.x-width*.012,footer.y+width*.035,x-width*.01,y-width*.045];
+  const bounds:Box=[brand.x-width*.01,footer.y+width*.035,x-width*.01,y-width*.045];
   if(geo.filter(({b})=>inside(bounds,b[0],b[1])&&inside(bounds,b[2],b[3])).length<3)return;
   const zone=labels.filter(t=>t.x>=bounds[0]&&t.x<=x+width*.025&&
     (t.y>=bounds[3]&&t.y<=brand.y+width*.02||Math.abs(t.y-footer.y)<width*.035));

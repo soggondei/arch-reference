@@ -7,7 +7,7 @@ export type TitleSet={base:string;template:string;sheets:TitleFields[];warnings:
 type Box=TitleFields['bounds'];
 type Source={name:string;stamp:string;total:number;bounds:Box};
 type Anchor=Pick<TitleFields,'handle'|'x'|'y'|'bounds'>;
-type Job={source:Source;template:Source;anchors:Map<string,Anchor>};
+type Job={source:Source;template:Source;anchors:Map<string,Anchor>;labels:Omit<Anchor,'bounds'>[]};
 const jobs=new WeakMap<TitleSet,Job>();
 const coord=(v:number)=>Number.isFinite(v)&&Math.abs(v)<=1e8;
 const validBox=(b:Box)=>b.every(coord)&&b[0]<b[2]&&b[1]<b[3];
@@ -54,7 +54,12 @@ export function prepareTitles(base:CadScan,template:CadScan):TitleSet{
     if(anchors.has(handle.toUpperCase()))throw new Error('원본 객체 번호가 중복됩니다. '+refresh);
     anchors.set(handle.toUpperCase(),{handle,x,y,bounds:[...bounds]});
   }
-  jobs.set(report,{source,template:frame,anchors});
+  const labels:Job['labels']=[];
+  for(const {handle,text,position} of base.texts){
+    if(position&&position.every(coord)&&/[가-힣]/.test(text)&&typeof handle==='string'&&/^[a-f\d]{1,16}$/i.test(handle))
+      labels.push({handle,x:position[0],y:position[1]});
+  }
+  jobs.set(report,{source,template:frame,anchors,labels});
   return report;
 }
 
@@ -126,16 +131,27 @@ const errors:Record<string,string>={
 };
 const invalid='도곽 적용 결과와 선택한 도면이 일치하지 않습니다. ZYXCAD에서 사본을 확인하세요.';
 let writing=false;
-export async function writeTitles(set:TitleSet,selection:TitleFields[]):Promise<{name:string;verified:true;count:number}>{
+export async function writeTitles(set:TitleSet,selection:TitleFields[],useKorean=false):Promise<{name:string;verified:true;count:number}>{
   const issues=checkTitles(set,selection);
   if(issues.length)throw new Error(issues.join(' '));
   if(writing)throw new Error('다른 도곽 사본을 저장하고 있습니다.');
-  const {source,template,anchors}=jobs.get(set)!;
-  const sheets=selection.map(row=>{
-    const a=anchors.get(row.handle.toUpperCase())!;
+  const {source,template,anchors,labels}=jobs.get(set)!;
+  const selected=selection.map(row=>anchors.get(row.handle.toUpperCase())!);
+  const sheets=selection.map((row,i)=>{
+    const a=selected[i];
     return [row.number,row.title,row.project,row.scale,row.date,row.revision,a.handle,a.x,a.y,...a.bounds];
   });
-  const command={op:'titleDwg',source:source.name,plans:[{...source,sheets},template]};
+  const plan:Source&{sheets:typeof sheets;korean?:string[]}={...source,sheets};
+  if(useKorean===true){
+    const handles=new Map<string,string>();
+    for(const {handle,x,y} of labels){
+      const key=handle.toUpperCase();
+      if(!handles.has(key)&&selected.some(({bounds:b})=>x>=b[0]&&x<=b[2]&&y>=b[1]&&y<=b[3]))handles.set(key,handle);
+      if(handles.size===512)break;
+    }
+    plan.korean=[...handles.values()];
+  }
+  const command={op:'titleDwg',source:source.name,plans:[plan,template]};
   if(new TextEncoder().encode(JSON.stringify(command)).length>32*1024)throw new Error('적용할 도면을 나눠 선택하세요.');
   writing=true;
   try{

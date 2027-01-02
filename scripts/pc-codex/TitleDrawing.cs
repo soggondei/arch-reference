@@ -139,6 +139,38 @@ namespace LvLab
         }
         readonly List<Page> pages=new List<Page>();
         TitleInput original;
+        const string KoreanStyle="LV617-KR";
+        readonly Dictionary<string,string> labels=new Dictionary<string,string>();
+        void ModelLabels(object copy,bool write)
+        {
+            if(original.Korean.Length==0)return;
+            dynamic doc=copy,styles=doc.TextStyles;
+            long owner=doc.ModelSpace.ObjectID;
+            if(write){
+                Require(!Exists((object)styles,KoreanStyle),"existing style");
+                string font=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts),"malgun.ttf");
+                Require(File.Exists(font),"Korean font");
+                dynamic style=styles.Add(KoreanStyle);
+                style.FontFile=font;
+            }
+            Require(String.Equals(Path.GetFileName((string)styles.Item(KoreanStyle).FontFile),
+                                  "malgun.ttf",StringComparison.OrdinalIgnoreCase),"Korean style");
+            foreach(string handle in original.Korean){
+                dynamic text=doc.HandleToObject(handle);
+                string kind=text.ObjectName;
+                Require((long)text.OwnerID==owner&&(kind=="AcDbText"||kind=="AcDbMText"),"text owner");
+                double[] xy=Coords((object)text.InsertionPoint);
+                string value=text.TextString;
+                if(write){
+                    Require(value.Any(c=>c>='가'&&c<='힣')&&original.Sheets.Any(s=>
+                        xy[0]>=s.Bounds[0]&&xy[1]>=s.Bounds[1]&&xy[0]<=s.Bounds[2]&&xy[1]<=s.Bounds[3]),"text outside sheet");
+                    labels.Add(handle,value);
+                    text.StyleName=KoreanStyle;
+                    text.Update();
+                }
+                Require((string)text.StyleName==KoreanStyle&&(string)text.TextString==labels[handle],"model label");
+            }
+        }
         static void LoadFrame(object paperSpace,string path,object template,TitleInput title)
         {
             // Import named definitions from a byte-for-byte copy of the saved
@@ -163,6 +195,7 @@ namespace LvLab
             original=source;
             dynamic doc=copy,app=application;
             doc.Activate();
+            ModelLabels(copy,true);
             Require(!Exists((object)doc.Blocks,Frame)&&!Exists((object)doc.Blocks,"LVLAB_LOGO")&&
                     !Exists((object)doc.Layers,ViewLayer),"existing standard");
             dynamic layer=doc.Layers.Add(ViewLayer);
@@ -218,6 +251,7 @@ namespace LvLab
         {
             Require(PlanWriter.Owns(opened,final)&&pages.Count==original.Sheets.Length,"reopen");
             CheckSource(opened,original);
+            ModelLabels(opened,false);
             dynamic doc=opened;
             foreach(var page in pages){
                 dynamic layout=doc.Layouts.Item(page.Layout);

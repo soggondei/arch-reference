@@ -94,6 +94,9 @@ namespace LvLab {
         string aStamp=PlanWriter.Fingerprint(a),bStamp=PlanWriter.Fingerprint(b);
         string payload=@"[{""name"":""원본.dwg"",""stamp"":""" + aStamp + @""",""total"":3,""bounds"":[0,0,12000,20000],""sheets"":[" + row + ","+ second+@"]},{""name"":""도곽.dwg"",""stamp"":""" +bStamp+ @""",""total"":1,""bounds"":[0,0,420,297]}]";
         Check(Accept(payload),"valid payload");
+        Check(Accept(payload.Replace("\"sheets\"","\"korean\":[\"FF1\",\"1B\"],\"sheets\"")),"optional text handles");
+        Check(!Accept(payload.Replace("\"sheets\"","\"korean\":[\"FF1\",\"ff1\"],\"sheets\"")),"duplicate text handles");
+        Check(!Accept(payload.Replace("\"sheets\"","\"korean\":[\"..\"],\"sheets\"")),"bad text handle");
         foreach(var swap in new[]{new[]{"A-102","a-101"},new[]{"A1E","a1f"},new[]{"NTS","1:2001"},new[]{"NTS","1:0.1"},
             new[]{"NTS","1:2000.001"},new[]{"1:150.5","1:2:3"},new[]{"2024-02-29","2025-02-29"},new[]{"A1E","AXE"},
             new[]{"A.01","R 1"},new[]{"A.01","R012345678901"},new[]{"A-101","A+101"},new[]{"2층 평면도","잘못된\\n문자"},

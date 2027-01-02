@@ -29,6 +29,7 @@ namespace LvLab
         internal int Total;
         internal double[] Bounds;
         internal TitleSheet[] Sheets;
+        internal string[] Korean=new string[0];
 
         static void Check(bool ok) { if(!ok)throw new FormatException(); }
         static double Num(object value)
@@ -82,7 +83,8 @@ namespace LvLab
         static TitleInput FileInput(object raw,bool source)
         {
             var r=(Dictionary<string,object>)raw;
-            Check(r.Count==(source?5:4));
+            bool repair=source&&r.ContainsKey("korean");
+            Check(r.Count==(source?(repair?6:5):4));
             double total=Num(r["total"]);
             Check(total>=1&&total<=100000&&total==Math.Floor(total));
             var p=new TitleInput{Name=(string)r["name"],Stamp=(string)r["stamp"],Total=(int)total,
@@ -90,6 +92,13 @@ namespace LvLab
             Check(CadServer.Drawing(p.Name)&&!p.Name.StartsWith("LV-LAB_Sheet_",StringComparison.OrdinalIgnoreCase));
             Check(Regex.IsMatch(p.Stamp,@"\A[0-9a-f]{64}\z"));
             if(source){
+                if(repair){
+                    var ids=(object[])r["korean"];
+                    Check(ids.Length<=512);
+                    p.Korean=ids.Cast<string>().ToArray();
+                    Check(p.Korean.All(h=>Regex.IsMatch(h,@"\A[A-Fa-f0-9]{1,16}\z"))&&
+                        p.Korean.Distinct(StringComparer.OrdinalIgnoreCase).Count()==ids.Length);
+                }
                 object[] rows=(object[])r["sheets"];
                 Check(rows.Length>=1&&rows.Length<=12);
                 p.Sheets=rows.Select(row=>Sheet(row,p.Bounds)).ToArray();

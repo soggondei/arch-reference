@@ -50,6 +50,16 @@ test('한 장에 여러 층이 표시돼도 표제 한 개와 원본 도면번�
   assert.deepEqual(data,original);
 });
 
+test('외곽 치수를 하단과 우측에 포함하고 원래 표제란은 제외한다',()=>{
+  const {data,sheet}=drawing();
+  sheet(0,'A-101');
+  const {sheets:[{bounds:[left,bottom,right,top]}]}=titleFields(data,today);
+  // The scanner does not always expose dimension objects as paths.
+  assert.ok(bottom<=-4200&&bottom>=-4450);
+  assert.ok(right>=12500&&right<13000);
+  assert.ok((right-left)/100<=392&&(top-bottom)/100<=241);
+});
+
 test('파일명과 사본 작성일은 원문이 없을 때만 쓴다',()=>{
   const {data,text,sheet}=drawing();
   sheet(0,'A-101');
@@ -89,12 +99,14 @@ test('상단 LV LAB 표제와 하단 용지 축척을 같은 열의 도면에 �
   const {data,text,path}=drawing();
   for(const [x,id,n] of [[0,'A-601',50],[23000,'A-602',75]]){
     text('LV LAB ARCHITECTS / 시험 프로젝트',x,1100);
-    text('상부층 | 계획 평면',x,0);text(id,x+20000,0);
-    text('A3 1:'+n+' / mm',x+20000,-13500);
+    text('상부층 | 계획 평면',x,0);text(id,x+19590,0);
+    text('A3 1:'+n+' / mm',x+19590,-12500);
     text('2020.05.14 변경 검토본',x,-600);
     path(x+1200,-2300);path(x+1200,-5200);path(x+1200,-8300);
   }
   const result=titleFields(data,today);
+  const [left,bottom,right,top]=result.sheets[0].bounds;
+  assert.ok((right-left)/50<=392&&(top-bottom)/50<=241);
   assert.deepEqual(result.sheets.map(s=>[s.project,s.number,s.title,s.scale,s.date]),[
     ['시험 프로젝트','A-601','상부층 · 계획 평면','1:50',today],
     ['시험 프로젝트','A-602','상부층 · 계획 평면','1:75',today],
