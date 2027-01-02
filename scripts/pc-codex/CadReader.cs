@@ -473,7 +473,11 @@ namespace LvLab
                         if (String.IsNullOrEmpty(pathLayer) || pathLayer.Length > 255)
                         { openPathSkipped++; omitted++; continue; }
                         string key = Regex.Replace(pathLayer, @"\s", "");
-                        if (AnnotationLayer.IsMatch(key) || (revision ? ReviewLayer.IsMatch(key) : !WallLayer.IsMatch(key))) continue;
+                        // Keep the measured dimension endpoints in the dedicated
+                        // linked drawing. Other revision jobs ignore annotations.
+                        bool linkDim=revision && name.StartsWith("LV-LAB_Link_",StringComparison.OrdinalIgnoreCase)
+                            && pathLayer=="LV620-DIM";
+                        if (!linkDim && (AnnotationLayer.IsMatch(key) || (revision ? ReviewLayer.IsMatch(key) : !WallLayer.IsMatch(key)))) continue;
                         pathCalls--;
                         handle = handle ?? (string)entity.Handle;
                         if (handle == null || !Handle.IsMatch(handle))

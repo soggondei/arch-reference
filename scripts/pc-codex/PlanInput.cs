@@ -20,6 +20,7 @@ namespace LvLab
         internal readonly Volume Study;
         internal readonly Support Bearing;
         internal readonly Evidence Audit;
+        internal readonly ColumnLink Link;
         internal readonly SheetReview Sheets;
         internal readonly ChangeDrawing Changes;
         const double Eps = .00001; // mm
@@ -178,6 +179,11 @@ namespace LvLab
                 Check(raw.ContainsKey("evidence"));
                 keys = keys.Concat(new[]{"sheets"}).ToArray();
             }
+            if (raw != null && raw.ContainsKey("link"))
+            {
+                Check(raw.ContainsKey("evidence")&&!raw.ContainsKey("sheets")&&!raw.ContainsKey("changes"));
+                keys = keys.Concat(new[]{"link"}).ToArray();
+            }
             if (raw != null && raw.ContainsKey("changes"))
             {
                 Check(raw.ContainsKey("sheets"));
@@ -209,6 +215,7 @@ namespace LvLab
             if (r.ContainsKey("volume")) Study = new Volume(this, r["volume"]);
             if (r.ContainsKey("support")) Bearing = new Support(this, r["support"]);
             if (r.ContainsKey("evidence")) Audit = new Evidence(this, r["evidence"]);
+            if (r.ContainsKey("link")) Link = new ColumnLink(this,r["link"]);
             if (r.ContainsKey("sheets")) Sheets = new SheetReview(r["sheets"]);
             if (r.ContainsKey("changes")) Changes = new ChangeDrawing(this,r["changes"]);
         }
@@ -229,11 +236,13 @@ namespace LvLab
                     (a.Study == null) == (b.Study == null) &&
                     (a.Bearing == null) == (b.Bearing == null) &&
                     (a.Audit == null) == (b.Audit == null) &&
+                    (a.Link == null) == (b.Link == null) &&
                     (a.Sheets == null) == (b.Sheets == null) &&
                     (a.Changes == null) == (b.Changes == null));
                 if (a.Services != null) Check(a.Services.SameReferences(b.Services));
                 if (a.Bearing != null) Check(a.Bearing.SameDetail(b.Bearing));
                 if (a.Audit != null) Check(a.Audit.SameBasis(b.Audit));
+                if (a.Link != null) Check(!a.Link.Approved&&!b.Link.Approved);
                 if (a.Sheets != null) Check(a.Sheets.SameList(b.Sheets));
                 if (a.Changes != null) Check(a.Changes.SameSource(b.Changes));
             }

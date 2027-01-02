@@ -10,6 +10,7 @@ import {compareEvidence,type EvidencePdf,type EvidenceCheck} from '@/lib/cad-evi
 import {reserveRows,reserveSummary,reserveFields,type Margin} from '@/lib/cad-evidence-reserve';
 import s from './EvidenceReview.module.css';
 import SheetReview from './SheetReview';
+import ColumnLinkReview from './ColumnLinkReview';
 import type {SheetPayload,ChangesPayload} from '@/lib/cad-plan-dwg';
 
 type Item={p:InteriorPlan;changed:boolean;r:SupportResult;result:CoordResult;review:VolumeResult};
@@ -229,5 +230,11 @@ export default function EvidenceReview(props:Props){
       basis={{source:source||'',stamp:stamp||'',address:reg.address,frame,lower:{name:detail.name,notes:base}}}
       plans={data.map(({p,r})=>({name:p.plan,move:mm(r.shift),span:mm(r.span),before:mm(reg.axis[0]),offset:mm(r.offsets[0])}))}
       csv={csv} busy={busy} blocked={!!blocked.length} generate={generate} setPending={setPending}/>
+    <ColumnLinkReview key={JSON.stringify([source,stamp,frame.name,detail.name,reg.revision,payloads,eligible,loading,dirty,
+      data.map(v=>[v.p.plan,v.r.shift,v.r.span,v.r.support.grid,blocked.includes(v)])])}
+      source={source} stamp={stamp} src={src} busy={busy} setPending={setPending}
+      eligible={eligible} revision={reg.revision} warnings={check.warnings}
+      items={data.map((v,i)=>({plan:v.p,layout:v.review.layout,volume:v.review.volume,support:v.r.support,
+        evidence:payloads[i],blocked:blocked.includes(v)}))}/>
   </>;
 }

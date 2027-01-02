@@ -1,5 +1,16 @@
 # LV LAB DWG 연결
 
+## 06-20 기둥 이설 일괄 반영과 사본 재대조
+
+1. 06-2에서 평면 수정을 반영하고 06-5 구조 도면, 06-6 하부벽·주각, 06-7 구조자료 대조로 진행한다. 미해결 평면·설비 간섭이 있는 안은 먼저 정리한다.
+2. **기둥 이설 · 평면·단면·상세 일괄 반영**에서 현재 안의 기둥 중심과 이동량, 변경 경간을 대조한다. 공통 2축의 X와 기존 A2의 Y, 변경 평면의 A2와 B2′ 중심, 구조자료의 기존 B2 경간을 사용한다. 이설 전후 B축 거리는 모두 기존 A2를 기준으로 읽는다. 좌표 단위는 WCS mm이다.
+3. 한 안 또는 두 안을 선택해 **연동 검토 DWG 생성**을 누른다. 각 안의 기본평면 사본에 기존 검토 내용과 함께 평면·단면·이설 지점 상세의 1:1 투영을 그린다. 세 도면에서 오른쪽은 +Y이다. 평면과 상세의 위쪽은 −X, 단면의 위쪽은 +Z다. 기존 기준축은 LV620-OLD, 이동안은 LV620-NEW이다. LV620-PLAN, SECTION, DETAIL은 각각 외곽과 기둥 위치를 표시한다. 개별 원본 도면을 덮어쓰거나 접합부 상세를 확정하지 않는다.
+4. PC에서 다시 연 사본을 대조한 뒤 저장 결과를 표시한다. 업무대장 → 대지 검토 → **기둥 이설 사본 재대조**에서 열린 사본을 새로 읽을 수 있다. 동일한 생성 작업의 A·B안 또는 단일 사본을 선택한다. 세 도면의 기둥 중심과 폭, 전후 기준축 12개, 경간 치수선, 이동량 표기, 검토 상태를 확인한다. 대조에 실패하면 해당 사본을 배포하지 말고 검토 근거와 개정 이력을 확인한다.
+
+**승인 기록과 사용 한계**
+
+두 안을 함께 생성하면 검토용으로만 저장된다. 단일안은 06-7의 구조자료, 기존 철골 비교도, 내력 대조 자료 및 보류 사유를 확인한 뒤 개정번호와 승인 문서번호를 기록할 수 있다. 기록은 설계자가 해당 안과 이설량을 대조했음을 나타낸다. 프로그램은 전자서명, 설계 승인 권한, 하중조합의 완전성이나 구조 안전을 판정하지 않는다. 임의의 외부 DWG를 직접 수정하는 기능은 지원하지 않는다.
+
 ## 06-19 출력 전 문자·치수선·지시선 검토
 
 1. ZYXCAD에서 저장된 원본과 LV LAB 표준 도곽 DWG를 함께 연다. 업무대장 → 대지 검토에서 06-17 표제란을 인식하고 06-18의 출력 범위, 순서, 축척을 확인한다. 한 번에 최대 12장, 선택한 출력 영역 안의 문자 최대 1,400개를 대조한다. 자동 이동 대상은 수평 단일행 문자(`TEXT`)다. 한도를 넘으면 도면을 나눠 선택한다.
@@ -65,10 +76,10 @@
 
 ## 빌드와 설치
 
-Windows PowerShell에서 `scripts\pc-codex` 폴더를 열고 아래 명령으로 x64 GUI 실행 파일을 만든다. `TitlePlot.cs`와 `TitlePreflight.cs`를 함께 컴파일한다. 저장소에는 원본 코드만 관리한다.
+Windows PowerShell에서 `scripts\pc-codex` 폴더를 열고 아래 명령으로 x64 GUI 실행 파일을 만든다. `TitlePlot.cs`, `TitlePreflight.cs`, `ColumnLink.cs`를 함께 컴파일한다. 저장소에는 원본 코드만 관리한다.
 
 ```powershell
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /codepage:65001 /warnaserror /optimize+ /reference:System.dll,System.Core.dll,Microsoft.CSharp.dll,System.Web.Extensions.dll,System.Drawing.dll,System.Windows.Forms.dll /out:LvLabDwg.exe DwgDesktop.cs CadReader.cs CadServer.cs PlanInput.cs PlanDrawing.cs PlanWriter.cs Coordination.cs Volume.cs Support.cs Evidence.cs SheetReview.cs RevisionViews.cs ChangeDrawing.cs RedlineWriter.cs RedlineDrawing.cs RevisionWriter.cs RevisionDrawing.cs TitleWriter.cs TitleDrawing.cs TitlePlot.cs TitlePreflight.cs
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /codepage:65001 /warnaserror /optimize+ /reference:System.dll,System.Core.dll,Microsoft.CSharp.dll,System.Web.Extensions.dll,System.Drawing.dll,System.Windows.Forms.dll /out:LvLabDwg.exe DwgDesktop.cs CadReader.cs CadServer.cs PlanInput.cs PlanDrawing.cs PlanWriter.cs Coordination.cs Volume.cs Support.cs Evidence.cs SheetReview.cs RevisionViews.cs ChangeDrawing.cs RedlineWriter.cs RedlineDrawing.cs RevisionWriter.cs RevisionDrawing.cs TitleWriter.cs TitleDrawing.cs TitlePlot.cs TitlePreflight.cs ColumnLink.cs
 if ($LASTEXITCODE -ne 0) { throw 'LvLabDwg.exe build failed.' }
 ```
 

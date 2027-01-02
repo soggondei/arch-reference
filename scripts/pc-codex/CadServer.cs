@@ -36,8 +36,19 @@ namespace LvLab
         const int MaxPreflightInput = 64 * 1024;
         const int MaxRevisionInput = 192 * 1024;
 
-        // Only a complete 06-5 request needs the additional time to create
-        // and re-open the XYZ wireframes. PlanInput still validates each field.
+        static bool Linked(object[] plans)
+        {
+            if(!PlanList(plans))return false;
+            foreach(Dictionary<string,object> row in plans){
+                object link,audit;
+                if(!row.TryGetValue("link",out link)||!(link is Dictionary<string,object>)||
+                    !row.TryGetValue("evidence",out audit)||!(audit is Dictionary<string,object>))return false;
+            }
+            return true;
+        }
+
+        // Allow additional time to create and re-open XYZ wireframes and
+        // linked projections. PlanInput still validates every field.
         internal static int WriteDeadline(object[] plans)
         {
             if (!PlanList(plans)) return WriteLimit;
@@ -48,7 +59,7 @@ namespace LvLab
                     !row.TryGetValue("coordination",out plan) || !(plan is Dictionary<string,object>))
                     return WriteLimit;
             }
-            return 600000;
+            return Linked(plans)?1200000:600000;
         }
 
         internal static int JobDeadline(string op,object[] plans)
@@ -416,6 +427,7 @@ namespace LvLab
                 var serializer = new JavaScriptSerializer { MaxJsonLength = MaxOutput, RecursionLimit = 12 };
                 var clock = Stopwatch.StartNew();
                 long last = 0, keepAlive = 0, limit = JobDeadline(op,plans);
+                bool keepConnection=op=="preflightDwg"||(op=="planDwg"&&Linked(plans));
                 int bytes = 0;
                 string message = "연결 대기 중";
                 while (!queue.IsCompleted)
@@ -432,7 +444,7 @@ namespace LvLab
                     {
                         // Keep the single NDJSON result line valid while the
                         // CAD host reopens and verifies a large batch.
-                        if (op=="preflightDwg" && clock.ElapsedMilliseconds-keepAlive>30000)
+                        if (keepConnection && clock.ElapsedMilliseconds-keepAlive>30000)
                         {
                             Write(stream, " ");
                             keepAlive = clock.ElapsedMilliseconds;

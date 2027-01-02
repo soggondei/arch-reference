@@ -6,6 +6,7 @@ import {parsePlanCommand} from '../lib/cad-plan-command.ts';
 const hooks=registerHooks({resolve:(s,c,n)=>n(
   s.startsWith('./')&&!s.endsWith('.ts')&&c.parentURL?.includes('/lib/')?s+'.ts':s,c)});
 const {cadPlanDwg}=await import('../lib/cad-plan-dwg.ts');
+const {columnLink,linkPayload}=await import('../lib/cad-column-link.ts');
 const {cadScan}=await import('../lib/cad-client.ts');
 const {initialPlans,revisePlans}=await import('../lib/cad-plan.ts');
 hooks.deregister();
@@ -178,6 +179,31 @@ const pendingEvidence={flags:[1,0,1,1,0,0],axis:[6,3.2,2.5,1,1.25,2.5,1.5],force
 const matchedEvidence={...pendingEvidence,flags:[0,0,0,0,42,1],prior:[24.5,24.6],reserve:[5,.7,.91]};
 const evidenceFile=plan=>({...file(plan),name:file(plan).name.replace('_Plan_','_Evidence_')});
 const audited={kind:'dwg',files:[evidenceFile('A'),evidenceFile('B')]};
+test('linked column plans use fresh geometry, mode restrictions and a verified Link reply',async()=>{
+  const support20={...support,seat:[1.3,-1.1]};
+  const geometry={...layout,columns:layout.columns.map((p,i)=>i===2||i===3?
+    {x0:1.2,x1:1.4,y0:i===2?-.6:2,y1:i===2?-.4:2.2}:p)};
+  const ev=matchedEvidence;
+  const link=linkPayload(columnLink('A',support20,ev,geometry));
+  const verify={revision:'REC-1',approval:'ID-1'};
+  const record=linkPayload(columnLink('A',support20,ev,geometry),verify);
+  const send=(links,plans=[a,b])=>cadPlanDwg(source,stamp,interior,plans,new AbortController().signal,
+    plans.map(()=>geometry),plans.map(()=>volume),plans.map(()=>support20),plans.map(()=>ev),undefined,undefined,links);
+  let received;
+  globalThis.fetch=async(_,opts)=>{
+    received=JSON.parse(opts.body);
+    return stream({kind:'dwg',files:received.plans.map(q=>({...file(q.plan),name:file(q.plan).name.replace('_Plan_','_Link_')}))});
+  };
+  for(const invalid of [[],[link],[link,record],[link,{...link,approval:'wrong'}],[link,{...link,axes:[0,1,2,3,4]}]])
+    await assert.rejects(send(invalid));
+  assert.equal(received,undefined);
+  assert.equal((await send([{...link,command:'ignored'},link])).files.length,2);
+  assert.deepEqual(received.plans.map(q=>q.link),[link,link]);
+  await send([record],[a]);
+  assert.deepEqual(received.plans[0].link,record);
+  globalThis.fetch=async()=>stream(audited);
+  await assert.rejects(send([link,link]),/결과/);
+});
 function saveEvidence(parts={}){
   const job={...pair,source,evidence:[pendingEvidence,pendingEvidence],...parts};
   return cadPlanDwg(job.source,stamp,interior,job.plans,new AbortController().signal,job.layouts,job.volumes,job.supports,job.evidence);
