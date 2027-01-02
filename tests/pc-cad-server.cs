@@ -28,6 +28,10 @@ namespace LvLab
         internal static int Calls;
         internal static bool Sta;
         public static object Revision(string source, object[] plans) { return new {kind="revision"}; }
+        public static object Titles(string source, object[] plans)
+        {
+            return new {kind="titles",source,count=plans.Length,sta=Thread.CurrentThread.GetApartmentState()==ApartmentState.STA};
+        }
         public static object Redlines(string source, object[] plans) { return new {kind="redlines"}; }
         public static object Write(string source, object[] plans)
         {
@@ -112,11 +116,23 @@ namespace LvLab
             Check(CadServer.WriteDeadline(new[]{volume,service})==300000, "mixed time limit");
             Check(CadServer.WriteDeadline(new[]{invalid})==300000, "invalid time limit");
             Check(Call(Doc).Contains("403 Forbidden") && !File.Exists(Pair), "no initial pairing on write");
+            var titles = Doc.Replace("planDwg","titleDwg");
+            Check(Call(titles).Contains("403 Forbidden") && !File.Exists(Pair), "titles cannot pair");
             Check(Call("{\"op\":\"list\"}").Contains("\"kind\":\"list\"") && File.Exists(Pair), "legacy list");
             Check(Call("{\"op\":\"scan\",\"name\":\"한글.dwg\",\"scope\":\"model\"}").Contains("\"kind\":\"result\""), "legacy scan");
             Check(Call("{\"op\":\"revisionScan\",\"name\":\"한글.dwg\",\"scope\":\"model\"}").Contains("\"kind\":\"result\""), "revision scan");
             Check(Call("{\"op\":\"revisionScan\",\"name\":\"한글.dwg\",\"scope\":\"selection\"}").Contains("400 Bad"), "no partial revisions");
             Check(Call("{}", "status").Contains("\"planDwg\":1"), "capability");
+            Check(Call("{}", "status").Contains("\"titleDwg\":1"), "title capability");
+            Check(Call(titles, "status").Contains("400 Bad"), "no titles through status");
+            Check(Call(titles, key:'b').Contains("403 Forbidden"), "paired titles only");
+            Check(Call(titles, origin:"https://example.org").Contains("403 Forbidden"), "title origin");
+            Check(Call(titles.Replace("한글","../test")).Contains("400 Bad"), "no title path");
+            Check(Call(titles.Replace(",{\"plan\":\"B\"}", "")).Contains("400 Bad"), "titles require two drawings");
+            Check(Call(titles + new string(' ', 32*1024)).Contains("400 Bad"), "title size limit");
+            string routed = Call(titles + new string(' ', 17000));
+            Check(routed.Contains("\"kind\":\"titles\"") && routed.Contains("\"source\":\"한글.dwg\"") &&
+                routed.Contains("\"count\":2") && routed.Contains("\"sta\":true"), "paired title route and STA");
             Check(Call(Doc, "status").Contains("400 Bad"), "route");
             Check(Call(Doc, origin: "https://example.org").Contains("403 Forbidden"), "origin");
             Check(Call(Doc, key: 'f').Contains("403 Forbidden"), "other browser");
@@ -144,6 +160,7 @@ namespace LvLab
             {
                 Call(slow, drop: true);
                 Check(CadServer.Writing && Call(Doc).Contains("409 Conflict"), "busy even after disconnect");
+                Check(Call(titles).Contains("409 Conflict"), "no titles during other writes");
             }
             finally { PlanWriter.Resume.Set(); }
             Check(SpinWait.SpinUntil(() => !CadServer.Writing, 5000) && PlanWriter.Calls == 3, "worker finished");

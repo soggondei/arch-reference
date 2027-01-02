@@ -32,6 +32,7 @@ namespace LvLab
         public static bool Writing { get { return Volatile.Read(ref busy) == 2; } }
         const int WriteLimit = 300000;
         const int MaxWriteInput = 16 * 1024;
+        const int MaxTitleInput = 32 * 1024;
         const int MaxRevisionInput = 192 * 1024;
 
         // Only a complete 06-5 request needs the additional time to create
@@ -69,7 +70,8 @@ namespace LvLab
                 var prior = undelivered.Find(r => r.Browser == browser && r.Request == request);
                 if (prior != null) return prior;
             }
-            object result = op=="revisionDwg" ? PlanWriter.Revision(source,plans) :
+            object result = op=="titleDwg" ? PlanWriter.Titles(source,plans) :
+                op=="revisionDwg" ? PlanWriter.Revision(source,plans) :
                 op=="redlineDwg" ? PlanWriter.Redlines(source,plans) : PlanWriter.Write(source, plans);
             var reply = new SavedReply { Browser = browser, Request = request, Age = Stopwatch.StartNew(),
                 Result = result, Lifetime = op=="planDwg" ? WriteDeadline(plans) : 900000 };
@@ -307,8 +309,9 @@ namespace LvLab
                 var job = parser.DeserializeObject(request) as Dictionary<string,object>;
                 if (job == null) throw new FormatException();
                 op = Value(job, "op");
-                if (length > MaxWriteInput && op != "revisionDwg") throw new FormatException();
-                bool write = op == "planDwg" || op == "redlineDwg" || op == "revisionDwg";
+                if (length > (op=="titleDwg" ? MaxTitleInput : op=="revisionDwg" ? MaxRevisionInput : MaxWriteInput))
+                    throw new FormatException();
+                bool write = op == "planDwg" || op == "redlineDwg" || op == "revisionDwg" || op == "titleDwg";
                 name = Value(job, write ? "source" : "name");
                 scope = Value(job, "scope");
                 bool list = op == "list" && job.Count == 1;
@@ -320,7 +323,7 @@ namespace LvLab
                     object raw;
                     if (status || job.Count != 3 || !Drawing(name) || !job.TryGetValue("plans", out raw) ||
                         (plans = raw as object[]) == null) throw new FormatException();
-                    if(op=="revisionDwg"){
+                    if(op=="revisionDwg"||op=="titleDwg"){
                         if(plans.Length!=2)throw new FormatException();
                     }else if(op=="redlineDwg"){
                         if(plans.Length<1||plans.Length>8)throw new FormatException();
@@ -340,7 +343,7 @@ namespace LvLab
             }
             if (status)
             {
-                Reply(stream, "200 OK", new { version = 1, cad = 1, planDwg = 1, busy = Volatile.Read(ref busy) != 0 }, true);
+                Reply(stream, "200 OK", new { version = 1, cad = 1, planDwg = 1, titleDwg = 1, busy = Volatile.Read(ref busy) != 0 }, true);
                 return;
             }
             if (Interlocked.CompareExchange(ref busy, plans == null ? 1 : 2, 0) != 0)
@@ -391,7 +394,8 @@ namespace LvLab
 
             try
             {
-                Notify(op=="revisionDwg" ? "다층 개정 비교 사본 생성 및 검증 중" :
+                Notify(op=="titleDwg" ? "표준 도곽과 표제란을 적용한 DWG 사본 생성 및 검증 중" :
+                    op=="revisionDwg" ? "다층 개정 비교 사본 생성 및 검증 중" :
                     writing ? "평면 DWG 사본 생성 및 대조 중" : op == "list" ? "열린 도면 목록 조회 중" : "도면과 면적 읽는 중");
                 Reply(stream, "200 OK", null, true);
                 var serializer = new JavaScriptSerializer { MaxJsonLength = MaxOutput, RecursionLimit = 12 };
@@ -424,6 +428,7 @@ namespace LvLab
                     if (line.Contains("\"kind\":\"dwg\"")) message = "평면 DWG 사본 저장 및 대조 완료";
                     if (line.Contains("\"kind\":\"redlines\"")) message = "검토 DWG 사본 저장 및 재개방 검증 완료";
                     if (line.Contains("\"kind\":\"revision\"")) message = "다층 개정 비교 DWG 저장 및 재개방 검증 완료";
+                    if (line.Contains("\"kind\":\"titles\"")) message = "표준 도곽 DWG 저장 및 재개방 검증 완료";
                     if (line.Contains("\"kind\":\"error\"")) message = "CAD 상태를 확인하세요";
                     if (line.Contains("\"kind\":\"result\"")) message = "도면 분석 완료";
                     if (line.Contains("\"kind\":\"list\"")) message = "도면 목록 조회 완료";
