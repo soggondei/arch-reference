@@ -132,15 +132,14 @@ namespace LvLab
                 if(original==null||current==null)return Error("missing");
                 Func<bool> fresh=()=>Fingerprint(original)==basis.Stamp&&Fingerprint(current)==revised.Stamp;
                 if(!fresh())return Error("stale");
-                stage="anchor";
-                PlanDrawing.CheckRevision(original,basis);
-                PlanDrawing.CheckRevision(current,revised);
-
-                stage="copy";
                 string root=Folder(),from=((dynamic)current).FullName;
                 string id=DateTime.Now.ToString("yyyyMMdd_HHmmss",Inv)+"_"+Guid.NewGuid().ToString("N").Substring(0,8);
                 dir=Path.Combine(root,".revision-"+Guid.NewGuid().ToString("N"));
                 if((Directory.CreateDirectory(dir).Attributes&FileAttributes.ReparsePoint)!=0)throw new IOException();
+                stage="anchor";
+                PlanDrawing.CheckRevision(original,basis);
+                PlanDrawing.CheckRevision(current,revised);
+                stage="copy";
                 string name="LV-LAB_Diff_"+id+".dwg",path=Path.Combine(dir,name),final=Path.Combine(root,name);
                 if(File.Exists(final))throw new IOException();
                 using(var input=new FileStream(from,FileMode.Open,FileAccess.Read,FileShare.ReadWrite))
