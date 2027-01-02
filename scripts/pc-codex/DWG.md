@@ -1,15 +1,15 @@
 # LV LAB DWG 연결
 
-06-7을 사용하려면 기존 연결 앱을 종료한 뒤 아래 열 개 소스로 다시 빌드한 LvLabDwg.exe를 설치한다. 기존 조회와 면적표, 배치도 중첩은 그대로 사용할 수 있다.
+06-8을 사용하려면 기존 연결 앱을 종료한 뒤 아래 열두 개 소스로 다시 빌드한 LvLabDwg.exe를 설치한다. 기존 조회와 면적표, 배치도 중첩은 그대로 사용할 수 있다.
 
-Windows에서 ZYXCAD와 같은 사용자 권한으로 실행하는 .NET Framework 4.8 앱이다. 사용자가 열어 둔 도면은 읽기 전용으로 다룬다. 06-3부터 06-7까지 각 단계에서 생성을 누를 때만 새 사본을 만들어 열고 저장한다. 사이트에서는 원본의 이름과 확인값, 수정 평면의 수치만 받는다. 파일 경로·도면 명령·실행 파일은 받지 않는다.
+Windows에서 ZYXCAD와 같은 사용자 권한으로 실행하는 .NET Framework 4.8 앱이다. 사용자가 열어 둔 도면은 읽기 전용으로 다룬다. 06-3부터 06-8까지 각 단계에서 생성을 누를 때만 새 사본을 만들어 열고 저장한다. 사이트에서는 원본의 이름과 확인값, 수정 평면의 수치와 도면목록 대조 결과 코드만 받는다. 파일 경로·도면 명령·실행 파일은 받지 않는다.
 
 ## 빌드와 설치
 
 Windows에서 이 폴더를 열고 다음 명령으로 x64 GUI 실행 파일을 만든다. 저장소에는 원본 코드만 관리한다.
 
 ```powershell
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /codepage:65001 /warnaserror /optimize+ /reference:System.dll,System.Core.dll,Microsoft.CSharp.dll,System.Web.Extensions.dll,System.Drawing.dll,System.Windows.Forms.dll /out:LvLabDwg.exe DwgDesktop.cs CadReader.cs CadServer.cs PlanInput.cs PlanDrawing.cs PlanWriter.cs Coordination.cs Volume.cs Support.cs Evidence.cs
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /codepage:65001 /warnaserror /optimize+ /reference:System.dll,System.Core.dll,Microsoft.CSharp.dll,System.Web.Extensions.dll,System.Drawing.dll,System.Windows.Forms.dll /out:LvLabDwg.exe DwgDesktop.cs CadReader.cs CadServer.cs PlanInput.cs PlanDrawing.cs PlanWriter.cs Coordination.cs Volume.cs Support.cs Evidence.cs SheetReview.cs RevisionViews.cs
 ```
 
 앱이 실행 중이라면 창에서 앱 종료를 누른 후 동일 PC의 LV LAB 연결 프로그램 폴더에 LvLabDwg.exe와 start-pc.ps1을 설치한다. paired-browser 파일은 해당 PC에서만 유지한다. 파일을 다른 PC로 옮기거나 공유하지 않는다. 수동으로 앱을 실행하면 최근 연결 기록을 확인할 수 있다. 기존 로그인 바로가기는 앱을 알림 영역에 시작한다.
@@ -52,7 +52,7 @@ Windows에서 이 폴더를 열고 다음 명령으로 x64 GUI 실행 파일을 
 
 ## 한글 표기와 글꼴
 
-06-3~06-7에서 새로 작성하는 주기는 한국어로 표시한다. 부재 기호·도면층 이름·하중조합·단위는 유지한다. Windows 맑은 고딕(malgun.ttf)을 사용하며 원본의 문자 스타일을 수정하지 않고 사본에 LVLAB-KO 스타일을 추가한다. 같은 이름이 있으면 번호를 붙인다. 저장 후에는 새 문자의 내용과 스타일, 지정한 글꼴을 다시 확인한다. 기존 사본은 자동으로 변경되지 않는다.
+06-3~06-8에서 새로 작성하는 주기는 한국어로 표시한다. 부재 기호·도면층 이름·하중조합·단위는 유지한다. Windows 맑은 고딕(malgun.ttf)을 사용하며 원본의 문자 스타일을 수정하지 않고 사본에 LVLAB-KO 스타일을 추가한다. 같은 이름이 있으면 번호를 붙인다. 저장 후에는 새 문자의 내용과 스타일, 지정한 글꼴을 다시 확인한다. 기존 사본은 자동으로 변경되지 않는다.
 
 ## 06-7 구조자료 대조와 기둥 이설
 
@@ -61,6 +61,14 @@ Windows에서 이 폴더를 열고 다음 명령으로 x64 GUI 실행 파일을 
 3. A2, B2의 위치 이동 영향을 분리하기 위해 지붕의 수평투영 구역과 면하중을 고정하고 두 지점의 전달력을 비교한다. 별도로 조합 2에서 B2′ 기준 외력 모멘트가 불변일 때의 A2 인발 민감도를 표시한다. 두 모형은 전체 골조와 실제 하중 해석을 대체하지 않는다.
 4. 현장·개정·배근과 원문 누락에 문제가 없을 때만 담당자가 확인한 부재별 검토표를 연결할 수 있다. 지정한 PDF 쪽의 식별값과 수치를 확인하고 입력된 패널·조합별 요구/내력과 여유를 표시한다. 표 배치 및 진위, 구조 설계자의 확인은 별도 사항이다. 전체 잔여내력은 판정하지 않는다.
 5. LV-LAB_Evidence_ 사본은 평면·간섭·하부벽과 이설 전후 전달력, 인발 민감도, 불일치 및 보류 사유를 보여 준다. 원본 PDF·DXF와 자유 텍스트는 PC 앱으로 전달하지 않는다. 사본 검증은 도형과 저장값에 한정된다.
+
+## 06-8 도면목록 대조와 변경 표시
+
+1. 06-7에서 연결한 기본평면·기둥 이설 검토도·하부벽 상세도를 ZYXCAD에서 열어 둔다. 06-8에서 도면목록 대조를 실행한다. 기본 목록은 연계 도면번호 A-101~105와 A-203~207의 수록 범위다. 승인 기준은 별도 확인한다.
+2. 기준 목록 양식은 대조 후 받으면 추출된 도면명이 채워진다. 도면번호, 도면명, 개정번호 순서로 승인 목록을 작성해 UTF-8 CSV로 불러온다. 도면번호는 고유해야 하며 개정번호를 비워 두면 미확인으로 표시한다. 기준 목록은 500행까지 지원한다.
+3. 모형 공간에서 현장 표기 아래에 도면명, 오른쪽에 번호가 있는 LV LAB 표제란을 인식한다. 표제란 주변의 독립 개정 표기만 읽는다. 블록 속성, 이미지, 종이 공간, 다른 도곽은 별도 확인한다. 한 파일에 여러 장이 있어도 번호별로 대조하며 중복 시 각 출처를 표시한다. 출력 CSV에는 도면별 개정·현장 대조 결과와 출처 파일 및 문자 핸들을 남긴다.
+4. 변경 표시 DWG 생성 시 세 파일을 다시 읽어 대조 시점과 비교한다. PC에는 새로 추가된 대조 집계 수치와 고정 10종의 상태 코드만 전달한다. 사용자 CSV의 임의 문자·경로는 DWG에 삽입하지 않는다. 다른 번호별 결과는 CSV에서 확인한다.
+5. LV-LAB_Revision_ 사본 왼쪽은 기존 검토도이며 오른쪽은 목록 대조와 변경 일람, 같은 지점 좌표로 그린 2축 평면·단면·주각 비교도다. LV68-OLD와 LV68-NEW로 이설 전후를 구분한다. NTS 검토도이며 실측 또는 시공 승인 자료로 사용할 수 없다. 구조 미확정 사항은 유지된다. 원본 도면은 수정하지 않는다.
 
 ## 건축 면적 검토
 

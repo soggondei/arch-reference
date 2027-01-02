@@ -20,6 +20,7 @@ namespace LvLab
         internal readonly Volume Study;
         internal readonly Support Bearing;
         internal readonly Evidence Audit;
+        internal readonly SheetReview Sheets;
         const double Eps = .00001; // mm
         const double SqM = 1000000;
 
@@ -171,6 +172,11 @@ namespace LvLab
                 Check(raw.ContainsKey("support"));
                 keys = keys.Concat(new[]{"evidence"}).ToArray();
             }
+            if (raw != null && raw.ContainsKey("sheets"))
+            {
+                Check(raw.ContainsKey("evidence"));
+                keys = keys.Concat(new[]{"sheets"}).ToArray();
+            }
             var r = Fields(value, keys);
             Plan = r["plan"] as string;
             Stamp = r["stamp"] as string;
@@ -197,6 +203,7 @@ namespace LvLab
             if (r.ContainsKey("volume")) Study = new Volume(this, r["volume"]);
             if (r.ContainsKey("support")) Bearing = new Support(this, r["support"]);
             if (r.ContainsKey("evidence")) Audit = new Evidence(this, r["evidence"]);
+            if (r.ContainsKey("sheets")) Sheets = new SheetReview(r["sheets"]);
         }
 
         public static PlanInput[] Parse(object[] plans)
@@ -214,10 +221,12 @@ namespace LvLab
                     (a.Services == null) == (b.Services == null) &&
                     (a.Study == null) == (b.Study == null) &&
                     (a.Bearing == null) == (b.Bearing == null) &&
-                    (a.Audit == null) == (b.Audit == null));
+                    (a.Audit == null) == (b.Audit == null) &&
+                    (a.Sheets == null) == (b.Sheets == null));
                 if (a.Services != null) Check(a.Services.SameReferences(b.Services));
                 if (a.Bearing != null) Check(a.Bearing.SameDetail(b.Bearing));
                 if (a.Audit != null) Check(a.Audit.SameBasis(b.Audit));
+                if (a.Sheets != null) Check(a.Sheets.SameList(b.Sheets));
             }
             return result;
         }
