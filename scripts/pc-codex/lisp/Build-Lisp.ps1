@@ -6,7 +6,7 @@ $out = [System.IO.Path]::GetFullPath($Destination)
 if ([IO.Path]::GetExtension($out) -ne '.lsp') { throw 'Specify a new .lsp file.' }
 $utf8 = [System.Text.UTF8Encoding]::new($false,$true)
 $korean = [System.Text.Encoding]::GetEncoding(949,[System.Text.EncoderFallback]::ExceptionFallback,[System.Text.DecoderFallback]::ExceptionFallback)
-$parts = foreach ($name in 'geometry.lsp','commands.lsp','clean.lsp','rooms611.lsp','detect611.lsp','general611.lsp') {
+$parts = foreach ($name in 'geometry.lsp','commands.lsp','clean.lsp','rooms611.lsp','curve612.lsp','blocks612.lsp','detect611.lsp','sync612.lsp','general611.lsp') {
   [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot $name),$utf8).Replace("`r`n","`n")
 }
 $content = ($parts -join "`n").Replace("`n","`r`n")

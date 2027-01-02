@@ -39,7 +39,7 @@
   (if (not (tblsearch "LAYER" name))
     (entmake (list '(0 . "LAYER") '(100 . "AcDbSymbolTableRecord")
       '(100 . "AcDbLayerTableRecord") (cons 2 name) '(70 . 0) (cons 62 aci)
-      '(6 . "Continuous") (cons 290 (if (member name '("LV610-SYNC" "LV611-SYNC" "LV611-TRACE-BOUNDARY" "LV611-ROOM" "LV611-TABLE")) 0 1)))))
+      '(6 . "Continuous") (cons 290 (if (member name '("LV610-SYNC" "LV611-SYNC" "LV611-TRACE-BOUNDARY" "LV612-REF-TEXT" "LV612-REF-BOUNDARY" "LV612-WALL" "LV611-ROOM" "LV611-TABLE")) 0 1)))))
   (lv:writable name))
 (defun lv:owned (name / ss n en d tag found bad)
   (setq ss (ssget "_X" (list (cons 8 name))) n 0)
