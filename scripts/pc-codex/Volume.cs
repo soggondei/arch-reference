@@ -242,9 +242,9 @@ namespace LvLab
             }
             double fixture=start+run*ratio;
             Label(model,layer,left,y+1640,170,
-                (i==0?"01  WC":"02  BASIN")+"   /   OD "+N(v.Diameters[i])+"   /   FALL "+N(v.Grades[i]*100)+"% TOWARD M1");
+                (i==0?"01  대변기":"02  세면기")+"   /   OD "+N(v.Diameters[i])+"   /   구배 "+N(v.Grades[i]*100)+"%  (M1 방향)");
             Label(model,Note3,left,y+1250,120,
-                "RUN "+N(run)+"   DROP "+N(drop)+"   M1 Z "+N(a[2])+"   FIXTURE Z "+N(b[2]));
+                "수평 길이 "+N(run)+"   낙차 "+N(drop)+"   M1 Z "+N(a[2])+"   기구 Z "+N(b[2]));
             Box(model,Profile,left,y-v.Slab,end,y);
             Path2(model,Profile,new[]{left,y+v.Floor,end,y+v.Floor},false);
             Path2(model,layer,coords.ToArray(),false);
@@ -253,7 +253,7 @@ namespace LvLab
             // Unverified crossing is a review mark, not a sized opening.
             Path2(model,Check3,new[]{start-90,y-v.Slab-60,start+90,y+60},false);
             Label(model,Check3,left,y+v.RiserBase-210,110,
-                "M1 ?     |     SLAB Z 0     |     FFL +"+N(v.Floor)+"     |     X "+N(ratio)+"   Z 1");
+                "M1 미확정     |     슬래브 Z 0     |     FFL +"+N(v.Floor)+"     |     X "+N(ratio)+"   Z 1");
         }
 
         void DrawVolume(object model,double left,double right,double bottom,double top)
@@ -282,13 +282,13 @@ namespace LvLab
             }
 
             double x=right+2250;
-            Label(model,Note3,x,top+940,215,"06-5   /   UNFOLDED DRAIN PROFILES");
-            Label(model,Note3,x,top+470,140,"LOCAL Z IN mm    |    SLAB T "+N(v.Slab)+"    |    FFL +"+N(v.Floor));
+            Label(model,Note3,x,top+940,215,"06-5   /   배수관 전개 단면도");
+            Label(model,Note3,x,top+470,140,"상대 높이 Z (mm)    |    슬래브 T"+N(v.Slab)+"    |    FFL +"+N(v.Floor));
             DrawProfile(model,0,x,top-2050);
             DrawProfile(model,1,x,top-5310);
-            Label(model,Check3,x,top-6750,125,"M1 THROUGH SLAB ASSUMED   /   NO OPENINGS APPROVED");
+            Label(model,Check3,x,top-6750,125,"M1 슬래브 관통 가정   /   개구부 미승인");
             Label(model,Note3,left,bottom-2540,110,
-                "LV65 WIRE FRAMES + 3D PIPE AXES   /   ASSUMED LEVELS   /   NOT FOR CONSTRUCTION");
+                "LV65 골조 윤곽·3D 배관 중심선   /   높이 가정   /   시공용 사용 금지");
         }
     }
 }

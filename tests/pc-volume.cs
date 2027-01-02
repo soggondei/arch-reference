@@ -61,9 +61,9 @@ internal static class TestVolume
         var v=plan.Study;
         Require(!d.Entities.Any(e=>e.Layer=="LV64-PIPE"));
         Require(d.Entities.Any(e=>e.Layer=="LV65-CHECK" && e.TextString!=null &&
-            e.TextString.Contains("NO OPENINGS APPROVED")));
+            e.TextString.Contains("개구부 미승인")));
         Require(d.Entities.Count(e=>e.Layer=="LV65-NOTE" && e.TextString!=null &&
-            e.TextString.Contains("DROP"))==2);
+            e.TextString.Contains("낙차"))==2);
         Require(d.Entities.Count(e=>e.Layer=="LV65-M1")==2);
         var a=d.Entities.First(e=>e.Layer=="LV65-M1");
         Require(a.StartPoint[2]==-v.Slab-300 && a.EndPoint[2]==v.Lines[0][0][2]);

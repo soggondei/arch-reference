@@ -111,10 +111,31 @@ namespace LvLab
                 Match(Math.Sin((double)e.EndAngle),Math.Sin(end));
             });
         }
+        string noteStyle;
+        const string NoteFont="malgun.ttf";
+        void PrepareNotes(object document)
+        {
+            // Only style the added TEXT entities in our own copy. Leave imported
+            // text, the active style and any same-named style definition intact.
+            dynamic styles=((dynamic)document).TextStyles;
+            int count=styles.Count;
+            var names=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for(int i=0;i<count;i++)names.Add((string)styles.Item(i).Name);
+            noteStyle="LVLAB-KO";
+            for(int i=2;names.Contains(noteStyle);i++)noteStyle="LVLAB-KO-"+i;
+            string font=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts),NoteFont);
+            if(!File.Exists(font))throw new InvalidDataException("맑은 고딕 글꼴을 확인하세요.");
+            dynamic style=styles.Add(noteStyle);
+            style.FontFile=font;
+        }
         void Label(object model,string layer,double x,double y,double size,string text)
         {
-            object label=((dynamic)model).AddText(text,P(x,y),size);
-            Track(label,layer,delegate(object val){Require((string)((dynamic)val).TextString==text);});
+            dynamic label=((dynamic)model).AddText(text,P(x,y),size);
+            label.StyleName=noteStyle;
+            Track((object)label,layer,delegate(object val){
+                dynamic e=val;
+                Require((string)e.TextString==text && (string)e.StyleName==noteStyle);
+            });
         }
         void Layers(object document)
         {
@@ -182,12 +203,12 @@ namespace LvLab
                 // Diamond symbols at the source centres, never a shaft diameter.
                 double x=s.Risers[i][0],y=s.Risers[i][1];
                 Path2(model,Riser,new[]{x-50,y,x,y-50,x+50,y,x,y+50},true);
-                if(i==0) Label(model,Riser,x-790,y-45,105,"M1 REF");
-                if(i==2) Label(model,Riser,x-780,y-335,105,"M2 REF");
+                if(i==0) Label(model,Riser,x-790,y-45,105,"M1 참고");
+                if(i==2) Label(model,Riser,x-780,y-335,105,"M2 참고");
             }
             if (Input.Study==null)
                 Label(model,Review,left,bottom-2540,110,
-                    "RISER MARKS = PROJECTIONS   /   WALL BOXES = 120 mm STUDY WIDTH ONLY");
+                    "입상관은 투영 위치 표시   /   벽체 관통부 폭 120 mm는 검토용 가정");
             RoomLabel(model,left,top);
         }
         void RoomLabel(object model,double left,double top)
@@ -205,12 +226,12 @@ namespace LvLab
                     obstacles.Add(new[]{Math.Min(a[0],b[0])-1,Math.Min(a[1],b[1])-1,
                         Math.Max(a[0],b[0])+1,Math.Max(a[1],b[1])+1});
                 }
-            string text="WC  "+N(Input.RoomArea)+" m2";
+            string text="화장실  "+N(Input.RoomArea)+" m²";
             foreach(double height in new[]{115.0,95.0})
             foreach(double fy in new[]{.50,.38,.62,.25,.75,.14,.86})
             foreach(double fx in new[]{.50,.40,.60,.30,.70,.22,.78})
             {
-                double width=text.Length*height;
+                double width=(3*1.45+(text.Length-3)*.9)*height;
                 double x=r[0]+fx*(r[2]-r[0])-width/2,y=r[1]+fy*(r[3]-r[1])-height/2;
                 var label=new[]{x-65,y-65,x+width+65,y+height+65};
                 if (label[0]<r[0] || label[2]>r[2] || label[1]<r[1] || label[3]>r[3] ||
@@ -229,6 +250,7 @@ namespace LvLab
             if ((int)d.ActiveSpace!=1) d.ActiveSpace=1;
             Require(PlanWriter.Owns((object)app.ActiveDocument,path));
             Layers(document);
+            PrepareNotes(document);
             d.SetVariable("CECOLOR","BYLAYER");
             object model=d.ModelSpace;
             var p=Input;
@@ -262,26 +284,26 @@ namespace LvLab
             foreach(double v in new[]{r[1],r[3]})Path2(model,Dim,new[]{right+100,v,col+100,v},false);
             Label(model,Dim,mid-195,row+85,125,N(width));
             Label(model,Dim,col+130,(r[1]+r[3])/2,125,N(depth));
-            Label(model,Note,s[0]+430,s[1]+420,150,"STAIR  /  FIXED");
-            Label(model,Note,left+750,(s[1]+bottom)/2,180,"STORAGE  "+N(p.StorageArea)+" m2");
+            Label(model,Note,s[0]+430,s[1]+420,150,"계단실  /  고정");
+            Label(model,Note,left+750,(s[1]+bottom)/2,180,"창고  "+N(p.StorageArea)+" m²");
             if (p.Services==null)
-                Label(model,Note,mid-Math.Min(500,width*.4),r[1]+170,Math.Min(120,width/14),"WC  "+N(p.RoomArea)+" m2");
+                Label(model,Note,mid-Math.Min(720,width*.4),r[1]+170,Math.Min(120,width/16),"화장실  "+N(p.RoomArea)+" m²");
             else DrawServices(model,left,bottom,top);
-            Label(model,Dim,x,north+140,115,"W "+N(w));
-            Label(model,Note,left,top+940,225,"LV LAB    /    "+p.Floor+"F    /    PLAN "+p.Plan+
+            Label(model,Dim,x,north+140,115,"문 폭 "+N(w));
+            Label(model,Note,left,top+940,225,"LV LAB    /    "+p.Floor+"층 증축 "+p.Plan+"안"+
                 (p.Audit!=null?"    /    06-7":p.Bearing!=null?"    /    06-6":p.Study!=null?"    /    06-5":p.Services==null?"    /    06-3":"    /    06-4"));
-            Label(model,Note,left,top+470,155,"ADDITION  "+N(p.Add)+" m2       |       WC  "+N(width)+" x "+N(depth)+"       |       PARTITION  T "+N(t));
-            Label(model,Dim,left,bottom-1050,135,"WEST WALL  dX "+N(r[0]-p.Reference[0])+"    |    NORTH WALL  dY "+N(depth-p.Reference[3]+p.Reference[1])+"    |    DOOR  dX "+N(x-p.OriginalDoor[0])+"   (mm vs 06-2)");
-            Label(model,Dim,left,bottom-1430,135,"DOOR  X "+N(x)+"    Y "+N(r[3])+"    W "+N(w)+"    |    WC  WEST JAMB OFFSET "+N(x-r[0])+"    |    WCS mm");
+            Label(model,Note,left,top+470,155,"증축 면적  "+N(p.Add)+" m²     |     화장실  "+N(width)+" x "+N(depth)+"     |     칸막이벽  T"+N(t));
+            Label(model,Dim,left,bottom-1050,135,"서측 벽 ΔX "+N(r[0]-p.Reference[0])+"    |    북측 벽 ΔY "+N(depth-p.Reference[3]+p.Reference[1])+"    |    출입문 ΔX "+N(x-p.OriginalDoor[0])+"   (06-2 대비, mm)");
+            Label(model,Dim,left,bottom-1430,135,"출입문  X "+N(x)+"    Y "+N(r[3])+"    W "+N(w)+"    |    화장실 서측 벽~문틀 "+N(x-r[0])+"    |    WCS mm");
             if (p.Services==null)
             {
-                Label(model,Alert,left,bottom-1890,120,"REVIEW ONLY   /   CHECK COLUMN POSITIONS, WINDOWS, DOOR SWINGS AND SERVICES");
-                Label(model,Alert,left,bottom-2230,120,"SOURCE LAYERS OFF   /   PARTITIONS AND DOOR ON LV63-WALL AND LV63-DOOR");
+                Label(model,Alert,left,bottom-1890,120,"검토용   /   기둥 위치·창호·문 열림 방향·설비 확인");
+                Label(model,Alert,left,bottom-2230,120,"원본 도면층 숨김   /   칸막이벽 LV63-WALL   /   출입문 LV63-DOOR");
             }
             else
             {
-                Label(model,Alert,left,bottom-1890,120,"PROPOSED ONLY   /   REVIEW STRUCTURE, BRACING, WINDOWS AND SERVICES");
-                Label(model,Alert,left,bottom-2230,120,"M1 SLEEVE AND TIE-IN UNCONFIRMED   /   M2 NOT EXTENDED   /   SOURCE LAYERS OFF");
+                Label(model,Alert,left,bottom-1890,120,"검토안   /   구조체·가새·창호·설비 확인 필요");
+                Label(model,Alert,left,bottom-2230,120,"M1 슬리브·접속 미확정   /   M2 연장 없음   /   원본 도면층 숨김");
             }
             if(p.Study!=null) DrawVolume(model,left,right,bottom,top);
             double row6=Math.Min(bottom-2800,top-7040)-500;
@@ -302,6 +324,8 @@ namespace LvLab
             dynamic d=document;
             Require(PlanWriter.Owns(document,path) && (int)d.ModelSpace.Count==originalCount+checks.Count);
             Require(Convert.ToInt32(d.GetVariable("INSUNITS"),Inv)==4);
+            string font=d.TextStyles.Item(noteStyle).FontFile;
+            Require(String.Equals(Path.GetFileName(font),NoteFont,StringComparison.OrdinalIgnoreCase));
             foreach(string name in Names) Require((bool)d.Layers.Item(name).LayerOn);
             foreach(string name in hidden) Require(!(bool)d.Layers.Item(name).LayerOn);
             foreach(var check in checks)check(document);

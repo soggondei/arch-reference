@@ -63,6 +63,8 @@ internal static class TestCoordination
         public double[] StartPoint {get;set;}
         public double[] EndPoint {get;set;}
         public string TextString {get;set;}
+        public string StyleName {get;set;}
+        public string FontFile {get;set;}
         public double[] Center {get;set;}
         public double Radius {get;set;}
         public double StartAngle {get;set;}
@@ -75,6 +77,7 @@ internal static class TestCoordination
         public Entity ActiveLayer {get;set;}
         public FakeDrawing ActiveDocument {get{return this;}}
         public readonly FakeLayers Layers=new FakeLayers();
+        public readonly FakeLayers TextStyles=new FakeLayers();
         public FakeDrawing ModelSpace {get{return this;}}
         public readonly List<Entity> Entities=new List<Entity>();
         public int Count {get{return Entities.Count;}}
@@ -83,6 +86,7 @@ internal static class TestCoordination
             FullName = System.IO.Path.GetFullPath("in-memory.dwg");
             ActiveSpace=1;
             Layers.Add("0");
+            TextStyles.Add("lvlab-ko").FontFile="existing.shx";
         }
         public class FakeLayers
         {
@@ -124,6 +128,21 @@ internal static class TestCoordination
         var drawing=new PlanDrawing(plan,d.ModelSpace.Count);
         drawing.Draw(d,d,d.FullName);
         drawing.Verify(d,d.FullName);
+        Check(d.TextStyles.Item("lvlab-ko").FontFile=="existing.shx");
+        var text=d.Entities.Where(e=>e.TextString!=null).ToArray();
+        Check(text.All(e=>e.StyleName=="LVLAB-KO-2"));
+        Check(text.Any(e=>e.TextString.Contains("3층 증축 "+plan.Plan+"안")));
+        Check(text.Any(e=>e.TextString.Contains("화장실  5.94 m²")));
+        Check(text.Any(e=>e.TextString.Contains("창고  39.56 m²")));
+        var style=d.TextStyles.Item(text[0].StyleName);
+        string font=style.FontFile;
+        Check(System.IO.Path.GetFileName(font)=="malgun.ttf");
+        text[0].StyleName="Standard";
+        try {drawing.Verify(d,d.FullName);throw new Exception("Undetected text style change");}
+        catch(System.IO.InvalidDataException){text[0].StyleName=style.Name;}
+        style.FontFile="simplex.shx";
+        try {drawing.Verify(d,d.FullName);throw new Exception("Undetected font change");}
+        catch(System.IO.InvalidDataException){style.FontFile=font;}
         var paths=d.Entities.Where(e=>e.Layer=="LV64-PIPE" && !e.Closed).ToArray();
         if(plan.Services==null){Check(paths.Length==0);return;}
         Check(paths.Length==2 && paths[0].Coordinates[0]==6000 && paths[1].Coordinates.Last()==780);
@@ -133,7 +152,7 @@ internal static class TestCoordination
         Check(d.Entities.Any(e=>e.Layer=="LV64-WINDOW" && e.Closed));
         Check(d.Entities.Any(e=>e.Layer=="LV64-BASIN" && e.Closed));
         Check(d.Entities.Any(e=>e.Layer=="LV64-WC" && e.Closed));
-        Check(d.Entities.Any(e=>e.TextString!=null && e.TextString.Contains("UNCONFIRMED")));
+        Check(text.Any(e=>e.TextString.Contains("슬리브·접속 미확정")));
         paths[1].Coordinates[0]+=1;
         try {drawing.Verify(d,d.FullName);}
         catch(System.IO.InvalidDataException){return;}

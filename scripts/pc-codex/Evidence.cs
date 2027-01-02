@@ -94,15 +94,15 @@ namespace LvLab
         {
             var e=Input.Audit;
             var q=e.Axis;
-            Label(model,Check7,x,y,176,"06-7   /   R1  VERTICAL REACTIONS   /   PLAN "+Input.Plan);
-            Label(model,Axis7,x,y-395,122,"FIXED ROOF STRIP   0 - "+N(q[1])+" - "+N(q[0])+" m   /   +Y RIGHT   /   WIDTH "+N(q[2])+" m");
+            Label(model,Check7,x,y,176,"06-7   /   R1 수직반력 비교   /   "+Input.Plan+"안");
+            Label(model,Axis7,x,y-395,122,"지붕 재하 구간 고정   0 - "+N(q[1])+" - "+N(q[0])+" m   /   +Y 우측   /   부담폭 "+N(q[2])+" m");
             Label(model,Check7,x,y-745,119,"[1]  1.2D + 1.6S    /    D "+N(q[3])+"   S "+N(q[4])+" / "+N(q[5])+" kPa    /    q "+N(e.Q1)+" / "+N(e.Q2)+" kN/m");
-            Label(model,Check7,x,y-1145,119,"SUPPORTS");
-            Label(model,Check7,x+1940,y-1145,119,"0 TO B    /    NTS");
-            Label(model,Check7,x+5130,y-1145,119,"SPAN mm");
+            Label(model,Check7,x,y-1145,119,"지점 조합");
+            Label(model,Check7,x+1940,y-1145,119,"0 ~ B2   /   NTS");
+            Label(model,Check7,x+5130,y-1145,119,"경간 mm");
             Label(model,Reaction7,x+6810,y-1145,119,"A2  kN");
-            Label(model,Reaction7,x+8460,y-1145,119,"B / B'  kN");
-            string[] names={"01   A2 - B","02   A2 - B'","03   A2* - B'"};
+            Label(model,Reaction7,x+8460,y-1145,119,"B2 / B2′  kN");
+            string[] names={"01   A2 - B2","02   A2 - B2′","03   A2* - B2′"};
             for(int i=0;i<3;i++)
             {
                 double a=i==2?e.Shift:0,b=i==0?q[0]:q[1],row=y-1580-425*i;
@@ -112,48 +112,48 @@ namespace LvLab
                 Label(model,Reaction7,x+6810,row,135,N(e.A[i]));
                 Label(model,Reaction7,x+8460,row,135,N(e.B[i]));
             }
-            Label(model,Check7,x,y-2845,120,"A2*  dY "+N(e.Shift*1000)+" mm    /    SUM "+N(e.Total)+" kN    /    + DOWN   - UPLIFT");
-            Label(model,Ref7,x,y-3200,115,"IDEALISED STRIP ONLY.  NO STEEL SELF-WEIGHT, OUTER EAVE, BRACES OR POINT LOADS.");
-            Label(model,Ref7,x,y-3540,115,"DO NOT ADD TO DETAIL ENVELOPES.  MODEL [1] AND SENSITIVITY [2] ARE SEPARATE.");
-            Label(model,Check7,x,y-3950,120,"[2]  A-204   A2 UPLIFT  /  FIXED VERTICAL LOADS   /   W "+N(q[6])+" kPa");
-            Label(model,Reaction7,x,y-4320,123,"BOX  "+N(e.Forces[2])+"  TO  "+N(e.Forces[2]*e.Ratio)+" kN     H  "+N(e.Forces[3])+"  TO  "+N(e.Forces[3]*e.Ratio)+" kN");
-            Label(model,Hold7,x,y-4680,115,"A2 ONLY   /   SCALE BY OLD TO NEW SPAN RATIO "+N(e.Ratio)+"  /  NOT DESIGN ACTIONS");
+            Label(model,Check7,x,y-2845,120,"A2*  dY "+N(e.Shift*1000)+" mm    /    합계 "+N(e.Total)+" kN    /    (+) 하향   (-) 인발");
+            Label(model,Ref7,x,y-3200,115,"지붕 단순화 모델   /   철골 자중·외측 처마·가새·집중하중 제외");
+            Label(model,Ref7,x,y-3540,115,"상세도 포락값과 합산 금지   /   [1] 반력과 [2] 민감도는 별도 검토");
+            Label(model,Check7,x,y-3950,120,"[2]  A-204   A2 인발력  /  수직하중 동일   /   W "+N(q[6])+" kPa");
+            Label(model,Reaction7,x,y-4320,123,"각관  "+N(e.Forces[2])+" → "+N(e.Forces[2]*e.Ratio)+" kN     H형강  "+N(e.Forces[3])+" → "+N(e.Forces[3]*e.Ratio)+" kN");
+            Label(model,Hold7,x,y-4680,115,"A2만 비교   /   경간비(이설 전/후) "+N(e.Ratio)+" 적용   /   설계용 사용 금지");
         }
 
-        static string Conflict(int flag) {return flag==1?"CONFLICT":"NOT FLAGGED";}
+        static string Conflict(int flag) {return flag==1?"불일치":"불일치 미검출";}
 
         void SourcesTable(object model,double x,double y)
         {
             var e=Input.Audit;
             var flags=e.Flags;
             var b=Input.Bearing.Reference;
-            Label(model,Check7,x,y,174,"SOURCES   /   ACTIONS   /   CAPACITY HOLD");
-            Label(model,Ref7,x,y-370,118,e.Prior.Length==0?"S-601    /    B2 PRELIMINARY BASE GRAVITY    /    NOT PROVIDED":
-                "S-601    /    B2 PRELIMINARY BASE GRAVITY    /    BOX "+N(e.Prior[0])+"    H "+N(e.Prior[1])+" kN");
-            Label(model,Check7,x,y-680,121,"A-207   /   BASE ENVELOPES   /   DIFFERENT STEEL AND CASES   /   NO SUBTRACTION");
-            Label(model,Ref7,x,y-995,125,"A2   COMP "+N(e.Forces[0])+"   UPLIFT "+N(e.Forces[1])+"     B2'   COMP "+N(b[0])+"   UPLIFT "+N(b[1])+" kN");
-            Label(model,Hold7,x,y-1310,115,"TARGET "+N(b[2])+" kN IS NOT A RESISTANCE.   NO COMBINING PEAKS OR MEMBER GROUPS.");
-            Label(model,Check7,x,y-1680,123,flags[4]==0?"NO PDF ATTACHED   /   DRAWING REFERENCES ONLY":
-                "PDF PAGES  "+flags[4]+"     /     "+(flags[5]==1?"MATCHED INPUT":"NOT MATCHED"));
+            Label(model,Check7,x,y,174,"구조자료 대조   /   요구력   /   내력 판정 보류");
+            Label(model,Ref7,x,y-370,118,e.Prior.Length==0?"S-601    /    B2 주각 예비 압축력(중력)    /    자료 미제공":
+                "S-601    /    B2 주각 예비 압축력(중력)    /    각관 "+N(e.Prior[0])+"    H형강 "+N(e.Prior[1])+" kN");
+            Label(model,Check7,x,y-680,121,"A-207   /   주각 포락값   /   강재·하중 조건 상이   /   차감 금지");
+            Label(model,Ref7,x,y-995,125,"A2   압축 "+N(e.Forces[0])+"   인발 "+N(e.Forces[1])+"     B2′   압축 "+N(b[0])+"   인발 "+N(b[1])+" kN");
+            Label(model,Hold7,x,y-1310,115,"순인발 목표 "+N(b[2])+" kN을 내력으로 사용 금지   /   최댓값·부재군 합산 금지");
+            Label(model,Check7,x,y-1680,123,flags[4]==0?"PDF 미첨부   /   도면 인용만 검토":
+                "PDF  "+flags[4]+"쪽     /     "+(flags[5]==1?"입력 자료 일치":"일치 미확인"));
             Label(model,flags[0]+flags[1]>0?Hold7:Ref7,x,y-1990,118,
-                "SITE TITLE   "+Conflict(flags[0])+"      /      REVISION   "+Conflict(flags[1]));
+                "현장명   "+Conflict(flags[0])+"      /      개정 이력   "+Conflict(flags[1]));
             Label(model,flags[2]+flags[3]>0?Hold7:Ref7,x,y-2305,118,
-                "REBAR   "+Conflict(flags[2])+"      /      DATA GAPS   "+(flags[3]==1?"YES":"NOT FLAGGED"));
-            Label(model,Check7,x,y-2770,123,"LOWER STRUCTURE    /    WALLS  -  3F TRANSFER  -  FOUNDATION");
+                "배근   "+Conflict(flags[2])+"      /      자료 누락   "+(flags[3]==1?"있음":"미검출"));
+            Label(model,Check7,x,y-2770,123,"하부 구조체    /    벽체  -  3층 전이부  -  기초");
             if(e.Reserve.Length==0)
             {
-                Label(model,Hold7,x,y-3125,122,"RESERVE UNVERIFIED   /   NO MATCHED DEMAND AND RESISTANCE SET");
-                Label(model,Hold7,x,y-3480,117,"MATCH MEMBER, FLOOR AND COMBINATION BEFORE CHECKING REMAINING CAPACITY.");
+                Label(model,Hold7,x,y-3125,122,"잔여내력 미확정   /   동일 조건의 요구력·내력 자료 미확보");
+                Label(model,Hold7,x,y-3480,117,"잔여내력 검토 전 부재·층·하중조합 일치 여부 확인");
             }
             else
             {
                 double after=e.Reserve[2];
-                Label(model,Reaction7,x,y-3125,122,"REPORTED D/C   /   "+N(e.Reserve[0])+" CHECKS    /    BEFORE "+N(e.Reserve[1])+"    AFTER "+N(after));
-                Label(model,Hold7,x,y-3480,117,(after>=1?"AT OR ABOVE UNITY":"PARTIAL CHECKS ONLY")+"   /   NO SYSTEM CAPACITY VERIFIED");
+                Label(model,Reaction7,x,y-3125,122,"자료상 D/C   /   "+N(e.Reserve[0])+"건    /    이설 전 "+N(e.Reserve[1])+"    이설 후 "+N(after));
+                Label(model,Hold7,x,y-3480,117,(after>=1?"이설 후 D/C 1 이상":"일부 항목만 검토")+"   /   전체 구조 내력 미확정");
             }
-            Label(model,Ref7,x,y-3950,115,"VERIFY SIGNED SOURCES, EXISTING AXIAL FORCE, BIAXIAL MOMENTS AND SHEAR.");
-            Label(model,Ref7,x,y-4310,115,"REANALYSE THE REVISED FRAME, JOINTS, SUPPORT AND MAT FOR ALL COMBINATIONS.");
-            Label(model,Hold7,x,y-4690,134,"REVIEW ONLY    /    NO DRILLING    /    NOT FOR CONSTRUCTION");
+            Label(model,Ref7,x,y-3950,115,"서명 원본과 기존 축력·양축 휨모멘트·전단력 확인");
+            Label(model,Ref7,x,y-4310,115,"모든 하중조합에 대해 변경 골조·접합부·지점·매트기초 재해석");
+            Label(model,Hold7,x,y-4690,134,"검토용    /    천공 금지    /    시공용 사용 금지");
         }
 
         void DrawEvidence(object model,double left,double right,double top)

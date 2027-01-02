@@ -50,20 +50,29 @@ internal static class TestEvidence
         model.Draw(d,d,d.FullName);
         model.Verify(d,d.FullName);
         var entities=d.Entities;
-        var labels=entities.Where(v=>v.TextString!=null).Select(v=>v.TextString).ToArray();
         int first=entities.FindIndex(v=>v.Layer.StartsWith("LV67-"));
         Check(first>0 && entities.Skip(first).All(v=>v.Layer.StartsWith("LV67-")));
         Check(entities.Any(v=>v.Layer=="LV66-WALL"));
-        Check(labels.Any(v=>v.Contains("06-7")&&v.Contains("PLAN "+plan.Plan)));
-        Check(labels.Any(v=>v.Contains("NO RC DRILLING")) && labels.Any(v=>v.Contains("NOT FOR CONSTRUCTION")));
-        Check(labels.Any(v=>v.Contains("FIXED ROOF STRIP")) && labels.Any(v=>v.Contains("SENSITIVITY [2]")));
-        Check(labels.Any(v=>v.Contains("RESERVE UNVERIFIED"))==(audit.Reserve.Length==0));
-        Check(labels.Any(v=>v.Contains("REPORTED D/C"))==(audit.Reserve.Length!=0));
-        Check(labels.Any(v=>v.Contains("SITE TITLE   CONFLICT"))==(audit.Flags[0]==1));
-        Check(labels.Any(v=>v.Contains("REVISION   CONFLICT"))==(audit.Flags[1]==1));
-        Check(labels.Any(v=>v.Contains("REBAR   CONFLICT"))==(audit.Flags[2]==1));
-        Check(labels.Any(v=>v.Contains("NO PDF ATTACHED"))==(audit.Flags[4]==0));
-        Check(labels.Any(v=>v.Contains("S-601")&&v.Contains("NOT PROVIDED"))==(audit.Prior.Length==0));
+        Check(entities.Take(first).Any(v=>v.TextString!=null&&v.TextString.Contains("기존 RC 천공 금지")));
+        var labels=entities.Skip(first).Where(v=>v.TextString!=null).Select(v=>v.TextString).ToArray();
+        Check(labels.Any(v=>v.Contains("06-7")&&v.Contains("R1 수직반력 비교")&&v.EndsWith(plan.Plan+"안")));
+        Check(labels.Any(v=>v.Contains("천공 금지")&&v.Contains("시공용 사용 금지")));
+        Check(labels.Any(v=>v.Contains("지붕 재하 구간 고정")) && labels.Any(v=>v.Contains("[2] 민감도")));
+        Check(labels.Any(v=>v.Contains("A2* - B2′")) && labels.Any(v=>v.Contains("설계용 사용 금지")));
+        Check(labels.Any(v=>v.Contains("잔여내력 미확정"))==(audit.Reserve.Length==0));
+        Check(labels.Any(v=>v.Contains("자료상 D/C"))==(audit.Reserve.Length!=0));
+        if(audit.Reserve.Length!=0)
+            Check(labels.Any(v=>v.Contains(audit.Reserve[2]>=1?"이설 후 D/C 1 이상":"일부 항목만 검토")&&v.Contains("전체 구조 내력 미확정")));
+        var status=labels.Where(v=>v.StartsWith("현장명")||v.StartsWith("배근"))
+            .SelectMany(v=>v.Split('/')).Select(v=>v.Trim()).ToArray();
+        string[] keys={"현장명","개정 이력","배근"};
+        for(int i=0;i<keys.Length;i++)
+            Check(status.Contains(keys[i]+"   "+(audit.Flags[i]==1?"불일치":"불일치 미검출")));
+        Check(status.Contains("자료 누락   "+(audit.Flags[3]==1?"있음":"미검출")));
+        Check(labels.Any(v=>v.Contains("PDF 미첨부"))==(audit.Flags[4]==0));
+        if(audit.Flags[4]>0)
+            Check(labels.Any(v=>v.Contains(audit.Flags[4]+"쪽")&&v.Contains(audit.Flags[5]==1?"입력 자료 일치":"일치 미확인")));
+        Check(labels.Any(v=>v.Contains("S-601")&&v.Contains("자료 미제공"))==(audit.Prior.Length==0));
         Check(d.Layers.Count-1==34);
         var x=entities.Where(v=>v.Layer=="LV67-AXIS"&&v.Closed).Select(v=>v.Coordinates[0]).ToArray();
         Check(x.Length==6);
@@ -103,6 +112,9 @@ internal static class TestEvidence
         Check(e.A[0]>0 && e.A[1]<0 && e.A[2]<e.A[1]);
         Verify(basis[0],new Poly());
         Verify(basis[1],new Drawing());
+        var unresolved=Sample("A");
+        ((Record)unresolved["evidence"])["flags"]=new object[]{0,1,0,1,12,0};
+        Verify(PlanInput.Parse(new object[]{unresolved})[0],new Poly());
         var a=Sample("A",true);
         ((object[])((Record)a["evidence"])["reserve"])[2]=.94;
         var both=PlanInput.Parse(new object[]{a,Sample("B",true)});
