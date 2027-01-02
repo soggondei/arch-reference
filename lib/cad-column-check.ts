@@ -2,7 +2,7 @@ import type {CadScan} from './cad-client';
 
 export type ColumnCheck={
   name:string;plan:'A'|'B';axes:number[];shiftA:number;shiftB:number;span:number;
-  recorded:boolean;views:number;witnesses:number;
+  recorded:boolean;views:number;witnesses:number;skipped:number;
 };
 const close=(v:number,w:number)=>Math.abs(v-w)<.025;
 const n=(v:number)=>Number(v.toFixed(3));
@@ -22,9 +22,15 @@ function verifyOne(scan:CadScan):ColumnCheck{
   function check(ok:unknown,what:string):asserts ok{
     if(!ok)throw new Error((plan||'선택')+'안 '+view+'의 '+what+' 대조에 실패했습니다. 대조한 사본과 변경 이력을 확인하세요.');
   }
+  const skipped=scan.openPathSkipped??0;
   check((plan==='A'||plan==='B')&&scan.scope==='model'&&scan.units===4&&
-    !!scan.stamp&&/^[0-9a-f]{64}$/.test(scan.stamp)&&scan.openPaths&&!scan.failed&&!scan.omitted&&
-    !scan.openPathSkipped,'저장 상태와 판독 범위');
+    !!scan.stamp&&/^[0-9a-f]{64}$/.test(scan.stamp)&&scan.openPaths&&!scan.failed&&
+    (scan.omitted??0)===skipped,'저장 상태와 판독 범위');
+  // Some legacy curves are not representable as straight segments. Never
+  // accept a partial linked projection, even if the rest of the scan succeeded.
+  const linked=(t:{layer:string})=>t.layer.startsWith('LV620-');
+  check(scan.shapes.filter(linked).length===10&&scan.texts.filter(linked).length===48&&
+    scan.openPaths.filter(linked).length===36,'전용 도면층의 94개 객체');
   const traces=scan.openPaths.filter(t=>/^LV620-(OLD|NEW)$/.test(t.layer));
   check(traces.length===12&&new Set(traces.map(t=>t.handle)).size===12,'축선 수');
   const marks=scan.texts.filter(t=>t.layer.startsWith('LV620-'));
@@ -95,7 +101,7 @@ function verifyOne(scan:CadScan):ColumnCheck{
   }
   check(seen.size===12,'세 도면 축선');
   return {plan,name:scan.name,axes,shiftA:n(axes[2]-axes[1]),shiftB:n(axes[4]-axes[3]),
-    span:n(axes[4]-axes[2]),recorded:record.includes('사용자확인기록'),views:3,witnesses:seen.size};
+    span:n(axes[4]-axes[2]),recorded:record.includes('사용자확인기록'),views:3,witnesses:seen.size,skipped};
 }
 
 export function verifyColumnCopies(scans:CadScan[]):ColumnCheck[]{

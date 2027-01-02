@@ -46,6 +46,9 @@ function drawing(plan='A'){
     box(-100,-5000,16000,5000);
     if(!index)box(100,-2400,8000,2400);
     path(layer,0,0,7600,0);
+    path(layer,8000,4500,8000,-4500);
+    for(const t of ['A2','A2*','B2','B2′','실척 1:1'])label('DIM',t);
+    label('NOTE','기둥 외곽');label('NOTE','기존은 축선만 표시');
     for(const x of [1600,4200])box(x-100,index===1?0:-100,x+100,index===1?3000:100);
     label('NOTE','06-20 / '+plan+'안 / '+['평면','단면','이설 지점 상세'][index]+' L20-'+plan+'-02 / 0'+(index+1));
     label('NOTE','L20-'+plan+'-02 / WCS / 2축 X 2000');
@@ -56,6 +59,7 @@ function drawing(plan='A'){
     label('HOLD','검토 보류');label('HOLD','구조자료 대조 필요');label('HOLD','시공용 사용 금지');
     for(const [layer,x,u,h] of [['LV620-OLD',1000,6000,4000],['LV620-NEW',1600,4200,-4000]]){
       path('LV620-DIM',x,h,u,h);
+      for(const v of [x,u])path('LV620-DIM',v-65,h-65,v+65,h+65);
       for(const v of [x,u])path(layer,v,h,v,Math.sign(h)*20);
     }
   }
@@ -67,12 +71,18 @@ test('three persisted projections carry distinct witnesses for both options',()=
     [['A',false,3,12,2600],['B',false,3,12,2600]]);
 });
 test('reopening rejects tampered axis, dimension, geometry, warning, missing paths and mixed batches',()=>{
-  for(const change of [s=>s.openPaths[1].points[0][0]++,s=>s.openPaths[2].points[0][0]++,
+  for(const change of [s=>s.openPaths.find(t=>t.layer==='LV620-NEW').points[0][0]++,
+    s=>s.openPaths.find(t=>t.layer==='LV620-DIM').points[0][0]++,
     s=>s.shapes.at(-1).bounds[0]++,s=>s.texts.pop(),s=>s.openPathSkipped=1,
-    s=>s.texts[1].text+='2',s=>s.texts[5].text=s.texts[5].text.replace('600','500')]){
+    s=>s.texts.find(q=>q.text.includes('WCS')).text+='2',
+    s=>{const t=s.texts.find(q=>q.text.includes('이동량'));t.text=t.text.replace('600','500');}]){
     const scan=drawing();change(scan);assert.throws(()=>verifyColumnCopies([scan]));
   }
   const b=drawing('B');b.name=b.name.replace('abcdef01','abcdef02');
+  const incomplete={...drawing(),omitted:2,openPathSkipped:2};
+  assert.equal(verifyColumnCopies([incomplete])[0].skipped,2);
+  incomplete.openPaths.pop();
+  assert.throws(()=>verifyColumnCopies([incomplete]));
   assert.throws(()=>verifyColumnCopies([drawing(),b]));
   assert.throws(()=>verifyColumnCopies([drawing(),drawing()]));
 });

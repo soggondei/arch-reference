@@ -36,6 +36,7 @@ function Card({item}:{item:ColumnCheck}){
   return <div data-selected="true">
     <strong className={s.checked}>{item.plan}안 · {item.views}뷰 · 축 {item.witnesses}개 확인</strong>
     <small>{item.name}</small>
+    <small>이설 전용 객체 94개 판독{item.skipped>0?' · 전체 도면의 개방 경로 '+item.skipped+'개는 판독 제외':''}</small>
     <dl className={s.metrics}>
       <div><dt>A2 이동</dt><dd>{delta(item.shiftA)}</dd></div>
       <div><dt>B2 → B2′</dt><dd>{delta(item.shiftB)}</dd></div>
