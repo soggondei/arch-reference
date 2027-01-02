@@ -8,7 +8,7 @@ type Box=TitleFields['bounds'];
 type Source={name:string;stamp:string;total:number;bounds:Box};
 type Anchor=Pick<TitleFields,'handle'|'x'|'y'|'bounds'>;
 type Label=Omit<Anchor,'bounds'>;
-type Job={source:Source;template:Source;anchors:Map<string,Anchor>;labels:Label[];captions:Label[]};
+type Job={source:Source;template:Source;anchors:Map<string,Anchor>;labels:Label[];captions:Label[];notes:Label[]};
 const jobs=new WeakMap<TitleSet,Job>();
 const coord=(v:number)=>Number.isFinite(v)&&Math.abs(v)<=1e8;
 const validBox=(b:Box)=>b.every(coord)&&b[0]<b[2]&&b[1]<b[3];
@@ -68,14 +68,15 @@ export function prepareTitles(base:CadScan,template:CadScan):TitleSet{
     if(anchors.has(handle.toUpperCase()))throw new Error('원본 객체 번호가 중복됩니다. '+refresh);
     anchors.set(handle.toUpperCase(),{handle,x,y,bounds:[...bounds]});
   }
-  const labels:Label[]=[],captions:Label[]=[];
+  const labels:Label[]=[],captions:Label[]=[],notes:Label[]=[];
   for(const {handle,text,position} of base.texts){
     if(!position||!position.every(coord)||typeof handle!=='string'||!/^[a-f\d]{1,16}$/i.test(handle))continue;
     const item={handle,x:position[0],y:position[1]};
+    notes.push(item);
     if(/[가-힣]/.test(text))labels.push(item);
     if(/^SCALE\s*[:=]?\s*1\s*[:/]\s*\d{1,4}(?:\.\d{1,3})?$/i.test(text.trim()))captions.push(item);
   }
-  jobs.set(report,{source,template:frame,anchors,labels,captions});
+  jobs.set(report,{source,template:frame,anchors,labels,captions,notes});
   return report;
 }
 
@@ -91,6 +92,15 @@ function handlesWithin(labels:Label[],selection:Anchor[],max:number){
 export function scaleCaptions(set:TitleSet,selection:TitleFields[]){
   const job=jobs.get(set);
   return job?handlesWithin(job.captions,selection,24):[];
+}
+function noteError(count:number){
+  if(!count)return '선택한 출력 영역에서 검토할 문자를 찾지 못했습니다.';
+  return count>1400?'한 번에 검토할 수 있는 문자 1,400개를 넘었습니다. 도면을 나눠 선택하세요.':'';
+}
+export function preflightInfo(set:TitleSet,selection:TitleFields[]){
+  const job=jobs.get(set);
+  const count=job?handlesWithin(job.notes,selection,Infinity).length:0;
+  return {count,issue:noteError(count)};
 }
 
 function matches(row:TitleFields,a:Anchor|undefined,bounds:Box):a is Anchor{
@@ -145,7 +155,8 @@ export function checkTitles(set:TitleSet,selection:TitleFields[]):string[]{
 }
 
 const errors:Record<string,string>={
-  invalid:'표제란과 06-18 PC 연결 프로그램 버전을 확인하세요.',
+  invalid:'표제란과 06-19 PC 연결 프로그램 버전을 확인하세요.',
+  review:'주석 검토와 재배치를 마치지 못했습니다. 원본의 문자와 지시선 위치를 확인하세요.',
   stale:'파일 또는 저장 상태가 변경됐습니다. '+refresh,
   offline:'ZYXCAD와 PC 연결 프로그램을 확인하세요.',
   missing:'원본과 표준 도곽을 모두 열고 다시 인식하세요.',
@@ -162,39 +173,59 @@ const errors:Record<string,string>={
   timeout:'ZYXCAD 응답이 지연됐습니다. 다시 실행하기 전에 사본 저장 폴더를 확인하세요.',
 };
 const invalid='도곽 적용 결과와 선택한 도면이 일치하지 않습니다. ZYXCAD에서 사본을 확인하세요.';
-type TitleResult={name:string;verified:true;count:number;pdf?:string;pages?:number};
+const measures=['checked','before','after','moved','keys','text','dimension','leader','clip'] as const;
+export type AnnotationReview={number:string}&Record<typeof measures[number],number>;
+type TitleResult={name:string;verified:true;count:number;pdf?:string;pages?:number;review?:AnnotationReview[]};
+function readReview(data:unknown,numbers:string[]):AnnotationReview[]{
+  if(!Array.isArray(data)||data.length!==numbers.length||data.some((row,i)=>
+    !row||row.number!==numbers[i]||measures.some(k=>!Number.isSafeInteger(row[k])||row[k]<0)||
+    row.before>row.checked||row.after>row.before||row.moved>row.before||row.keys>row.moved||
+    Math.max(row.text,row.dimension,row.leader,row.clip)>row.before))
+    throw new Error('주석 검토 결과의 도면 순서나 집계가 맞지 않습니다. 저장한 사본을 확인하세요.');
+  return data.map(({number,checked,before,after,moved,keys,text,dimension,leader,clip})=>
+    ({number,checked,before,after,moved,keys,text,dimension,leader,clip}));
+}
 let writing=false;
-export async function writeTitles(set:TitleSet,selection:TitleFields[],useKorean=false,pdf=false):Promise<TitleResult>{
+export async function writeTitles(set:TitleSet,selection:TitleFields[],useKorean=false,pdf=false,preflight=false):Promise<TitleResult>{
+  if(preflight&&!pdf)throw new Error('자동 검토와 재배치는 A3 PDF 출력과 함께 실행하세요.');
   const issues=checkTitles(set,selection);
   if(issues.length)throw new Error(issues.join(' '));
   if(writing)throw new Error('다른 도곽 사본을 저장하고 있습니다.');
-  const {source,template,anchors,labels,captions}=jobs.get(set)!;
+  const {source,template,anchors,labels,captions,notes}=jobs.get(set)!;
+  const numbers=selection.map(row=>row.number);
   const selected=selection.map(row=>anchors.get(row.handle.toUpperCase())!);
   const sheets=selection.map((row,i)=>{
     const a=selected[i];
     return [row.number,row.title,row.project,row.scale,row.date,row.revision,a.handle,a.x,a.y,...a.bounds];
   });
-  const plan:Source&{sheets:typeof sheets;korean?:string[];captions?:string[]}={...source,sheets};
+  const plan:Source&{sheets:typeof sheets;korean?:string[];captions?:string[];notes?:string[]}={...source,sheets};
   if(useKorean===true)plan.korean=handlesWithin(labels,selected,512);
   const scales=handlesWithin(captions,selected,24);
   if(scales.length)plan.captions=scales;
-  const command={op:pdf?'plotDwg':'titleDwg',source:source.name,plans:[plan,template]};
-  if(new TextEncoder().encode(JSON.stringify(command)).length>32*1024)throw new Error('적용할 도면을 나눠 선택하세요.');
+  if(preflight){
+    plan.notes=handlesWithin(notes,selected,1401);
+    const issue=noteError(plan.notes.length);
+    if(issue)throw new Error(issue);
+  }
+  const command={op:preflight?'preflightDwg':pdf?'plotDwg':'titleDwg',source:source.name,plans:[plan,template]};
+  if(new TextEncoder().encode(JSON.stringify(command)).length>(preflight?64:32)*1024)throw new Error('적용할 도면을 나눠 선택하세요.');
   writing=true;
   try{
     const r=await ask('cad',command,new AbortController().signal);
     if(!r.body||r.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()!=='application/x-ndjson')throw new Error(invalid);
     const text=await r.text();
-    if(text.length>4096||!/^[^\r\n]+\r?\n$/.test(text))throw new Error(invalid);
+    if(new TextEncoder().encode(text).length>(preflight?12:4)*1024||!/^[^\r\n]+\r?\n$/.test(text))throw new Error(invalid);
     let v;
     try{v=JSON.parse(text);}catch{throw new Error(invalid);}
     if(v?.kind==='error'&&typeof v.code==='string'&&Object.hasOwn(errors,v.code))throw new Error(errors[v.code]);
-    if(v?.kind!==(pdf?'plot':'titles')||v.source!==source.name||v.template!==template.name||v.verified!==true||v.count!==sheets.length||
+    if(v?.kind!==(preflight?'preflight':pdf?'plot':'titles')||v.source!==source.name||v.template!==template.name||v.verified!==true||v.count!==sheets.length||
       typeof v.name!=='string'||!/^LV-LAB_Sheet_\d{8}_\d{6}_[a-f\d]{8}\.dwg$/.test(v.name))throw new Error(invalid);
     if(pdf){
       if(v.pdf!==v.name.slice(0,-4)+'.pdf'||v.pages!==sheets.length)
         throw new Error('PDF 파일명이나 쪽수가 DWG 사본과 일치하지 않습니다. 출력 폴더를 확인하세요.');
-      return {name:v.name,count:v.count,verified:true,pdf:v.pdf,pages:v.pages};
+      const result:TitleResult={name:v.name,count:v.count,verified:true,pdf:v.pdf,pages:v.pages};
+      if(preflight)result.review=readReview(v.review,numbers);
+      return result;
     }
     return {name:v.name,count:v.count,verified:true};
   }finally{writing=false;}

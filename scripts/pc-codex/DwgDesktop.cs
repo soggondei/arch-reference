@@ -55,7 +55,7 @@ namespace LvLab {
             BackColor=Color.White;
             ForeColor=dark;
             TitleLabel("LV LAB     /     ZYXCAD",22,18,230,26,10,teal);
-            TitleLabel("DWG 도면 검토와 사본 생성",22,51,490,43,19,dark);
+            TitleLabel("DWG 사본 생성과 PDF 출력 전 검토",22,51,490,43,19,dark);
             state.SetBounds(278,21,248,28);
             state.TextAlign=ContentAlignment.TopRight;
             state.Font=new Font(Font,FontStyle.Bold);

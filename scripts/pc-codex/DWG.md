@@ -1,5 +1,18 @@
 # LV LAB DWG 연결
 
+## 06-19 출력 전 문자·치수선·지시선 검토
+
+1. ZYXCAD에서 저장된 원본과 LV LAB 표준 도곽 DWG를 함께 연다. 업무대장 → 대지 검토에서 06-17 표제란을 인식하고 06-18의 출력 범위, 순서, 축척을 확인한다. 한 번에 최대 12장, 선택한 출력 영역 안의 문자 최대 1,400개를 대조한다. 자동 이동 대상은 수평 단일행 문자(`TEXT`)다. 한도를 넘으면 도면을 나눠 선택한다.
+2. 06-19의 **자동 검토·재배치 후 A3 PDF 출력**을 누른다. 연결 앱이 사본에서 임시 A3 가로 벡터 PDF를 만들고, 인쇄된 글자 위치와 DWG 문자를 대조한다. 글자끼리 겹치거나 글자가 치수선·지시선 등과 겹치는 위치, 출력 경계에서 잘린 것으로 보이는 문자를 찾는다.
+3. 판독한 재료 주석 중 대응 위치와 옮길 공간이 확인되는 항목은 짧은 참조번호로 표시하고, 원문은 해당 배치의 종이 공간 여백에 주석표로 정리한다. 사본에서 도면 배치와 치수값, 기존 지시선의 기준점을 유지한다. 바뀐 면을 다시 출력해 잔여 간섭을 확인한 뒤 선택한 순서대로 PDF를 합친다.
+4. 결과표에서 도면별 **이동 전**, **이동**, **참조번호**, **잔여**를 확인한다. 유형별 수치는 한 주석이 여러 칸에 집계될 수 있고, 전체 건수에는 다른 선과의 간섭도 포함된다. 잔여 항목이 있는 도면은 ZYXCAD의 `LV617-도면번호` 배치 탭과 최종 PDF를 함께 확인한다. 원본은 유지되며 수정 DWG와 PDF는 문서 폴더의 `Codex\LV-LAB-DWG`에 같은 이름으로 저장된다.
+
+**별도 확인이 필요한 범위**
+
+치수선·지시선 분류는 PDF 도면층과 선분에 근거한 추정이다. 치수값의 정확성이나 지시 대상의 적합성, 선과 선 사이의 모든 교차는 판정하지 않는다. 블록·외부참조 내부, 여러 줄 문자(`MTEXT`), 기울어진 문자, 이미지나 윤곽선으로 출력된 글자는 개별 주석과 연결되지 않을 수 있다. 원문을 확인할 수 없거나 안전한 여백이 없는 주석은 수동 검토한다. 잔여가 0이어도 발행 전 참조번호와 주석표의 대응, 뷰포트 경계, 한글 글꼴과 선가중치를 확인한다.
+
+06-17 **도곽 적용 DWG 사본 생성**과 06-18 **A3 PDF 일괄 출력**은 기존대로 사용할 수 있다. 두 작업은 06-19 주석 재배치를 실행하지 않는다.
+
 ## 06-18 출력 영역 자동 인식 및 A3 PDF 일괄 출력
 
 1. 업무대장 → 대지 검토에서 06-17 표제란을 인식한다. 평면은 축선과 표제, PIT 평면은 보이는 축선 기호와 두 표제, 단면은 상부 투영 축선과 층별 레벨, 도면명과 내부 축척을 대조한다. 개별 도면이 겹치거나 근거가 부족하면 보류한다.
@@ -42,21 +55,24 @@
 - 독립된 표기는 `3F 평면 기둥 C1 X=2400 Y=4600 기준=A1`, `3F 상세 창호 AW-2 폭=1800 높이=1200`, `2F 단면 층고=3600`처럼 작성합니다. 다른 형식의 근거는 화면의 UTF-8 CSV 양식으로 보완합니다.
 - 층·유형·기호·항목·기준이 같을 때만 최대 편차를 비교합니다. 허용차는 기본 3 mm이며 사용자가 바꿀 수 있는 대조 설정입니다. 단일 근거, 모순된 수치, 불명확한 기준은 보류합니다. 잘린 범위, 블록 내부, 누락된 객체, 임의의 복합 도곽은 직접 확인하세요.
 
-## 기존 연결 앱 설치
+## 연결 앱 실행 환경
 
-06-16을 사용하려면 기존 연결 앱을 종료한 뒤 아래 열일곱 개 소스로 다시 빌드한 LvLabDwg.exe를 설치한다. 기존 조회와 면적표, 배치도 중첩은 그대로 사용할 수 있다.
+* Windows x64와 .NET Framework 4.8에서 ZYXCAD와 같은 사용자 권한으로 실행한다. 기존 조회와 면적표, 배치도 중첩 기능은 유지된다. 열려 있는 원본과 표준 도곽은 읽기 전용으로 다루고, 저장 작업은 별도 사본에서 진행한다.
+* 06-18과 06-19에는 ZYXCAD PDF 플로터와 qpdf가 필요하다. 연결 앱은 Program Files 아래의 `PDF24\qpdf\bin\qpdf.exe` 또는 `qpdf\bin\qpdf.exe`를 사용한다.
+* 06-19에는 `LvLabDwg.exe`와 같은 폴더의 `preflight.py`와 `preflight_lines.py`, Codex 런타임의 `%USERPROFILE%\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe` 및 해당 환경의 `pdfminer.six`가 필요하다. 앱이 이 Python을 `-I -B` 옵션으로 실행해 PC 안에서 임시 벡터 PDF를 분석한다. 다른 Python 환경의 패키지는 사용하지 않는다.
 
-Windows에서 ZYXCAD와 같은 사용자 권한으로 실행하는 .NET Framework 4.8 앱이다. 사용자가 열어 둔 도면은 읽기 전용으로 다룬다. 06-3부터 06-9까지 각 단계에서 생성을 누를 때만 새 사본을 만들어 열고 저장한다. 사이트에서는 원본의 이름과 확인값, 수정 평면의 수치와 도면목록 대조 결과 코드만 받는다. 파일 경로·도면 명령·실행 파일은 받지 않는다.
+사이트에서 도면명과 확인값, 표제 정보, 출력 범위, 대상 문자의 객체 번호를 받는다. 브라우저에서 파일 경로·도면 명령·실행 파일을 지정할 수 없다. 검토 결과는 도면별 집계로 돌려준다.
 
 ## 빌드와 설치
 
-Windows에서 이 폴더를 열고 다음 명령으로 x64 GUI 실행 파일을 만든다. 저장소에는 원본 코드만 관리한다.
+Windows PowerShell에서 `scripts\pc-codex` 폴더를 열고 아래 명령으로 x64 GUI 실행 파일을 만든다. `TitlePlot.cs`와 `TitlePreflight.cs`를 함께 컴파일한다. 저장소에는 원본 코드만 관리한다.
 
 ```powershell
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /codepage:65001 /warnaserror /optimize+ /reference:System.dll,System.Core.dll,Microsoft.CSharp.dll,System.Web.Extensions.dll,System.Drawing.dll,System.Windows.Forms.dll /out:LvLabDwg.exe DwgDesktop.cs CadReader.cs CadServer.cs PlanInput.cs PlanDrawing.cs PlanWriter.cs Coordination.cs Volume.cs Support.cs Evidence.cs SheetReview.cs RevisionViews.cs ChangeDrawing.cs RedlineWriter.cs RedlineDrawing.cs RevisionWriter.cs RevisionDrawing.cs TitleWriter.cs TitleDrawing.cs TitlePlot.cs
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /codepage:65001 /warnaserror /optimize+ /reference:System.dll,System.Core.dll,Microsoft.CSharp.dll,System.Web.Extensions.dll,System.Drawing.dll,System.Windows.Forms.dll /out:LvLabDwg.exe DwgDesktop.cs CadReader.cs CadServer.cs PlanInput.cs PlanDrawing.cs PlanWriter.cs Coordination.cs Volume.cs Support.cs Evidence.cs SheetReview.cs RevisionViews.cs ChangeDrawing.cs RedlineWriter.cs RedlineDrawing.cs RevisionWriter.cs RevisionDrawing.cs TitleWriter.cs TitleDrawing.cs TitlePlot.cs TitlePreflight.cs
+if ($LASTEXITCODE -ne 0) { throw 'LvLabDwg.exe build failed.' }
 ```
 
-앱이 실행 중이라면 창에서 앱 종료를 누른 후 동일 PC의 LV LAB 연결 프로그램 폴더에 LvLabDwg.exe와 start-pc.ps1을 설치한다. paired-browser 파일은 해당 PC에서만 유지한다. 파일을 다른 PC로 옮기거나 공유하지 않는다. 수동으로 앱을 실행하면 최근 연결 기록을 확인할 수 있다. 기존 로그인 바로가기는 앱을 알림 영역에 시작한다.
+진행 중인 DWG 저장과 PDF 출력이 끝나면 기존 앱 창에서 **앱 종료**를 누른다. 같은 버전의 `LvLabDwg.exe`, `preflight.py`, `preflight_lines.py`, `start-pc.ps1`을 동일 PC의 LV LAB 연결 프로그램 폴더에 함께 설치한다. 두 Python 파일은 별도 파일이므로 실행 파일을 갱신할 때 함께 교체한다. `paired-browser` 파일은 기존 PC에 그대로 두고 공유하지 않는다. 기존 로그인 바로가기는 앱을 알림 영역에 시작한다. 수동으로 앱을 실행하면 최근 연결 기록을 확인할 수 있다.
 
 ## 연결과 검토
 

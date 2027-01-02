@@ -142,6 +142,7 @@ namespace LvLab
                     PlotPage(copy,plot,page.Layout,Path.Combine(folder,part));
                     files.Add(part);
                 }
+                if(original.Notes!=null)ReviewPages(app,copy,plot,path,files);
             }finally{
                 if(background!=null)doc.SetVariable("BACKGROUNDPLOT",background);
                 if(PlanWriter.Owns(copy,path))doc.ActiveLayout=doc.Layouts.Item(pages[0].Layout);
@@ -155,7 +156,8 @@ namespace LvLab
             catch(Exception e){throw new TitlePlotException("merge"){Source=e.Message};}
             // A PDF viewer can keep the newly plotted pages open. Cleanup is
             // best effort and never closes a viewer or invalidates the batch.
-            foreach(string part in files.Concat(new[]{"plot.log"})){
+            foreach(string part in files.Concat(Enumerable.Range(1,pages.Count)
+                .Select(i=>"page-"+i.ToString("D2",Inv)+".pdf")).Concat(new[]{"plot.log"}).Distinct()){
                 try{File.Delete(Path.Combine(folder,part));}
                 catch(IOException){}
                 catch(UnauthorizedAccessException){}

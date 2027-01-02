@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
 
 const hooks=registerHooks({resolve:(s,c,n)=>n(s.startsWith('./')&&!s.endsWith('.ts')&&c.parentURL?.includes('/lib/')?s+'.ts':s,c)});
-const {prepareTitles,checkTitles,writeTitles,plotWindow,sheetOrder,scaleCaptions}=await import('../lib/cad-titles.ts');
+const {prepareTitles,checkTitles,writeTitles,plotWindow,sheetOrder,scaleCaptions,preflightInfo}=await import('../lib/cad-titles.ts');
 hooks.deregister();
 
 const prev=Object.getOwnPropertyDescriptor(globalThis,'localStorage'),fetcher=globalThis.fetch;
@@ -40,6 +40,91 @@ const koreaToday=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10);
 const reply=(obj,type='application/x-ndjson; charset=utf-8',end='\n')=>new Response(JSON.stringify(obj)+end,{headers:{'Content-Type':type}});
 const ok={kind:'titles',name:'LV-LAB_Sheet_20270102_121314_fedcba09.dwg',source:base().name,template:frame().name,verified:true,count:1};
 const plot={...ok,kind:'plot',pdf:ok.name.replace('.dwg','.pdf'),pages:1};
+const reviewed=(rows)=>({...plot,kind:'preflight',count:rows.length,pages:rows.length,
+  review:rows.map(({number})=>({number,checked:9,before:4,after:1,moved:3,keys:2,text:3,dimension:2,leader:1,clip:1}))});
+
+test('자동 검토는 선택한 범위와 레이어 전체에서 중복을 제외한 문자 핸들만 전송',async()=>{
+  const a=base(7);
+  const label=(handle,text,layer,position)=>a.texts.push({handle,text,layer,position});
+  label('AB01','석재 마감','FINISH',[1000,2000]);
+  label('ab01','같은 객체','NOTE',[1000,2000]);
+  label('AB02','3250','DIM',[32000,2100]);
+  label('AB03','DRAIN','LEADER',[1000,2000]);
+  label('AB04','가장자리','TEXT',[-50000,0]);
+  label('AB05','정의 안 됨','NOTE',undefined);
+  label('bad-value','제외','NOTE',[1000,2000]);
+  a.total=a.shapes.length+a.texts.length;
+  const report=prepareTitles(a,frame()),all=[...report.sheets].reverse(),first=[report.sheets[0]];
+  a.texts.find(t=>t.handle==='AB01').position[0]=99999999;
+  let payload;
+  globalThis.fetch=async(url,options)=>{payload=JSON.parse(options.body);return reply(reviewed(first));};
+  const output=await writeTitles(report,first,true,true,true);
+  const [source,template]=payload.plans;
+  assert.equal(payload.op,'preflightDwg');
+  assert.ok(!Object.hasOwn(template,'notes'));
+  assert.deepEqual(source.notes.filter(h=>/^ab/i.test(h)),['AB01','AB03']);
+  assert.equal(source.notes.length,preflightInfo(report,first).count);
+  assert.ok(source.notes.every(h=>/^[a-f\d]{1,16}$/i.test(h)));
+  assert.ok(source.korean.includes('AB01'));
+  assert.doesNotMatch(JSON.stringify(payload),/석재 마감|DRAIN/);
+  assert.deepEqual(output.review,reviewed(first).review);
+  globalThis.fetch=async(url,options)=>{payload=JSON.parse(options.body);return reply(reviewed(all));};
+  assert.deepEqual((await writeTitles(report,all,false,true,true)).review,reviewed(all).review);
+  assert.ok(payload.plans[0].notes.includes('AB02'));
+  assert.ok(!Object.hasOwn(payload.plans[0],'korean'));
+  for(const pdf of [true,false]){
+    globalThis.fetch=async(url,options)=>{payload=JSON.parse(options.body);return reply(pdf?plot:ok);};
+    await writeTitles(report,first,false,pdf);
+    assert.ok(!Object.hasOwn(payload.plans[0],'notes'));
+  }
+});
+
+test('검토 대상 0개와 1,400개 초과를 차단하고 1,400개는 누락 없이 전송',async()=>{
+  const a={...frame(),name:ok.source,stamp:'b'.repeat(64),openPaths:[]};
+  for(const [i,[text,x,y]] of [['LV LAB ARCHITECTS / 시험동',0,1100],['상부층 | 계획 평면',0,0],
+    ['A-601',19590,0],['A3 1:100 / mm',19590,-12500]].entries()){
+    a.texts.push({text,handle:String(i+1),layer:'NOTE',position:[x,y]});
+  }
+  for(const [i,y] of [-2300,-5200,-8300].entries())
+    a.openPaths.push({handle:String(i+5),points:[[1200,y],[4700,y]],layer:'WALL'});
+  a.total=7;
+  let calls=0;
+  globalThis.fetch=async()=>{calls++;throw new Error('unexpected');};
+  const empty=prepareTitles(a,frame());
+  assert.equal(empty.sheets.length,1);
+  assert.equal(preflightInfo(empty,empty.sheets).count,0);
+  await assert.rejects(writeTitles(empty,empty.sheets,false,true,true),/문자를 찾지/);
+  for(let i=0;i<1401;i++)
+    a.texts.push({text:'재료',layer:'FINISH',handle:(0xaaaa+i).toString(16).padStart(16,'1'),position:[1000+i,-2800]});
+  a.total+=1401;
+  const many=prepareTitles(a,frame());
+  assert.equal(preflightInfo(many,many.sheets).count,1401);
+  await assert.rejects(writeTitles(many,many.sheets,false,true,true),/1,400/);
+  await assert.rejects(writeTitles(many,many.sheets,false,false,true),/PDF/);
+  assert.equal(calls,0);
+  a.texts.pop();a.total--;
+  const limit=prepareTitles(a,frame());
+  let body;
+  globalThis.fetch=async(url,options)=>{body=options.body;return reply(reviewed(limit.sheets));};
+  await writeTitles(limit,limit.sheets,true,true,true);
+  assert.equal(JSON.parse(body).plans[0].notes.length,1400);
+  assert.ok(Buffer.byteLength(body)>32768&&Buffer.byteLength(body)<=65536);
+});
+
+test('재배치 응답의 종류·도면 순서·검토 수치·쪽수와 검토 오류 확인',async()=>{
+  const r=prepareTitles(base(),frame()),request=()=>writeTitles(r,r.sheets,false,true,true);
+  const result=reviewed(r.sheets),[first,second]=result.review;
+  for(const bad of [{kind:'plot'},{pages:1},{review:undefined},{review:[first]},{review:[second,first]},
+    ...Object.keys(first).filter(k=>k!=='number').map(k=>({review:[{...first,[k]:-1},second]})),
+    ...[{checked:3},{after:5},{moved:5},{keys:4},{dimension:5}].map(q=>({review:[{...first,...q},second]})),
+    {review:[{...first,moved:'1'},second]},{review:[null,second]},{review:[{...first,text:.5},second]},
+    {review:[{...first,keys:null},second]},{review:[{...first,clip:undefined},second]},{pad:'가'.repeat(4096)}]){
+    globalThis.fetch=async()=>reply({...result,...bad});
+    await assert.rejects(request());
+  }
+  globalThis.fetch=async()=>reply({kind:'error',code:'review'});
+  await assert.rejects(request(),/주석 검토/);
+});
 
 test('가로 A3 뷰포트의 원본 영역, 축척, 중심, 자동 맞춤과 초과 검증',()=>{
   const row={bounds:[30000,-5000,50000,10000],scale:'1:100'};

@@ -260,6 +260,7 @@ namespace LvLab
             CheckSource(opened,original);
             ModelLabels(opened,false);
             MatchScales(opened,false);
+            VerifyPreflight(opened);
             dynamic doc=opened;
             foreach(var page in pages){
                 dynamic layout=doc.Layouts.Item(page.Layout);
