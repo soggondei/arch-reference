@@ -27,6 +27,8 @@ namespace LvLab
         internal static readonly ManualResetEventSlim Started = new ManualResetEventSlim();
         internal static int Calls;
         internal static bool Sta;
+        public static object Revision(string source, object[] plans) { return new {kind="revision"}; }
+        public static object Redlines(string source, object[] plans) { return new {kind="redlines"}; }
         public static object Write(string source, object[] plans)
         {
             Interlocked.Increment(ref Calls);
@@ -79,7 +81,7 @@ namespace LvLab
                     string header = "POST /v1/" + path + " HTTP/1.1\r\nHost: 127.0.0.1:43878\r\nOrigin: " + origin +
                         "\r\nX-LV-Browser: " + new string(key, 64) + "\r\nContent-Type: application/json\r\nContent-Length: " + length + "\r\n\r\n";
                     // Oversized requests must be rejected from the header alone.
-                    byte[] bytes = Encoding.UTF8.GetBytes(header + (length > 16384 ? "" : body));
+                    byte[] bytes = Encoding.UTF8.GetBytes(header + (length > 192*1024 ? "" : body));
                     stream.Write(bytes, 0, bytes.Length);
                     Action serve = () => Handle.Invoke(Server, new object[] { incoming });
                     if (drop)
@@ -112,6 +114,8 @@ namespace LvLab
             Check(Call(Doc).Contains("403 Forbidden") && !File.Exists(Pair), "no initial pairing on write");
             Check(Call("{\"op\":\"list\"}").Contains("\"kind\":\"list\"") && File.Exists(Pair), "legacy list");
             Check(Call("{\"op\":\"scan\",\"name\":\"한글.dwg\",\"scope\":\"model\"}").Contains("\"kind\":\"result\""), "legacy scan");
+            Check(Call("{\"op\":\"revisionScan\",\"name\":\"한글.dwg\",\"scope\":\"model\"}").Contains("\"kind\":\"result\""), "revision scan");
+            Check(Call("{\"op\":\"revisionScan\",\"name\":\"한글.dwg\",\"scope\":\"selection\"}").Contains("400 Bad"), "no partial revisions");
             Check(Call("{}", "status").Contains("\"planDwg\":1"), "capability");
             Check(Call(Doc, "status").Contains("400 Bad"), "route");
             Check(Call(Doc, origin: "https://example.org").Contains("403 Forbidden"), "origin");
@@ -121,6 +125,12 @@ namespace LvLab
             Check(Call(Doc.Replace("\"B\"", "\"A\"")).Contains("400 Bad"), "duplicate plan");
             Check(Call(Doc.Replace("\"op\":", "\"other\":0,\"op\":")).Contains("400 Bad"), "extra property");
             Check(Call(Doc + new string(' ', 17000)).Contains("400 Bad"), "write size limit");
+            var revision = Doc.Replace("planDwg", "revisionDwg");
+            Check(Call(revision, key: 'b').Contains("403 Forbidden"), "paired revisions only");
+            Check(Call(revision.Replace(",{\"plan\":\"B\"}", "")).Contains("400 Bad"), "revision requires two drawings");
+            Check(Call(revision + new string(' ', 192*1024)).Contains("400 Bad"), "revision size limit");
+            Check(Call(revision + new string(' ', 17000)).Contains("\"kind\":\"revision\""), "revision route");
+            Check(Call(Doc.Replace("planDwg", "redlineDwg")).Contains("\"kind\":\"redlines\""), "redline route");
             Check(Call("{\"op\":\"list\"}" + new string(' ', 2100)).Contains("400 Bad"), "legacy size limit");
             Check(PlanWriter.Calls == 0, "rejected requests never write");
             string answer = Call(Doc + new string(' ', 2200));

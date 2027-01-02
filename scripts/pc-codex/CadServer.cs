@@ -32,6 +32,7 @@ namespace LvLab
         public static bool Writing { get { return Volatile.Read(ref busy) == 2; } }
         const int WriteLimit = 300000;
         const int MaxWriteInput = 16 * 1024;
+        const int MaxRevisionInput = 192 * 1024;
 
         // Only a complete 06-5 request needs the additional time to create
         // and re-open the XYZ wireframes. PlanInput still validates each field.
@@ -60,7 +61,7 @@ namespace LvLab
         }
         static readonly List<SavedReply> undelivered = new List<SavedReply>();
 
-        static SavedReply SavePlans(string browser, string request, string source, object[] plans, bool redline)
+        static SavedReply SavePlans(string browser, string request, string source, object[] plans, string op)
         {
             lock (undelivered)
             {
@@ -68,9 +69,10 @@ namespace LvLab
                 var prior = undelivered.Find(r => r.Browser == browser && r.Request == request);
                 if (prior != null) return prior;
             }
-            object result = redline ? PlanWriter.Redlines(source,plans) : PlanWriter.Write(source, plans);
+            object result = op=="revisionDwg" ? PlanWriter.Revision(source,plans) :
+                op=="redlineDwg" ? PlanWriter.Redlines(source,plans) : PlanWriter.Write(source, plans);
             var reply = new SavedReply { Browser = browser, Request = request, Age = Stopwatch.StartNew(),
-                Result = result, Lifetime = redline ? 900000 : WriteDeadline(plans) };
+                Result = result, Lifetime = op=="planDwg" ? WriteDeadline(plans) : 900000 };
             lock (undelivered)
             {
                 if (undelivered.Count >= 8) undelivered.RemoveAt(0);
@@ -276,9 +278,15 @@ namespace LvLab
             if (parts[0] != "POST" || Field(headers, "Content-Type") != "application/json" ||
                 !Regex.IsMatch(browser, @"\A[a-f0-9]{64}\z") ||
                 !Int32.TryParse(Field(headers, "Content-Length"), NumberStyles.None, CultureInfo.InvariantCulture, out length) ||
-                length < 2 || length > (parts[1] == "/v1/cad" ? MaxWriteInput : 2048))
+                length < 2 || length > (parts[1] == "/v1/cad" ? MaxRevisionInput : 2048))
             {
                 Reply(stream, "400 Bad Request", new { error = "요청 형식을 확인하세요." }, true);
+                return;
+            }
+            // Only an already paired browser can submit the larger geometry payload.
+            if (length > MaxWriteInput && !Paired(browser,false))
+            {
+                Reply(stream, "403 Forbidden", new { error = "처음 연결한 브라우저에서 다시 시도하세요." }, true);
                 return;
             }
             byte[] body = new byte[length];
@@ -294,22 +302,27 @@ namespace LvLab
             bool status = parts[1] == "/v1/status";
             try
             {
-                var parser = new JavaScriptSerializer { MaxJsonLength = MaxWriteInput, RecursionLimit = 10 };
+                var parser = new JavaScriptSerializer { MaxJsonLength = MaxRevisionInput, RecursionLimit = 10 };
                 request = Utf8.GetString(body);
                 var job = parser.DeserializeObject(request) as Dictionary<string,object>;
                 if (job == null) throw new FormatException();
                 op = Value(job, "op");
-                bool write = op == "planDwg" || op == "redlineDwg";
+                if (length > MaxWriteInput && op != "revisionDwg") throw new FormatException();
+                bool write = op == "planDwg" || op == "redlineDwg" || op == "revisionDwg";
                 name = Value(job, write ? "source" : "name");
                 scope = Value(job, "scope");
                 bool list = op == "list" && job.Count == 1;
-                bool scan = op == "scan" && job.Count == 3 && (scope == "model" || scope == "selection") && Drawing(name);
+                bool scan = job.Count == 3 && Drawing(name) &&
+                    ((op == "scan" && (scope == "model" || scope == "selection")) ||
+                     (op == "revisionScan" && scope == "model"));
                 if (write)
                 {
                     object raw;
                     if (status || job.Count != 3 || !Drawing(name) || !job.TryGetValue("plans", out raw) ||
                         (plans = raw as object[]) == null) throw new FormatException();
-                    if(op=="redlineDwg"){
+                    if(op=="revisionDwg"){
+                        if(plans.Length!=2)throw new FormatException();
+                    }else if(op=="redlineDwg"){
                         if(plans.Length<1||plans.Length>8)throw new FormatException();
                     }else if(!PlanList(plans))throw new FormatException();
                 }
@@ -355,7 +368,7 @@ namespace LvLab
                     if (writing)
                     {
                         cancel.Token.ThrowIfCancellationRequested();
-                        saved = SavePlans(browser, request, name, plans, op=="redlineDwg");
+                        saved = SavePlans(browser, request, name, plans, op);
                         emit(saved.Result);
                     }
                     else emit(CadReader.Read(op, name, scope, emit));
@@ -378,11 +391,12 @@ namespace LvLab
 
             try
             {
-                Notify(writing ? "평면 DWG 사본 생성 및 대조 중" : op == "list" ? "열린 도면 목록 조회 중" : "도면과 면적 읽는 중");
+                Notify(op=="revisionDwg" ? "다층 개정 비교 사본 생성 및 검증 중" :
+                    writing ? "평면 DWG 사본 생성 및 대조 중" : op == "list" ? "열린 도면 목록 조회 중" : "도면과 면적 읽는 중");
                 Reply(stream, "200 OK", null, true);
                 var serializer = new JavaScriptSerializer { MaxJsonLength = MaxOutput, RecursionLimit = 12 };
                 var clock = Stopwatch.StartNew();
-                long last = 0, limit = op=="redlineDwg" ? 900000 : writing ? WriteDeadline(plans) : op == "list" ? 25000 : 900000;
+                long last = 0, limit = op=="planDwg" ? WriteDeadline(plans) : op == "list" ? 25000 : 900000;
                 int bytes = 0;
                 string message = "연결 대기 중";
                 while (!queue.IsCompleted)
@@ -409,6 +423,7 @@ namespace LvLab
                     if (saved != null) lock (undelivered) undelivered.Remove(saved);
                     if (line.Contains("\"kind\":\"dwg\"")) message = "평면 DWG 사본 저장 및 대조 완료";
                     if (line.Contains("\"kind\":\"redlines\"")) message = "검토 DWG 사본 저장 및 재개방 검증 완료";
+                    if (line.Contains("\"kind\":\"revision\"")) message = "다층 개정 비교 DWG 저장 및 재개방 검증 완료";
                     if (line.Contains("\"kind\":\"error\"")) message = "CAD 상태를 확인하세요";
                     if (line.Contains("\"kind\":\"result\"")) message = "도면 분석 완료";
                     if (line.Contains("\"kind\":\"list\"")) message = "도면 목록 조회 완료";

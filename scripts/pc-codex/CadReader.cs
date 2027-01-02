@@ -30,6 +30,10 @@ namespace LvLab
             @"문자|치수|인출|축선|중심|보조선|해치|철거|한계선|지정선|건축선|후퇴|이격|(?:^|[^a-z])(?:dim|defpoints?|hatch|text|center|grid|axis|frame|note|setback|demo|limit)(?:$|[^a-z])",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+        private static readonly Regex ReviewLayer = new Regex(
+            @"^LV6(?:15|16)[-_]|도곽|표제란|검토표|검토선|개정구름|(?:^|[^a-z])(?:anno|annotation|leader|title|revcloud|review|markups?|txt|dims)(?:$|[^a-z])",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
         private static bool ValidName(string name)
         {
             return !String.IsNullOrEmpty(name) && name.Length <= 255 && DrawingName.IsMatch(name);
@@ -48,7 +52,8 @@ namespace LvLab
         public static object Read(string op, string name, string scope, Action<object> progress)
         {
             bool listing = op == "list";
-            if (!listing && (op != "scan" || !ValidName(name) || (scope != "model" && scope != "selection")))
+            bool revision = op == "revisionScan" && scope == "model";
+            if (!listing && ((!revision && op != "scan") || !ValidName(name) || (scope != "model" && scope != "selection")))
                 return Error("read");
             dynamic app;
             try { app = Marshal.GetActiveObject("ZYXCAD.Application"); }
@@ -79,7 +84,8 @@ namespace LvLab
                     return new { kind = "list", active = ValidName(active) ? active : "", documents = names };
                 }
                 if (document == null) return Error("missing");
-                return Scan(document, name, scope, progress ?? delegate(object record) { });
+                Action<object> emit = progress ?? delegate(object record) { };
+                return revision ? ScanCore(document,name,scope,emit,true) : Scan(document,name,scope,emit);
             }
             catch (OperationCanceledException) { throw; }
             catch (Exception e) { return Error(Busy(e) ? "busy" : "read"); }
@@ -364,6 +370,11 @@ namespace LvLab
 
         private static object Scan(object document, string name, string scope, Action<object> progress)
         {
+            return ScanCore(document,name,scope,progress,false);
+        }
+
+        private static object ScanCore(object document, string name, string scope, Action<object> progress, bool revision)
+        {
             dynamic doc = document, model = doc.ModelSpace, objects = model;
             bool selection = scope == "selection";
             long modelId = 0;
@@ -385,12 +396,12 @@ namespace LvLab
             bool canRepeat = !selection && fingerprint != null && stamp.Background;
             string comparison = null;
             return ReadPass(document, (object)objects, name, scope, progress, stamp, fingerprint,
-                total, modelId, canRepeat, elapsed, comparison);
+                total, modelId, canRepeat, elapsed, comparison,revision);
         }
 
         private static object ReadPass(object document, object collection, string name, string scope,
             Action<object> progress, Snapshot stamp, string fingerprint, int total, long modelId,
-            bool canRepeat, Stopwatch elapsed, string comparison)
+            bool canRepeat, Stopwatch elapsed, string comparison, bool revision)
         {
             dynamic doc = document, objects = collection;
             bool selection = scope == "selection";
@@ -400,14 +411,15 @@ namespace LvLab
             var shapes = new List<object>();
             var texts = new List<object>();
             var openPaths = new List<object>();
-            int openPathSkipped = 0, pathVertices = 0, pathCalls = 18000;
+            int openPathSkipped = 0, pathVertices = 0, pathCalls = revision ? 260000 : 18000;
+            int maxPaths = revision ? 24000 : 3500, maxVertices = revision ? 120000 : 16000;
             var pathTime = new Stopwatch();
             var selected = new List<string>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             int failed = 0, omitted = 0, skippedOpen = 0, chars = 0;
             // Retain a separate COM call allowance for area boundaries even
             // when a drawing starts with thousands of symbols and fixtures.
-            int normalCalls = 3000, boundaryCalls = 6000;
+            int normalCalls = revision ? 65000 : 3000, boundaryCalls = revision ? 24000 : 6000;
             Stopwatch pulse = Stopwatch.StartNew(), freshness = Stopwatch.StartNew();
             for (int i = 0; i < total; i++)
             {
@@ -452,8 +464,8 @@ namespace LvLab
                         readingPath = true;
                         // Do not spend the closed-geometry budget on wall or
                         // annotation layers. Leave time for the main scan.
-                        if (pathCalls < 6 || pathTime.ElapsedMilliseconds >= 210000 ||
-                            openPaths.Count >= 3500 || pathVertices >= 16000)
+                        if (pathCalls < 6 || pathTime.ElapsedMilliseconds >= (revision ? 540000 : 210000) ||
+                            openPaths.Count >= maxPaths || pathVertices >= maxVertices)
                         { openPathSkipped++; omitted++; continue; }
                         pathTime.Start();
                         pathCalls--;
@@ -461,14 +473,14 @@ namespace LvLab
                         if (String.IsNullOrEmpty(pathLayer) || pathLayer.Length > 255)
                         { openPathSkipped++; omitted++; continue; }
                         string key = Regex.Replace(pathLayer, @"\s", "");
-                        if (!WallLayer.IsMatch(key) || AnnotationLayer.IsMatch(key)) continue;
+                        if (AnnotationLayer.IsMatch(key) || (revision ? ReviewLayer.IsMatch(key) : !WallLayer.IsMatch(key))) continue;
                         pathCalls--;
                         handle = handle ?? (string)entity.Handle;
                         if (handle == null || !Handle.IsMatch(handle))
                         { openPathSkipped++; omitted++; continue; }
                         if (!seen.Add(handle)) return Changed("identity");
                         double[][] points = OpenPath((object)entity, stride, ref pathCalls);
-                        if (points == null || pathVertices + points.Length > 16000)
+                        if (points == null || pathVertices + points.Length > maxVertices)
                         { openPathSkipped++; omitted++; continue; }
                         pathVertices += points.Length;
                         openPaths.Add(new { handle, layer = pathLayer, points });
@@ -514,7 +526,7 @@ namespace LvLab
                         else if (BoundaryLayer.IsMatch(layer))
                             shapes.Add(Shape((object)entity, handle, layer, type, area, bounds, stride, true, ref boundaryCalls));
                         else
-                            shapes.Add(Shape((object)entity, handle, layer, type, area, bounds, stride, false, ref normalCalls));
+                            shapes.Add(Shape((object)entity, handle, layer, type, area, bounds, stride, revision, ref normalCalls));
                     }
                 }
                 catch (OperationCanceledException) { throw; }
@@ -561,7 +573,7 @@ namespace LvLab
                     reason = stamp.Check(document, fresh, name, total, false, true);
                     if (reason != null) return Changed(reason);
                     return ReadPass(document, fresh, name, scope, progress, stamp, fingerprint,
-                        total, modelId, true, elapsed, evidence);
+                        total, modelId, true, elapsed, evidence,revision);
                 }
                 if (!String.Equals(comparison, evidence, StringComparison.Ordinal)) return Changed("data");
             }

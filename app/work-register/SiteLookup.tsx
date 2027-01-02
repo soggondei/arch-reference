@@ -8,6 +8,7 @@ import s from './SiteLookup.module.css';
 import ExtensionReview from './ExtensionReview';
 import CadLispSync from './CadLispSync';
 import CrossReview from './CrossReview';
+import MultiRevision from './MultiRevision';
 
 type Props = {
   initial?:string; field?:boolean; disabled?:boolean;
@@ -185,7 +186,7 @@ export default function SiteLookup({initial='',field=false,disabled=false,addNot
     </div>
     <div className={s.hint}>지번 입력 후 자동 조회합니다. 공공기관에는 필지 식별값만 보냅니다. 도로명 검색을 누르면 카카오 주소 검색에 입력값이 전달됩니다.</div>
     {road&&<div className={s.meta}>선택한 도로명 · {road}</div>}
-    {!field&&!addNote&&!disabled&&<><CadLispSync/><CrossReview/></>}
+    {!field&&!addNote&&!disabled&&<><CadLispSync/><CrossReview/><MultiRevision/></>}
     {picking&&<div className={s.picker} ref={picker}/>}
     {pending&&<p role="status">필지와 건축물대장을 조회하고 있습니다… <button type="button" onClick={clear}>취소</button></p>}
     {error&&<p role="alert" className={s.notice}>{error}</p>}

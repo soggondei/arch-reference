@@ -4,7 +4,7 @@ import {registerHooks} from 'node:module';
 
 const hooks=registerHooks({resolve:(s,c,n)=>n(
   s.startsWith('./')&&!s.endsWith('.ts')&&c.parentURL?.includes('/lib/')?s+'.ts':s,c)});
-const {cadScan}=await import('../lib/cad-client.ts');
+const {cadScan,cadRevisionScan}=await import('../lib/cad-client.ts');
 hooks.deregister();
 
 // Exercise the real PC client with synthetic streamed responses, never a live DWG.
@@ -26,6 +26,27 @@ const stable={...scan,revalidated:true,revalidationReason:'seed'};
 const stream=(...records)=>new Response(records.map(x=>JSON.stringify(x)+'\n').join(''),
   {headers:{'Content-Type':'application/x-ndjson; charset=utf-8'}});
 const read=(scope='model',progress=()=>{})=>cadScan(name,scope,new AbortController().signal,progress);
+
+test('revision scans broaden path limits only for complete model geometry',async()=>{
+  const jobs=[],signal=new AbortController().signal;
+  const paths=Array.from({length:3501},(_,i)=>({handle:(0x100+i).toString(16),layer:i%2?'WID':'DOR',points:[[0,0],[12,4]]}));
+  const reply=openPaths=>{
+    const total=openPaths.length+2;
+    globalThis.fetch=async(url,opts)=>{
+      jobs.push(JSON.parse(opts.body));
+      return stream({...begin,total},{...scan,total,openPaths});
+    };
+  };
+  reply(paths);
+  assert.equal((await cadRevisionScan(name,signal)).openPaths.length,3501);
+  assert.deepEqual(jobs[0],{op:'revisionScan',name,scope:'model'});
+  await assert.rejects(read());
+  reply([...paths,paths[1]]);
+  await assert.rejects(cadRevisionScan(name,signal));
+  reply(paths.map(v=>({...v,points:Array.from({length:35},(_,i)=>[i,4])})));
+  await assert.rejects(cadRevisionScan(name,signal));
+  await assert.rejects(cadRevisionScan('../other.dwg',signal));
+});
 
 test('a complete recheck keeps the drawing stamp, entity evidence and monotonic progress in one request',async()=>{
   for(const revalidationReason of ['seed','dbmod']){
