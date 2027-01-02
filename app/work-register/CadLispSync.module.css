@@ -32,7 +32,20 @@
 .panel .error {padding:.55rem .8rem;color:#804216;background:#ffefdb;border-radius:6px}
 .card .metrics {grid-template-columns:repeat(6,minmax(0,1fr))}
 .card .results {margin:.85rem 0}
-.card .coverage {margin:.4rem 0 .8rem;padding:.35rem .6rem;background:#eff6f3;color:#225744;border-radius:4px;font-variant-numeric:tabular-nums}
+.card .coverage {display:grid;gap:.2rem;margin:.4rem 0 .8rem;padding:.35rem .6rem;background:#eff6f3;color:#225744;border-radius:4px;font-size:.77rem;font-variant-numeric:tabular-nums}
+.resolution {display:grid;grid-template-columns:minmax(0,1fr);gap:.35rem;margin:.85rem 0}
+.resolution p {font-variant-numeric:tabular-nums}
+.revision {border:1px solid #cfdfd7;border-radius:6px;padding:.6rem .8rem;background:white;min-width:0}
+.revision .tools {margin:.75rem 0 .2rem}
+.revision .tools label:first-child {display:grid;gap:.2rem;flex:1 1 16rem;min-width:0}
+.revision select {width:100%;min-width:0;text-overflow:ellipsis}
+.revisionReport {display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;margin:.85rem 0 .25rem}
+.revisionReport .notice {margin:0}
+.revisionReport .notice summary {margin-top:.4rem;color:inherit}
+.revisionReport .scroll table {min-width:42rem}
+.revisionReport .scroll :is(td,th):first-child {width:20%}
+.revisionReport .scroll :is(td,th):not(:first-child) {text-align:right}
+.revisionReport caption {text-align:left;font-weight:650;padding:.25rem 0}
 .card .references {margin:.65rem 0}
 .references .tableBlock {margin-top:.5rem}
 .references .scroll table {min-width:28rem}

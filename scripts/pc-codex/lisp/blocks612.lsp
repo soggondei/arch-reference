@@ -1,5 +1,4 @@
-; 06-12. Read only resident model/block records. No EXPLODE, file opens or
-; path resolution. A definition can occur many times with different matrices.
+; 06-13. Traverse resident definitions without EXPLODE after a bounded XREF pass.
 (defun lv612:basename (s / i)
   (setq i (strlen s))
   (while (and (> i 0) (/= "|" (substr s i 1))) (setq i (1- i)))
@@ -54,26 +53,46 @@
        (progn
          (if (= kind "ATTDEF") (setq kind "ATTRIB"))
          (setq points (list (lv612:b-point m p))))))
-    ((member kind '("LINE" "LWPOLYLINE" "ARC" "CIRCLE"))
+    ((member kind '("LINE" "LWPOLYLINE" "ARC" "CIRCLE" "SPLINE" "ELLIPSE"))
      (if (setq p (lv612:points d))
-       (setq points (mapcar '(lambda (pt) (lv612:b-point m pt)) p)))))
+       (setq points (mapcar '(lambda (pt) (lv612:b-point m pt)) p))
+       (if (member kind '("SPLINE" "ELLIPSE")) (setq lv612:skipped (1+ lv612:skipped))))))
   (if points
     (setq lv612:b-size (1+ lv612:b-size)
           lv612:b-rows (cons (list d layer points id root kind src 0) lv612:b-rows))))
 ; Variables lv612:b-rows, lv612:b-size, lv612:b-budget are local to walk.
 ; ATTRIB coordinates are already in the containing space, not the child space.
-(defun lv612:b-insert (d layer m id root src stack / name def flags ref child base en raw typ key
-                       saved before pt here seq loaded)
+; MINSERT spacings rotate with the insert but are independent of its own
+; scale. Move the parent frame so ATTRIB points follow the same offset.
+(defun lv612:b-insert (d layer m id root src stack / cols rows dx dy co si sign i x y p step)
+  (setq cols (max 1 (lv612:b-value d 70 1)) rows (max 1 (lv612:b-value d 71 1))
+        dx (lv612:b-value d 44 0.0) dy (lv612:b-value d 45 0.0))
+  (cond
+    ((or (null (assoc 2 d)) (member (strcase (cdr (assoc 2 d))) lv613:blocked)
+         (> (* 1.0 cols rows) 512.0)
+         (and (> cols 1) (equal 0.0 dx 0.000001)) (and (> rows 1) (equal 0.0 dy 0.000001)))
+     (setq lv612:skipped (1+ lv612:skipped)))
+    ((and (= cols 1) (= rows 1)) (lv613:b-instance d layer m id root src stack))
+    (T
+     (setq lv613:arrays (1+ lv613:arrays) lv613:cells (+ lv613:cells (* cols rows))
+           co (cos (lv612:b-value d 50 0.0)) si (sin (lv612:b-value d 50 0.0))
+           sign (if (< (caddr (lv612:b-value d 210 '(0.0 0.0 1.0))) 0.0) -1.0 1.0) i 0)
+     (while (and (< i (* cols rows)) (> lv612:b-budget 0))
+       (setq x (* (rem i cols) dx) y (* (fix (/ i cols)) dy)
+             p (lv612:b-point m (list (* sign (- (* co x) (* si y))) (+ (* si x) (* co y))))
+             step (list (car m) (cadr m) (car p) (nth 3 m) (nth 4 m) (cadr p))
+             i (1+ i) lv612:b-budget (1- lv612:b-budget))
+       (lv613:b-instance d layer step (strcat id ":B" (itoa i)) root src stack)))))
+(defun lv613:b-instance (d layer m id root src stack / name def flags ref child base en raw typ key
+                       saved before pt here seq loaded clip)
   (setq name (cdr (assoc 2 d)))
   (if (and name (< (length stack) 12) (not (member (setq key (strcase name)) stack))
-           ; ZYXCAD AX encodes a single insert as 0 x 0, other hosts as 1 x 1.
-           (<= 0 (lv612:b-value d 70 1) 1) (<= 0 (lv612:b-value d 71 1) 1)
-           (not (lv612:b-clipped d))
            (setq def (tblsearch "BLOCK" name))
            (setq flags (lv612:b-value def 70 0))
            (not (and (= src "xref") (/= 0 (logand flags 8))))
            (setq base (lv612:b-value def 10 '(0.0 0.0 0.0)))
            (setq child (lv612:b-matrix m d base))
+           (not (eq 'invalid (setq clip (lv613:clip-read d child m))))
            (setq en (lv612:b-first def name))
            (setq raw (entget en)))
     (progn
@@ -94,10 +113,14 @@
         (setq lv612:b-rows saved lv612:b-size before lv612:skipped (1+ lv612:skipped))
         (progn
           (if ref (setq lv612:xrefs (1+ lv612:xrefs)) (setq lv612:blocks (1+ lv612:blocks)))
-          (setq pt (lv612:b-point child base)
+          (if clip
+            (setq lv612:b-rows (lv613:clip-rows clip lv612:b-rows)
+                  lv612:b-size (+ before (length lv612:b-rows))
+                  lv612:b-rows (append lv612:b-rows saved))
+            (setq pt (lv612:b-point child base)
                 lv612:b-rows (append lv612:b-rows
                   (cons (list d layer (list pt) id root "INSERT" here (- lv612:b-size before)) saved))
-                lv612:b-size (1+ lv612:b-size)))))
+                lv612:b-size (1+ lv612:b-size))))))
     (setq lv612:skipped (1+ lv612:skipped))))
 (defun lv612:b-node (d inherited m parent root src stack / id layer kind)
   (if (and (not (equal 1 (cdr (assoc 60 d)))) (setq id (lv612:b-id parent d))
@@ -111,9 +134,11 @@
 ; Record: (rawDXF effectiveLayer modelPoints instancePath rootHandle type source descendants).
 ; Never publish a partial traversal when the expanded model exceeds its budget.
 (defun lv612:walk (/ ss i d identity lv612:b-budget lv612:b-size lv612:b-rows)
-  (setq lv612:blocks 0 lv612:xrefs 0 lv612:skipped 0
+  (lv613:reconnect)
+  (setq lv613:arrays 0 lv613:cells 0 lv613:clips 0 lv613:clipout 0 lv613:clipcut 0 lv613:cliphold 0
+        lv612:blocks 0 lv612:xrefs 0 lv612:skipped 0
         i 0 lv612:b-size 0 lv612:b-budget 60001 identity '(1.0 0.0 0.0 0.0 1.0 0.0)
-        ss (ssget "_X" '((0 . "LINE,LWPOLYLINE,ARC,CIRCLE,TEXT,MTEXT,INSERT") (410 . "Model"))))
+        ss (ssget "_X" '((0 . "LINE,LWPOLYLINE,ARC,CIRCLE,SPLINE,ELLIPSE,TEXT,MTEXT,INSERT") (410 . "Model"))))
   (if (and ss (< (sslength ss) lv612:b-budget))
     (progn
       (while (and (< i (sslength ss)) (> lv612:b-budget 0))

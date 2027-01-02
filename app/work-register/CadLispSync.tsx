@@ -2,7 +2,9 @@
 
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {isRevisionFile,preferredLispFiles,readLispFiles,readLispModel,lispCsv,type LispSummary} from '@/lib/cad-lisp-sync';
-import {generalCsv,isGeneral,readGeneral,referenceNames,referenceRoles,roomMethods,type GeneralSummary} from '@/lib/cad-general';
+import {generalCsv,isGeneral,readGeneral,referenceNames,referenceRoles,resolutionNames,roomMethods,type GeneralSummary} from '@/lib/cad-general';
+import {readGeneralRevision,StaleGeneralReport} from '@/lib/cad-general-revision';
+import GeneralRevision from './GeneralRevision';
 import s from './CadLispSync.module.css';
 
 const commands=[
@@ -66,7 +68,7 @@ function ResultTable({title,columns,data}:{title:string;columns:string[];data:st
 }
 
 function GeneralResults({row}:{row:GeneralSummary}){
-  const ext=row.extension;
+  const ext=row.extension,adv=ext?.advanced;
   const origin=new Map(ext?.references.map(r=>[r.handle,referenceNames[r.source]+' #'+r.path]));
   return <div className={s.card} aria-label="일반 DWG 인식 결과" role="region">
     <div className={s.head}><b>{row.name}</b><small>{time(row.readAt)} KST</small></div>
@@ -78,9 +80,13 @@ function GeneralResults({row}:{row:GeneralSummary}){
       <div><dt>문</dt><dd>{row.doors?number(row.doors)+'개소':'미검출'}</dd></div>
       <div><dt>창호 미분류</dt><dd>{number(row.unknown)}개소</dd></div>
     </dl>
-    {ext?<p className={s.coverage}>블록 {number(ext.blocks)}개 · 외부참조 {number(ext.xrefs)}개 · 곡선 {number(ext.curves)}개 · 경사선 {number(ext.slopes)}개 · 인식 보류 {number(ext.skipped)}건</p>
-      :<p>06-11 기록입니다. 곡선·경사 벽체와 블록·외부참조를 포함하려면 06-12 리습으로 LVSYNC를 실행하세요.</p>}
-    {!!row.rooms.length&&<strong>인식한 실의 면적 합계 {number(row.totalArea)}㎡{ext?.curves?' · 곡선 근사 적용':''}</strong>}
+    {ext&&<div className={s.coverage}>
+      <span>블록 {number(ext.blocks)}개 · 외부참조 {number(ext.xrefs)}개 · 곡선 {number(ext.curves)}개 · 경사선 {number(ext.slopes)}개 · 인식 보류 {number(ext.skipped)}건</span>
+      {adv&&<span>자유곡선 {number(adv.splines)}개 · 배열 {number(adv.arrays)}개 ({number(adv.cells)}요소) · 잘림 경계 {number(adv.clips)}개
+        {(adv.hidden>0||adv.partial>0)&&<> · 숨김 {number(adv.hidden)}개 · 부분·판정 보류 {number(adv.partial)}개</>}</span>}
+    </div>}
+    {!adv&&<p>{ext?'06-12':'06-11'} 기록입니다. 자유곡선과 배열, 잘린 외부참조를 검토하려면 06-13 리습으로 LVSYNC를 실행하세요.</p>}
+    {!!row.rooms.length&&<strong>인식한 실의 면적 합계 {number(row.totalArea)}㎡{ext?.curves||adv?.splines?' · 곡선 근사 적용':''}</strong>}
     <p>모형 전체에서 인식한 후보입니다. 같은 평면이 여러 곳에 있으면 중복될 수 있어 층별 합계와 확정 물량은 보류합니다.</p>
     {(row.unverified.length>0||row.warnings.length>0)&&<div className={s.notice}>
       <strong>추가 확인 필요</strong>
@@ -88,6 +94,11 @@ function GeneralResults({row}:{row:GeneralSummary}){
       {!!row.unverified.length&&<details><summary>형상 미대조 객체 번호</summary>
         <p>{row.unverified.map(h=>'#'+h).join(' · ')}</p>
       </details>}
+    </div>}
+    {adv&&adv.resolutions.length>0&&<div className={s.resolution}>
+      <ResultTable title="외부참조 연결 결과" columns={['파일명','삽입 객체','처리 결과']}
+        data={adv.resolutions.map(r=>[r.file,'#'+r.root,resolutionNames[r.status]])}/>
+      <p>다시 로드·연결 {number(adv.reloaded)}건 · 미연결 {number(adv.missing)}건 · 후보 중복 {number(adv.ambiguous)}건</p>
     </div>}
     <div className={s.results}>
       <RoomPlan rooms={row.rooms}/>
@@ -174,6 +185,23 @@ export default function CadLispSync(){
     return ()=>{window.clearTimeout(timer);document.removeEventListener('visibilitychange',schedule);};
   },[watch,busy,run]);
 
+  async function compare(base:string,wcs:boolean){
+    if(!report||watch||current.current)return null;
+    const task=new AbortController();
+    current.current=task;setBusy(true);fail('');show('두 도면의 동기화 기록을 확인합니다.');
+    try{
+      const {cadScan}=await import('@/lib/cad-client');
+      const diff=await readGeneralRevision(base,report,wcs,cadScan,task.signal,show);
+      show('개정 비교 완료 · 실별 면적과 창호 변화를 확인하세요.');
+      return diff;
+    }catch(e){
+      show(task.signal.aborted?'개정 비교를 취소했습니다.':'');
+      if(e instanceof StaleGeneralReport)setReport(null);
+      if(!task.signal.aborted)fail(e instanceof Error?e.message:'개정 비교를 완료하지 못했습니다.');
+      return null;
+    }finally{current.current=null;setBusy(false);}
+  }
+
   function reset(){
     setWatch(false);setRows([]);setReport(null);show('');fail('');
   }
@@ -188,10 +216,10 @@ export default function CadLispSync(){
       <button type="button" disabled={busy} onClick={()=>void run('list')}>리습 도면 불러오기</button>
     </div>
     <div className={s.modes} role="group" aria-label="도면 유형">
-      <button type="button" disabled={busy} aria-pressed={general} onClick={()=>{setMode('general');if(!general)reset();}}>06-12 일반 설계 DWG</button>
+      <button type="button" disabled={busy} aria-pressed={general} onClick={()=>{setMode('general');if(!general)reset();}}>06-13 일반 설계 DWG</button>
       <button type="button" disabled={busy} aria-pressed={!general} onClick={()=>{setMode('revision');if(general)reset();}}>06-10 수정 사본</button>
     </div>
-    {general?<p>ZYXCAD에서 작업 사본과 외부참조를 열고 <b>모형 탭(mm)</b>에서 <b>LVSYNC</b>를 실행하세요. 곡선·경사 벽체와 중첩 블록·외부참조 속 실명, 창호까지 인식합니다.</p>
+    {general?<p>ZYXCAD에서 작업 사본을 열고 <b>모형 탭(mm)</b>에서 <b>LVSYNC</b>를 실행하세요. 자유곡선과 경사 벽체, 배열·중첩 블록, 잘린 외부참조를 인식하고 미로드 참조의 연결 결과를 표시합니다.</p>
       :<p>ZYXCAD에서 LV LAB 06-9 수정 사본을 열고 각 도면에 <b>LVSYNC</b>를 실행하세요. PC 연결 앱으로 모형을 읽어 수량을 대조합니다.</p>}
     <details><summary>리습 명령어 7개와 대조 기준</summary>
       <dl className={s.commands}>{commands.map(([command,label,revision])=>
@@ -213,13 +241,16 @@ export default function CadLispSync(){
         <button type="button" className="primary" disabled={busy||!selected} onClick={()=>void run('check')}>LVSYNC 결과 대조</button>
         <label className={s.watch}><input type="checkbox" checked={watch} disabled={!selected||(busy&&!watch)}
           onChange={e=>{setWatch(e.target.checked);if(e.target.checked)void run('check');else current.current?.abort();}}/>자동 갱신</label>
-        {(report||rows.length>0)&&<button type="button" onClick={()=>report?save(generalCsv(report),report.extension?'LV-LAB_LVSYNC_612.csv':'LV-LAB_LVSYNC_611.csv'):save(lispCsv(rows),'LV-LAB_LVSYNC.csv')}>리습 대조표 CSV 저장</button>}
+        {(report||rows.length>0)&&<button type="button" onClick={()=>report?save(generalCsv(report),'LV-LAB_LVSYNC_'+(report.extension?.advanced?'613':report.extension?'612':'611')+'.csv'):save(lispCsv(rows),'LV-LAB_LVSYNC.csv')}>리습 대조표 CSV 저장</button>}
       </div>
     </>}
     {busy&&<div><button type="button" onClick={()=>{setWatch(false);current.current?.abort();}}>대조 취소</button></div>}
     {status&&<p role="status">{status}</p>}
     {error&&<p className={s.error} role="alert">{error}</p>}
-    {report&&<GeneralResults row={report}/>}
+    {report&&<>
+      <GeneralRevision name={report.name} files={files} busy={busy} watch={watch} compare={compare} save={save}/>
+      <GeneralResults row={report}/>
+    </>}
     {!!rows.length&&<div className={s.results}>
       {rows.map(row=><div key={row.plan} className={s.card}>
         <b>{row.floor}층 {row.plan}안</b>　<small>{time(row.readAt)} KST</small>
