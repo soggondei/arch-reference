@@ -128,7 +128,7 @@ namespace LvLab
                 var copies=new List<Copy>();
                 foreach (PlanInput p in batch)
                 {
-                    string prefix=p.Changes!=null?"LV-LAB_Changes_":p.Sheets!=null?"LV-LAB_Revision_":p.Audit!=null?"LV-LAB_Evidence_":p.Bearing!=null?"LV-LAB_Support_":p.Study!=null?"LV-LAB_Volume_":
+                    string prefix=p.Link!=null?"LV-LAB_Link_":p.Changes!=null?"LV-LAB_Changes_":p.Sheets!=null?"LV-LAB_Revision_":p.Audit!=null?"LV-LAB_Evidence_":p.Bearing!=null?"LV-LAB_Support_":p.Study!=null?"LV-LAB_Volume_":
                         p.Services!=null?"LV-LAB_Coord_":"LV-LAB_Plan_";
                     string file=prefix+id+"_"+p.Plan+".dwg";
                     string path=Path.Combine(dir,file),final=Path.Combine(root,file);

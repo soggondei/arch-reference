@@ -1,6 +1,6 @@
 // Source checks, force equilibrium and drawing verification in memory only.
 // $test = Join-Path $env:TEMP ("evidence-" + [Guid]::NewGuid() + ".exe")
-// & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /warnaserror /codepage:65001 /reference:Microsoft.CSharp.dll,System.Core.dll,System.Web.Extensions.dll "/out:$test" /main:TestEvidence scripts\pc-codex\PlanInput.cs scripts\pc-codex\PlanDrawing.cs scripts\pc-codex\Coordination.cs scripts\pc-codex\PlanWriter.cs scripts\pc-codex\Volume.cs scripts\pc-codex\Support.cs scripts\pc-codex\Evidence.cs scripts\pc-codex\RevisionViews.cs scripts\pc-codex\SheetReview.cs scripts\pc-codex\ChangeDrawing.cs tests\pc-coordination.cs tests\pc-volume.cs tests\pc-support.cs tests\pc-evidence.cs
+// & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /warnaserror /codepage:65001 /reference:Microsoft.CSharp.dll,System.Core.dll,System.Web.Extensions.dll "/out:$test" /main:TestEvidence scripts\pc-codex\PlanInput.cs scripts\pc-codex\PlanDrawing.cs scripts\pc-codex\Coordination.cs scripts\pc-codex\PlanWriter.cs scripts\pc-codex\Volume.cs scripts\pc-codex\Support.cs scripts\pc-codex\Evidence.cs scripts\pc-codex\RevisionViews.cs scripts\pc-codex\SheetReview.cs scripts\pc-codex\ChangeDrawing.cs scripts\pc-codex\ColumnLink.cs tests\pc-coordination.cs tests\pc-volume.cs tests\pc-support.cs tests\pc-evidence.cs
 // if ($LASTEXITCODE -eq 0) { try { & $test } finally { Remove-Item -LiteralPath $test } }
 
 using System;
@@ -93,6 +93,77 @@ internal static class TestEvidence
         catch(InvalidDataException) {}
     }
 
+    static Record Linked(string plan,bool approved=false)
+    {
+        var row=Sample(plan,approved);
+        if(approved)((Record)row["evidence"])["reserve"]=new object[]{3,.8,1.0};
+        var p=PlanInput.Parse(new object[]{row})[0];
+        var s=p.Bearing;
+        row["link"]=new Record{
+            {"mode",approved?"approved":"review"},{"revision",approved?"R01":""},
+            {"approval",approved?"TEST_01-2.1":""},
+            {"axes",new object[]{s.X,s.Seat[1],s.Seat[1]+s.Shift,s.Seat[1]+p.Audit.Axis[0]*1000,s.Y}}
+        };
+        return row;
+    }
+    static void RejectLink(params object[] batch)
+    {
+        try{PlanInput.Parse(batch);}
+        catch(FormatException){rejected++;return;}
+        throw new Exception("Accepted invalid column linkage");
+    }
+    static void VerifyLink(PlanInput p,Drawing d)
+    {
+        var model=new PlanDrawing(p,d.ModelSpace.Count);
+        model.Draw(d,d,d.FullName);model.Verify(d,d.FullName);
+        var entities=d.Entities;
+        Check(entities.Any(e=>e.Layer=="LV67-RXN"));
+        var note=entities.Where(e=>e.Layer=="LV620-HOLD").Select(e=>e.TextString).ToArray();
+        Check(note.Count(t=>t.Contains(p.Link.Approved?"사용자 확인 기록":"검토 보류"))==3);
+        Check(note.Count(t=>t.Contains("시공용 사용 금지"))==3);
+        if(p.Link.Approved)Check(note.Count(t=>t.Contains("TEST_01-2.1"))==3);
+        foreach(string layer in new[]{"LV620-PLAN","LV620-SECTION","LV620-DETAIL"})
+            Check(entities.Count(e=>e.Layer==layer&&e.Closed)>=3);
+        var axes=entities.Where(e=>(e.Layer=="LV620-OLD"||e.Layer=="LV620-NEW")&&e.Coordinates!=null).ToArray();
+        Check(axes.Length==12);
+        double offset=axes[0].Coordinates[0]-p.Bearing.Seat[1];
+        for(int i=0;i<12;i++)
+            Near(axes[i].Coordinates[0]-offset,p.Link.Y[i%4]);
+        foreach(int i in new[]{1,6,11}){
+            axes[i].Coordinates[0]+=.01;
+            try{model.Verify(d,d.FullName);throw new Exception("Undetected projected axis edit");}
+            catch(InvalidDataException){axes[i].Coordinates[0]-=.01;}
+        }
+        model.Verify(d,d.FullName);
+        Console.WriteLine("06-20 {0} {1} verified, 3 views, {2} linked axes",p.Plan,p.Link.Approved?"record":"review",axes.Length);
+    }
+    static void TestLinks()
+    {
+        var batch=PlanInput.Parse(new object[]{Linked("A"),Linked("B")});
+        VerifyLink(batch[0],new Poly());VerifyLink(batch[1],new Drawing());
+        VerifyLink(PlanInput.Parse(new object[]{Linked("A",true)})[0],new Poly());
+        RejectLink(Linked("A",true),Linked("B",true));
+        RejectLink(Linked("A"),Sample("B"));
+        for(int i=0;i<5;i++){
+            var p=Linked("A");
+            ((object[])((Record)p["link"])["axes"])[i]=999999;
+            RejectLink(p);
+        }
+        foreach(var key in new[]{"sheets","changes"}){
+            var p=Linked("A");p[key]=null;RejectLink(p);
+        }
+        foreach(var key in new[]{"approval","revision"}){
+            var p=Linked("A",true);((Record)p["link"])[key]="bad / label";RejectLink(p);
+            p=Linked("A");((Record)p["link"])[key]="R1";RejectLink(p);
+        }
+        foreach(var ratio in new[]{new object[]{1,.5,1.01},new object[]{1,1.01,.5},new object[0]}){
+            var p=Linked("A",true);((Record)p["evidence"])["reserve"]=ratio;RejectLink(p);
+        }
+        var missing=Linked("A",true);((Record)missing["evidence"])["prior"]=new object[0];RejectLink(missing);
+        var mismatch=Linked("A");mismatch["link"]=Linked("A",true)["link"];RejectLink(mismatch);
+        var unbound=Linked("A");unbound.Remove("evidence");RejectLink(unbound);
+    }
+
     public static int Main(string[] args)
     {
         try {Run(args);return 0;}
@@ -100,6 +171,7 @@ internal static class TestEvidence
     }
     static void Run(string[] args)
     {
+        TestLinks();
         var basis=PlanInput.Parse(new object[]{Sample("A"),Sample("B")});
         var e=basis[0].Audit;
         Near(e.Shift,.72);Near(e.Ratio,3.2/2.48);

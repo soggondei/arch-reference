@@ -124,6 +124,8 @@ namespace LvLab
             Check(CadServer.WriteDeadline(new[]{volume})==600000, "volume time limit");
             Check(CadServer.WriteDeadline(new[]{volume,service})==300000, "mixed time limit");
             Check(CadServer.WriteDeadline(new[]{invalid})==300000, "invalid time limit");
+            var linked=parser.DeserializeObject("{\"plan\":\"A\",\"coordination\":{},\"volume\":{},\"evidence\":{},\"link\":{}}");
+            Check(CadServer.JobDeadline("planDwg",new[]{linked})==1200000,"linked drawing time limit");
             Check(CadServer.JobDeadline("preflightDwg",null)==1200000, "preflight time limit");
             Check(CadServer.JobDeadline("plotDwg",null)==900000&&CadServer.JobDeadline("list",null)==25000,
                 "plot and list time limits");

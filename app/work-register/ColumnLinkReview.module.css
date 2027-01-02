@@ -1,0 +1,27 @@
+.options,.fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(18rem,100%),1fr));gap:.75rem}
+.options>div,.record {display:grid;align-content:start;grid-template-columns:minmax(0,1fr);gap:.65rem;padding:.9rem;border:1px solid #c9dcd6;border-radius:8px;background:#fff}
+.options>div[data-selected=true] {border-color:#478976;background:#f5faf7}
+.options>div>label,.record>label {display:flex;align-items:center;gap:.55rem;cursor:pointer;min-width:0;color:#174f42;font-weight:650}
+.options label span {margin-left:auto;color:#4b6960;font-weight:500;font-size:.77rem}
+.options input[type=checkbox],.record input[type=checkbox] {width:1.05rem;height:1.05rem;margin:0;accent-color:#176451;flex:0 0 auto}
+.options label:has(:disabled),.record label:has(:disabled) {cursor:default;color:#68756f}
+.options svg {width:100%;max-width:26rem;justify-self:center}
+.options :is(p,summary),.record label {font-size:.83rem}
+.metrics {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0;gap:.25rem}
+.metrics>div {display:grid;gap:.1rem;background:#e2f1eb;text-align:center;border-radius:4px;padding:.45rem .2rem}
+.metrics dt {font-size:.76rem;color:#3f6659}
+.metrics dd {margin:0;font-size:1rem;font-weight:700;color:#135a46}
+.listing {display:grid;min-width:0;gap:.36rem}
+.listing select {width:100%;min-width:0;text-overflow:ellipsis;font-size:.83rem}
+.listing small {color:#475f57;overflow-wrap:anywhere}
+.options .checked {color:#18543f;font-size:.87rem}
+.loading {flex:1 1 10rem;accent-color:#19614b;height:.7rem}
+.fields label {display:grid;gap:.28rem;min-width:0}
+.fields input {max-width:100%;min-width:0;font-weight:400}
+.fields input[aria-invalid=true] {border-color:#a33c23}
+p.caution {color:#8a3216;background:#fff1e5;padding:.55rem;border-radius:5px}
+@container (max-width:430px){
+  .record,.options>div {padding:.65rem}
+  .metrics dt {font-size:.71rem}
+  .metrics dd {font-size:.88rem}
+}
