@@ -139,9 +139,9 @@ namespace LvLab
             double wx=bp[0]*f/2,wy=bp[1]*f/2;
             double px=(post[2]-post[0])*f/2,py=(post[3]-post[1])*f/2;
             double half=Support.Width(s.Walls[4])/2;
-            Label(model,Note6,left,top,185,"06-6   /   B2' BASE STUDY   /   PRELIMINARY ONLY");
-            Label(model,Note6,left,top-450,129,"PLAN  +Y UP");
-            Label(model,Note6,left+2950,top-450,129,"SECTION  Y / Z");
+            Label(model,Note6,left,top,185,"06-6   /   B2′ 주각 보강안   /   예비 검토용");
+            Label(model,Note6,left,top-450,129,"평면도  (위쪽 +Y)");
+            Label(model,Note6,left+2950,top-450,129,"단면도  (Y-Z)");
             Box(model,Cap,x-cx,y-cy,x+cx,y+cy);
             Box(model,Plate,x-wx,y-wy,x+wx,y+wy);
             Box(model,Note6,x-px,y-py,x+px,y+py);
@@ -174,17 +174,17 @@ namespace LvLab
 
             double note=left+5400;
             double outside=grid[1]/2-half;
-            Label(model,Note6,note,top-450,124,"01   /   CAP + BOTH WALL FACES");
-            Label(model,Cap,note,top-885,118,"RC CAP  "+N(cap[0])+" x "+N(cap[1])+"   /   STUDY");
-            Label(model,Plate,note,top-1220,118,"BP  "+N(bp[0])+" x "+N(bp[1])+" x "+N(bp[2]));
-            Label(model,Load,note,top-1555,118,"4-M"+N(grid[2])+"   /   "+N(grid[0])+" x "+N(grid[1])+"  AXES");
-            Label(model,Note6,note,top-1890,115,"5F WALL  T"+N(2*half)+"   /   Y DIRECTION");
-            Label(model,Hold,note,top-2225,110,"AXIS "+N(Math.Abs(outside))+" mm "+(outside>=0?"OUTSIDE":"INSIDE")+" WALL FACE");
-            Label(model,Hold,note,top-2560,110,"CAP OVERHANG  "+N(cap[1]/2-half)+" mm / FACE");
-            Label(model,Jacket,note,top-2895,108,"PARTIAL CUT / JACKET DEPTH AND TIES TBD");
-            Label(model,Note6,left,top-3430,114,"01   CAP / PLATE / JACKET SHAPES ARE SCHEMATIC.  UPPER ANCHORS IN NEW CAP ONLY.");
-            Label(model,Hold,left,top-3780,114,"NO RC DRILLING.  VERIFY INTERFACE, BAR LOCATIONS, STAIR CLEARANCE AND WATERPROOFING.");
-            Label(model,Hold,left,top-4130,114,"DETAILS NTS   /   NO SLAB-ONLY BEARING   /   RECHECK STEEL LENGTH AND CONNECTIONS.");
+            Label(model,Note6,note,top-450,124,"01   /   신설 RC 캡과 벽체 양면 재킷");
+            Label(model,Cap,note,top-885,118,"RC 캡  "+N(cap[0])+" x "+N(cap[1])+"  (가정)");
+            Label(model,Plate,note,top-1220,118,"주각판  "+N(bp[0])+" x "+N(bp[1])+" x "+N(bp[2]));
+            Label(model,Load,note,top-1555,118,"4-M"+N(grid[2])+"   /   축간격 "+N(grid[0])+" x "+N(grid[1]));
+            Label(model,Note6,note,top-1890,115,"5층 벽체  T"+N(2*half)+"   /   Y 방향");
+            Label(model,Hold,note,top-2225,110,"앵커축   /   벽면 "+(outside>=0?"바깥":"안쪽")+" "+N(Math.Abs(outside))+" mm");
+            Label(model,Hold,note,top-2560,110,"캡 돌출   /   양쪽 각 "+N(cap[1]/2-half)+" mm");
+            Label(model,Jacket,note,top-2895,108,"부분 단면   /   재킷 깊이·연결근 미정");
+            Label(model,Note6,left,top-3430,114,"01   캡·주각판·재킷 개념도   /   상부 앵커는 신설 캡에만 정착");
+            Label(model,Hold,left,top-3780,114,"기존 RC 천공 금지   /   접합면·철근 위치·계단 여유 공간·방수 확인");
+            Label(model,Hold,left,top-4130,114,"상세도 NTS   /   슬래브 단독 지지 금지   /   철골 길이와 접합부 재검토");
         }
 
         void LoadPath(object model,double left,double top,Support s)
@@ -192,29 +192,29 @@ namespace LvLab
             // Enlarged offsets in a schematic transverse section, +Y right.
             double x=left+1450,axis=top-980;
             double factor=1040/s.Walls.Max(w=>Support.Width(w)+2*Math.Abs(s.Offset(w)));
-            Label(model,Note6,left,top,177,"B2'   /   CONDITIONAL LOAD PATH   /   SECTION +Y");
-            Label(model,Note6,left,top-460,116,"A2 SHIFT Y "+N(s.Shift)+"   /   SPAN "+N(s.Span)+"   /   SOURCE "+N(s.Span+s.Shift)+" mm");
+            Label(model,Note6,left,top,177,"B2′   /   하중 전달 경로 검토안   /   단면 (오른쪽 +Y)");
+            Label(model,Note6,left,top-460,116,"A2 이동 Y "+N(s.Shift)+"   /   지점 간격 "+N(s.Span)+"   /   원안 "+N(s.Span+s.Shift)+" mm");
             for(int i=0;i<s.Walls.Length;i++)
             {
                 var w=s.Walls[i];double y=axis-(5-i)*420;
                 Box(model,Lower,x+(w[1]-s.Y)*factor,y,x+(w[4]-s.Y)*factor,y+370);
-                Label(model,Note6,left+140,y+105,132,(i+1)+"F");
+                Label(model,Note6,left+140,y+105,132,(i+1)+"층");
             }
             Path2(model,Load,new[]{x,axis+125,x,axis-2070},false);
             Path2(model,Load,new[]{x-110,axis-1950,x,axis-2070,x+110,axis-1950},false);
-            Label(model,Note6,left+2390,top-980,114,"B2' OLD ENVELOPE   /   NOT FOR REUSE");
+            Label(model,Note6,left+2390,top-980,114,"B2′ 원안 최대 반력   /   재사용 금지");
             Label(model,Note6,left+2390,top-1290,114,
-                "N "+N(s.Reference[0])+"   U "+N(s.Reference[1])+"   TARGET "+N(s.Reference[2])+"  kN");
+                "압축 N "+N(s.Reference[0])+"   인발 U "+N(s.Reference[1])+"   순인발 목표 "+N(s.Reference[2])+"  kN");
             Label(model,Note6,left+2390,top-1600,114,
-                "3-5F   T"+N(Support.Width(s.Walls[4]))+"   eY "+N(s.Offset(s.Walls[4]))+" mm");
+                "3~5층   T"+N(Support.Width(s.Walls[4]))+"   eY "+N(s.Offset(s.Walls[4]))+" mm");
             Label(model,Note6,left+2390,top-1910,114,
-                "1-2F   T"+N(Support.Width(s.Walls[0]))+"   eY "+N(s.Offset(s.Walls[0]))+" mm");
-            Label(model,Hold,left+2390,top-2240,114,"RECALCULATE REACTIONS   /   CHECK 3F TRANSFER");
-            Label(model,Hold,left+2390,top-2560,114,"A2 SUPPORT AND FOUNDATION UNVERIFIED");
-            Label(model,Note6,left+2390,top-2880,114,"LOCAL WALL SLICES ONLY   /   NO CAPACITY CHECK");
-            Label(model,Note6,left,top-3430,112,"IF RC VERIFIED   /   COMPRESSION VIA CAP.  UPLIFT VIA CAP TIES AND JACKETS.");
-            Label(model,Load,left,top-3780,112,"02   IF UNVERIFIED, STUDY A BYPASS BEAM OR POSTS TO CONFIRMED SUPPORTS.");
-            Label(model,Hold,left,top-4130,112,"SUPPORTS / CONNECTIONS / FOOTINGS TBD.  NOT FOR CONSTRUCTION.");
+                "1~2층   T"+N(Support.Width(s.Walls[0]))+"   eY "+N(s.Offset(s.Walls[0]))+" mm");
+            Label(model,Hold,left+2390,top-2240,114,"반력 재산정   /   3층 전이부 확인");
+            Label(model,Hold,left+2390,top-2560,114,"A2 직하 지지 및 기초 미확인");
+            Label(model,Note6,left+2390,top-2880,114,"벽체 일부 단면만 표시   /   내력 미검토");
+            Label(model,Note6,left,top-3430,112,"기존 RC 확인 시   /   압축은 캡으로, 인발은 캡 보강근과 재킷으로 전달");
+            Label(model,Load,left,top-3780,112,"02   미확인 시 전이보 또는 보강기둥으로 확인된 지점까지 우회 검토");
+            Label(model,Hold,left,top-4130,112,"지점·접합부·기초 미정   /   시공용 사용 금지");
         }
 
         void DrawSupport(object model,double left,double right,double top)
