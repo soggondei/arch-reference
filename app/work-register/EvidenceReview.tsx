@@ -9,6 +9,8 @@ import {readRegister,readPrior,comparePlan,encodeEvidence,type Previous,type Reg
 import {compareEvidence,type EvidencePdf,type EvidenceCheck} from '@/lib/cad-evidence-text';
 import {reserveRows,reserveSummary,reserveFields,type Margin} from '@/lib/cad-evidence-reserve';
 import s from './EvidenceReview.module.css';
+import SheetReview from './SheetReview';
+import type {SheetPayload} from '@/lib/cad-plan-dwg';
 
 type Item={p:InteriorPlan;changed:boolean;r:SupportResult;result:CoordResult;review:VolumeResult};
 type Props={items:Item[];frame:Frame65;detail:SupportDetail;base:CadScan['texts'];src:PlanSource;source?:string;stamp?:string;
@@ -143,17 +145,22 @@ export default function EvidenceReview(props:Props){
     }catch(ex){show('');fail(ctl.signal.aborted?'파일 대조를 취소했습니다. 도면 근거만 유지합니다.':issue(ex));}
     finally{read(false);request.current=null;}
   }
+  const payloads=data.map(v=>encodeEvidence(reg,check,prior,eligible?reserveSummary(margins,v.p.plan):[]));
+  async function generate(sheets?:SheetPayload){
+    if(!source||!stamp||blocked.length||dirty)throw new Error('평면 수정과 원본 대조 상태를 확인하세요.');
+    const out=await cadPlanDwg(source,stamp,src,data.map(v=>v.p),AbortSignal.timeout(630000),data.map(v=>v.review.layout),
+      data.map(v=>v.review.volume),data.map(v=>v.r.support),payloads,sheets);
+    return out.files;
+  }
   async function write(){
     if(!source||!stamp||busy||blocked.length||request.current||saved.length)return;
     clear();setPending('06-7 '+data.map(v=>v.p.plan).join('·')+'안');
     try{
-      const out=await cadPlanDwg(source,stamp,src,data.map(v=>v.p),AbortSignal.timeout(630000),data.map(v=>v.review.layout),
-        data.map(v=>v.review.volume),data.map(v=>v.r.support),data.map(v=>encodeEvidence(reg,check,prior,eligible?reserveSummary(margins,v.p.plan):[])));
-      record(out.files);
+      record(await generate());
     }catch(ex){fail(issue(ex));}
     finally{setPending('');}
   }
-  return <section className={s.panel} aria-label="구조자료와 기둥 이설 검토" id="evidence-review">
+  return <><section className={s.panel} aria-label="구조자료와 기둥 이설 검토" id="evidence-review">
     <div className={s.line}><h3>06-7　구조자료와 기둥 이설 검토</h3><span>{reg.address}</span></div>
     <div className={s.notice}>
       <b>구조 협의용　·　제작·천공·시공 금지</b>
@@ -216,5 +223,10 @@ export default function EvidenceReview(props:Props){
     {saved.length>0&&<div role="status" className={s.box}><b>이설 검토 DWG 저장·검증 완료</b>
       {saved.map(f=><p key={f.plan}>{f.plan}안　{f.name}</p>)}</div>}
     <small>원본을 유지하고 문서 / Codex / LV-LAB-DWG에 새 파일을 만듭니다. DWG에는 조합 1의 전달력과 조합 2의 인발 민감도, 자료 확인 상태가 표시됩니다. 저장 검증은 도면의 파일과 도형에 한정됩니다.</small>
-  </section>;
+  </section>
+    <SheetReview key={JSON.stringify([source,stamp,frame.name,detail.name,payloads])}
+      basis={{source:source||'',stamp:stamp||'',address:reg.address,frame,lower:{name:detail.name,notes:base}}}
+      plans={data.map(({p,r})=>({name:p.plan,move:mm(r.shift),span:mm(r.span),before:mm(reg.axis[0]),offset:mm(r.offsets[0])}))}
+      csv={csv} busy={busy} blocked={!!blocked.length} generate={generate} setPending={setPending}/>
+  </>;
 }

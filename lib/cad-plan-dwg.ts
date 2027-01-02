@@ -89,7 +89,30 @@ function evidenceData(e:EvidencePayload){
       reserve[0]<=0||reserve.some(q=>q<0||q>100000))))invalid();
   return {flags,reserve,axis:vector(e.axis,7),forces:vector(e.forces,4),prior:vector(e.prior,2,true)};
 }
-function payload(source:string,stamp:string,reference:PlanSource,plans:InteriorPlan[],layouts?:Layout[],volumes?:Volume[],supports?:Support[],evidence?:EvidencePayload[]){
+export type SheetPayload={template:0|1;counts:number[];marks:number[]};
+function sheetData(v:SheetPayload):SheetPayload{
+  const vector=(a:number[],max:number)=>{
+    if(!Array.isArray(a)||a.length!==10)invalid();
+    return Array.from(a,x=>Number.isSafeInteger(x)&&x>=0&&x<=max?x:invalid());
+  };
+  if(!v||(v.template!==0&&v.template!==1))invalid();
+  const counts=vector(v.counts,100000),marks=vector(v.marks,256);
+  const [expected,found,missing,extra,duplicates]=counts;
+  const distinct=expected-missing+extra;
+  if(!expected||expected>500||missing>expected||distinct+duplicates>found||(!duplicates&&distinct!==found)||
+    counts.slice(4).some(x=>x>distinct)||marks.some(m=>m!==1&&(m&1)))invalid();
+  if(extra>counts[9]||counts[5]+counts[6]>distinct+duplicates||counts[8]+counts[9]>distinct+duplicates||
+    marks.some(m=>(!(m&4)&&((m&24)===24||(m&192)===192))||((m&2)&&(m&192)!==128)))invalid();
+  if(v.template&&(expected!==10||counts[8]!==0||counts[9]!==distinct||
+    marks.some(m=>m!==1&&(m===256||(m&2)||!(m&128)))))invalid();
+  const other=expected+extra-marks.filter(m=>m!==256).length;
+  for(let j=0;j<8;j++){
+    const n=marks.filter(m=>m&(1<<j)).length;
+    if(n>counts[j+2]||counts[j+2]>n+other)invalid();
+  }
+  return {template:v.template,counts,marks};
+}
+function payload(source:string,stamp:string,reference:PlanSource,plans:InteriorPlan[],layouts?:Layout[],volumes?:Volume[],supports?:Support[],evidence?:EvidencePayload[],sheets?:SheetPayload){
   if(typeof source!=='string'||source.length>255||!/^[^\\/:*?"<>|\x00-\x1f]+\.dwg$/i.test(source)||
     typeof stamp!=='string'||!/^[0-9a-f]{64}$/.test(stamp))throw new Error(updateDwg);
   if(!Array.isArray(plans)||plans.length<1||plans.length>2||!reference)invalid();
@@ -97,6 +120,8 @@ function payload(source:string,stamp:string,reference:PlanSource,plans:InteriorP
   if(volumes!==undefined&&(!layouts||!Array.isArray(volumes)||volumes.length!==plans.length))invalid();
   if(supports!==undefined&&(!volumes||!Array.isArray(supports)||supports.length!==plans.length))invalid();
   if(evidence!==undefined&&(!supports||!Array.isArray(evidence)||evidence.length!==plans.length))invalid();
+  if(sheets!==undefined&&!evidence)invalid();
+  const review=sheets===undefined?undefined:sheetData(sheets);
   const items=plans.map((p,i)=>{
     if(!p||(p.plan!=='A'&&p.plan!=='B')||(plans.length===2&&p.plan!==(i?'B':'A'))||
       !Number.isSafeInteger(p.floor)||p.floor<1||p.floor!==plans[0].floor)invalid();
@@ -106,7 +131,7 @@ function payload(source:string,stamp:string,reference:PlanSource,plans:InteriorP
       storageArea:positive(p.storageArea),add:positive(p.add),reference:box(reference.room),
       originalDoor:gap(reference.door),stamp,...(layouts?{coordination:coordinates(layouts[i])}:{}),
       ...(volumes?{volume:spatial(volumes[i])}:{}),...(supports?{support:supportData(supports[i])}:{}),
-      ...(evidence?{evidence:evidenceData(evidence[i])}:{})};
+      ...(evidence?{evidence:evidenceData(evidence[i])}:{}),...(review?{sheets:review}:{})};
   });
   return {op:'planDwg',source,plans:items};
 }
@@ -120,8 +145,8 @@ function check(x:unknown,requested:ReturnType<typeof payload>):Result{
   const files=x.files.map((f:unknown,i):DwgFile=>{
     const {plan}=requested.plans[i];
     if(!object(f)||f.plan!==plan||f.verified!==true||typeof f.name!=='string'||
-      !/^LV-LAB_(?:Plan|Coord|Volume|Support|Evidence)_\d{8}_\d{6}_[a-f0-9]{8}_[AB]\.dwg$/.test(f.name)||
-      !f.name.startsWith(requested.plans[i].evidence?'LV-LAB_Evidence_':requested.plans[i].support?'LV-LAB_Support_':requested.plans[i].volume?'LV-LAB_Volume_':requested.plans[i].coordination?'LV-LAB_Coord_':'LV-LAB_Plan_')||
+      !/^LV-LAB_(?:Plan|Coord|Volume|Support|Evidence|Revision)_\d{8}_\d{6}_[a-f0-9]{8}_[AB]\.dwg$/.test(f.name)||
+      !f.name.startsWith(requested.plans[i].sheets?'LV-LAB_Revision_':requested.plans[i].evidence?'LV-LAB_Evidence_':requested.plans[i].support?'LV-LAB_Support_':requested.plans[i].volume?'LV-LAB_Volume_':requested.plans[i].coordination?'LV-LAB_Coord_':'LV-LAB_Plan_')||
       !f.name.endsWith('_'+plan+'.dwg')||f.name.toLowerCase()===requested.source.toLowerCase())
       throw new Error(unverified);
     return {plan,name:f.name,verified:true};
@@ -150,21 +175,21 @@ async function answer(r:Response){
 }
 
 let writing=false;
-export async function cadPlanDwg(source:string,stamp:string,reference:PlanSource,plans:InteriorPlan[],signal:AbortSignal,layouts?:Layout[],volumes?:Volume[],supports?:Support[],evidence?:EvidencePayload[]):Promise<Result>{
+export async function cadPlanDwg(source:string,stamp:string,reference:PlanSource,plans:InteriorPlan[],signal:AbortSignal,layouts?:Layout[],volumes?:Volume[],supports?:Support[],evidence?:EvidencePayload[],sheets?:SheetPayload):Promise<Result>{
   signal.throwIfAborted();
   if(writing)throw new Error(messages.busy);
-  const job=payload(source,stamp,reference,plans,layouts,volumes,supports,evidence);
+  const job=payload(source,stamp,reference,plans,layouts,volumes,supports,evidence,sheets);
   writing=true;
   try{
     const response=await ask('cad',job,signal);
     const result=await answer(response);
     signal.throwIfAborted();
     if(layouts&&object(result)&&result.kind==='error'&&result.code==='invalid')
-      throw new Error((evidence?'06-7':supports?'06-6':volumes?'06-5':'06-4')+'를 지원하는 PC 연결 앱과 조정안의 치수·위치를 확인하세요.');
+      throw new Error((sheets?'06-8':evidence?'06-7':supports?'06-6':volumes?'06-5':'06-4')+'를 지원하는 PC 연결 앱과 조정안의 치수·위치를 확인하세요.');
     return check(result,job);
   }catch(e){
     if(e instanceof Error&&['열린 도면과 범위를 확인하세요.','요청 형식을 확인하세요.'].includes(e.message))
-      throw new Error(updateDwg);
+      throw new Error(sheets?'PC의 DWG 연결 앱을 06-8 지원 버전으로 업데이트하고 도면을 다시 대조하세요.':updateDwg);
     throw e;
   }finally{writing=false;}
 }

@@ -32,4 +32,13 @@
 .records{overflow:auto;max-height:20rem;display:grid;grid-template-columns:minmax(0,1fr);gap:.48rem}
 .records>div{padding:.48rem .2rem;border-bottom:1px solid #d3e1de}
 .panel [role=alert]{color:#a3401c}
+.tags [data-clear=true]{color:#276755;background:#edf6f3}
+.sheets{max-height:27rem}
+.sheets thead{position:sticky;top:0}
+.sheets td,.sheets th{text-align:left;vertical-align:top}
+.sheets td:nth-child(2),.sheets td:last-child{white-space:normal;min-width:10rem}
+.sheets small{display:block;margin-top:.18rem}
+.sheets [data-issue=true]{color:#924707}
+.mobileHint{display:none}
+@container(max-width:620px){.mobileHint{display:block}}
 @container(max-width:560px){.cols{grid-template-columns:minmax(0,1fr)}.box,.cols>div,.cols>label,.notice{padding:.72rem}.tools button{max-width:100%;white-space:normal}.panel input::file-selector-button{max-width:100%}.panel h4 small{display:block}}

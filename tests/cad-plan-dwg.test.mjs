@@ -317,6 +317,38 @@ test('a partial, reordered, unverified or truncated result cannot certify either
   }
 });
 
+const summary={template:1,counts:[10,10,0,0,0,0,0,0,0,10],marks:Array(10).fill(128)};
+const revised={kind:'dwg',files:audited.files.map(f=>({...f,name:f.name.replace('_Evidence_','_Revision_')}))};
+function revision(sheets,evidence=[pendingEvidence,pendingEvidence]){
+  return cadPlanDwg(source,stamp,interior,pair.plans,new AbortController().signal,pair.layouts,pair.volumes,
+    pair.supports,evidence,sheets);
+}
+test('06-8 sends one numeric list to both alternatives and requires verified revision filenames',async()=>{
+  const jobs=[];
+  globalThis.fetch=async(url,o)=>{jobs.push(JSON.parse(o.body));return stream(revised);};
+  assert.deepEqual(await revision({...summary,file:'private.csv',rows:['ignored']}),revised);
+  assert.deepEqual(jobs[0].plans.map(p=>p.sheets),[summary,summary]);
+  assert.deepEqual(jobs[0].plans.map(p=>p.evidence),[pendingEvidence,pendingEvidence]);
+  assert.doesNotMatch(JSON.stringify(jobs),/private|ignored/);
+  await assert.rejects(saveEvidence(),/결과를 확인/);
+  globalThis.fetch=async()=>stream(audited);
+  await assert.rejects(revision(summary),/결과를 확인/);
+  globalThis.fetch=async()=>stream({kind:'error',code:'invalid'});
+  await assert.rejects(revision(summary),/06-8/);
+});
+test('invalid status codes, wrong counts, or missing evidence cannot request 06-8 CAD access',async()=>{
+  let calls=0;
+  globalThis.fetch=async()=>{calls++;return stream(revised);};
+  for(const patch of [{template:true},{marks:[]},{marks:Array(10).fill(0)},{marks:Array(10).fill(257)},
+    {marks:Array(10).fill(128.4)},{marks:Array(10).fill(129)},{counts:summary.counts.slice(1)},
+    {counts:[10,10,0,0,0,0,0,1,0,10]},{counts:[10,10,0,0,0,0,0,0,0,0]}]){
+    await assert.rejects(revision({...summary,...patch}),/치수/);
+  }
+  await assert.rejects(cadPlanDwg(source,stamp,interior,pair.plans,new AbortController().signal,
+    pair.layouts,pair.volumes,pair.supports,undefined,summary),/치수/);
+  assert.equal(calls,0);
+});
+
 test('an in-flight save blocks another save and never automatically retries on errors or timeouts',async()=>{
   let resolve,calls=0;
   globalThis.fetch=async()=>{calls++;return new Promise(done=>{resolve=done;});};
