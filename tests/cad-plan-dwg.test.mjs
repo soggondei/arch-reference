@@ -349,6 +349,25 @@ test('invalid status codes, wrong counts, or missing evidence cannot request 06-
   assert.equal(calls,0);
 });
 
+test('06-9 restricts comparison data to geometry and requires verified Changes files',async()=>{
+  const files={kind:'dwg',files:revised.files.map(f=>({...f,name:f.name.replace('_Revision_','_Changes_')}))};
+  const save=(data,review=summary)=>cadPlanDwg(source,stamp,interior,pair.plans,new AbortController().signal,
+    pair.layouts,pair.volumes,pair.supports,[pendingEvidence,pendingEvidence],review,data);
+  const data={bounds:[0,0,10,6,4,4],windows:[{x0:.1,y0:0,x1:1.1,y1:.1}],duplicates:1};
+  const calls=[];
+  globalThis.fetch=async(url,o)=>{calls.push(JSON.parse(o.body));return stream(files);};
+  for(const patch of [{bounds:[0,0,10,6,0,6]},{duplicates:-1},{duplicates:1.2},{windows:Array(65).fill(data.windows[0])}]){
+    await assert.rejects(save([data,{...data,...patch}]),/치수/);
+  }
+  await assert.rejects(save([data]),/치수/);
+  assert.equal(calls.length,0);
+  assert.deepEqual(await save([{...data,label:'omit'},data]),files);
+  assert.deepEqual(calls[0].plans.map(p=>p.changes),[data,data]);
+  await assert.rejects(revision(summary),/결과를 확인/);
+  globalThis.fetch=async()=>stream(revised);
+  await assert.rejects(save([data,data]),/결과를 확인/);
+});
+
 test('an in-flight save blocks another save and never automatically retries on errors or timeouts',async()=>{
   let resolve,calls=0;
   globalThis.fetch=async()=>{calls++;return new Promise(done=>{resolve=done;});};

@@ -61,7 +61,7 @@ namespace LvLab {
             state.Font=new Font(Font,FontStyle.Bold);
             Controls.Add(state);
             var guide = new Label {
-                Text="ZYXCAD에서 도면을 열고 회사 사이트에서 검토하세요. 원본은 유지합니다.\r\n06-3~06-8 한글 표기 사본은 문서\\Codex\\LV-LAB-DWG 폴더에 저장됩니다.",
+                Text="ZYXCAD에서 도면을 열고 회사 사이트에서 검토하세요. 원본은 유지합니다.\r\n06-3~06-9 한글 표기 사본은 문서\\Codex\\LV-LAB-DWG 폴더에 저장됩니다.",
                 ForeColor=Color.FromArgb(69,88,85)
             };
             guide.SetBounds(24,104,506,50);

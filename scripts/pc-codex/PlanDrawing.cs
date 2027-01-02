@@ -43,6 +43,11 @@ namespace LvLab
                         {
                             Names=Names.Concat(new[]{Plan8,Section8,Base8,Before8,After8,Dim8,Note8,Hold8,List8}).ToArray();
                             colors=colors.Concat(new short[]{9,9,6,8,3,4,7,30,4}).ToArray();
+                            if(input.Changes!=null)
+                            {
+                                Names=Names.Concat(new[]{Old9,New9,Window9,Door9,Note9,Hold9}).ToArray();
+                                colors=colors.Concat(new short[]{30,3,4,2,7,30}).ToArray();
+                            }
                         }
                     }
                 }
@@ -155,7 +160,8 @@ namespace LvLab
                     !name.StartsWith("LV65-",StringComparison.OrdinalIgnoreCase) &&
                     !name.StartsWith("LV66-",StringComparison.OrdinalIgnoreCase) &&
                     !name.StartsWith("LV67-",StringComparison.OrdinalIgnoreCase) &&
-                    !name.StartsWith("LV68-",StringComparison.OrdinalIgnoreCase));
+                    !name.StartsWith("LV68-",StringComparison.OrdinalIgnoreCase) &&
+                    !name.StartsWith("LV69-",StringComparison.OrdinalIgnoreCase));
                 if((bool)layers.Item(i).LayerOn) hidden.Add(name);
             }
             for(int i=0;i<Names.Length;i++)
@@ -297,7 +303,7 @@ namespace LvLab
             else DrawServices(model,left,bottom,top);
             Label(model,Dim,x,north+140,115,"문 폭 "+N(w));
             Label(model,Note,left,top+940,225,"LV LAB    /    "+p.Floor+"층 증축 "+p.Plan+"안"+
-                (p.Sheets!=null?"    /    06-8":p.Audit!=null?"    /    06-7":p.Bearing!=null?"    /    06-6":p.Study!=null?"    /    06-5":p.Services==null?"    /    06-3":"    /    06-4"));
+                (p.Changes!=null?"    /    06-9":p.Sheets!=null?"    /    06-8":p.Audit!=null?"    /    06-7":p.Bearing!=null?"    /    06-6":p.Study!=null?"    /    06-5":p.Services==null?"    /    06-3":"    /    06-4"));
             Label(model,Note,left,top+470,155,"증축 면적  "+N(p.Add)+" m²     |     화장실  "+N(width)+" x "+N(depth)+"     |     칸막이벽  T"+N(t));
             Label(model,Dim,left,bottom-1050,135,"서측 벽 ΔX "+N(r[0]-p.Reference[0])+"    |    북측 벽 ΔY "+N(depth-p.Reference[3]+p.Reference[1])+"    |    출입문 ΔX "+N(x-p.OriginalDoor[0])+"   (06-2 대비, mm)");
             Label(model,Dim,left,bottom-1430,135,"출입문  X "+N(x)+"    Y "+N(r[3])+"    W "+N(w)+"    |    화장실 서측 벽~문틀 "+N(x-r[0])+"    |    WCS mm");
@@ -318,9 +324,12 @@ namespace LvLab
             if(p.Audit!=null) DrawEvidence(model,left,right,row7);
             double listX=Math.Max(left+24300,right+13600);
             if(p.Sheets!=null) DrawSheetReview(model,listX,top+940);
+            double changeTop=Math.Min(row7-6100,top-19200);
+            if(p.Changes!=null)DrawChanges(model,left,changeTop);
             d.Regen(1);
             Require(PlanWriter.Owns((object)app.ActiveDocument,path));
-            if (p.Sheets!=null) app.ZoomWindow(P(left-1150,Math.Min(row7-5800,top-18800)),P(listX+23800,top+1750));
+            if (p.Changes!=null) app.ZoomWindow(P(left-1150,changeTop-10300),P(listX+23800,top+1750));
+            else if (p.Sheets!=null) app.ZoomWindow(P(left-1150,Math.Min(row7-5800,top-18800)),P(listX+23800,top+1750));
             else if (p.Audit!=null) app.ZoomWindow(P(left-1150,row7-5800),P(Math.Max(left+21700,right+12400),top+1750));
             else if (p.Bearing!=null) app.ZoomWindow(P(left-1150,row6-5150),P(Math.Max(left+21000,right+11300),top+1750));
             else if (p.Study==null) app.ZoomWindow(P(left-850,bottom-2800),P(right+1800,top+1750));
