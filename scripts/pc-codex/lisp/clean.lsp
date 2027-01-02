@@ -48,7 +48,7 @@
              (entmod (subst (cons 62 (cdr item)) (assoc 62 d) d)))
        (setq n (1+ n))))
   n)
-(defun c:LVCLEAN (/ pairs p ss answer n fixes)
+(defun lv610:LVCLEAN (/ pairs p ss answer n fixes)
   (cond ((/= (getvar "TILEMODE") 1) (prompt "\n모형 탭을 선택하세요."))
         ((and (not (setq pairs (lv:dups))) (not (lv:layer-fixes))) (prompt "\n[LVCLEAN] 대상 중복 선과 도면층 색상 오류가 없습니다."))
         (T
@@ -65,5 +65,5 @@
               (prompt (strcat "\n[LVCLEAN] 중복 " (itoa n) "개 정리, 도면층 색상 " (itoa (lv:restore-layers fixes)) "개 복원.")))
             (prompt "\n점검만 완료했습니다. 삭제한 객체가 없습니다."))))
   (princ))
-(prompt "\nLV LAB 06-10  |  LVAREA  LVROOM  LVWIN  LVCLEAN  LVCOMPARE  LVTABLE  LVSYNC")
+
 (princ)
